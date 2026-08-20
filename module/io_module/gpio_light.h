@@ -21,9 +21,9 @@ typedef enum {
 int light_gpio_init(void);
 
 /**
- * @brief 休眠前停止 light gpio 轮询: 删除采集线程
- *        IGN_ON 唤醒走 rt_hw_cpu_reset, 重启后 light_gpio_init 会重新拉起
+ * @brief 休眠前停止 light gpio 轮询：置位停止标志，轮询线程下一周期退出
  * @return 无
+ * @note  轮询线程为 detach 线程（osal_thread_create），不可 join，故不等待退出
  */
 void light_gpio_sleep(void);
 
@@ -31,6 +31,5 @@ void light_gpio_sleep(void);
 
 #ifdef __cplusplus
 }
-#endif //__cplusplus
-
-#endif // __GPIO_LIGHT_H__
+#endif  //__cplusplus
+#endif  // __GPIO_LIGHT_H__

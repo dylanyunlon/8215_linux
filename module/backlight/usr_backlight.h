@@ -14,15 +14,22 @@ extern "C" {
 #define PWM_BACKLIGHT_PERION (1000000)  ///< pwm背光周期1MHZ
 
 typedef enum {
-   BACKLIGHT_LEVEL_AUTO = 0x00,  ///< 等级自动
-   BACKLIGHT_LEVEL_1, 
-   BACKLIGHT_LEVEL_2,
-   BACKLIGHT_LEVEL_3,
-   BACKLIGHT_LEVEL_4,
-   BACKLIGHT_LEVEL_5
+    BACKLIGHT_LEVEL_AUTO = 0x00,  ///< 等级自动
+    BACKLIGHT_LEVEL_1,
+    BACKLIGHT_LEVEL_2,
+    BACKLIGHT_LEVEL_3,
+    BACKLIGHT_LEVEL_4,
+    BACKLIGHT_LEVEL_5
 } led_level_e;
 
 void set_backlight_level(uint8_t level);
+
+/**
+ * @brief  按百分比设置背光亮度
+ * @param  percent: 0~100（0=关闭背光输出）
+ * @return none
+ */
+void set_backlight_percent(uint8_t percent);
 
 void init_backlight_pwm(void);
 
@@ -37,6 +44,6 @@ void init_auto_backlight(uint8_t level);
 
 #ifdef __cplusplus
 }
-#endif //__cplusplus
+#endif  //__cplusplus
 
-#endif // __USR_BACKLIGHT_H__
+#endif  // __USR_BACKLIGHT_H__

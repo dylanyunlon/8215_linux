@@ -14,6 +14,8 @@
 #
 #  独立编译 : make                  （用 SDK 工具链，需先 build 出 out/host）
 #  包内编译 : 由 Buildroot lib_mw.mk 调用，传入 CC=$(TARGET_CC) AR=$(TARGET_CROSS)ar
+#  调试进程 : make MW_BUILD=exe     （编出独立进程 mw_app，不打包进工程）
+#             adb push mw_app /tmp && adb shell /tmp/mw_app 交互式调试
 # =====================================================================
 
 # ---------- 1. SDK 工具链 ----------
@@ -26,6 +28,39 @@ CROSS    ?= arm-buildroot-linux-gnueabi-
 CC       = $(HOST_DIR)/usr/bin/$(CROSS)gcc
 AR       = $(HOST_DIR)/usr/bin/$(CROSS)ar
 
+# ---------- 1b. OSAL 后端选择 ----------
+# MW_OS=linux(默认,本工程可构建) | rtthread | freertos
+# 选定后自动编入对应 OSAL 与 GPIO 后端，并定义后端宏给 osal.h
+MW_OS ?= linux
+ifeq ($(MW_OS),linux)
+    OSAL_SRCS := hal/osal/osal_linux.c hal/gpio/hal_gpio_linux.c \
+                hal/key/hal_key_linux.c \
+                hal/adc/hal_adc_linux.c \
+                hal/pwm/hal_pwm_linux.c \
+                hal/i2c/hal_i2c_linux.c \
+                hal/wdg/hal_wdg_linux.c \
+                hal/can/hal_can_linux.c
+    OSAL_DEFS := -DOSAL_OS_LINUX
+else ifeq ($(MW_OS),rtthread)
+    OSAL_SRCS := hal/osal/osal_rtthread.c hal/gpio/hal_gpio_rtthread.c \
+                hal/key/hal_key_rtthread.c \
+                hal/adc/hal_adc_rtthread.c \
+                hal/pwm/hal_pwm_rtthread.c \
+                hal/i2c/hal_i2c_rtthread.c \
+                hal/wdg/hal_wdg_rtthread.c \
+                hal/can/hal_can_rtthread.c
+    OSAL_DEFS := -DOSAL_OS_RTTTHREAD
+else ifeq ($(MW_OS),freertos)
+    OSAL_SRCS := hal/osal/osal_freertos.c hal/gpio/hal_gpio_freertos.c \
+                hal/key/hal_key_freertos.c \
+                hal/adc/hal_adc_freertos.c \
+                hal/pwm/hal_pwm_freertos.c \
+                hal/i2c/hal_i2c_freertos.c \
+                hal/wdg/hal_wdg_freertos.c \
+                hal/can/hal_can_freertos.c
+    OSAL_DEFS := -DOSAL_OS_FREERTOS
+endif
+
 # ---------- 2. 显式源码列表（★新增模块在此追加一行）----------
 # 相对本 Makefile 的路径；新增模块在末尾追加一行即可（勿忘行尾 \）
 # ⚠续行必须用空格缩进，不可用 TAB（TAB 是 recipe 专用，变量续行用 TAB 会报 missing separator）
@@ -33,14 +68,29 @@ SRCS := \
     3rd/cJson/cJSON.c \
     3rd/cJson/json_utils.c \
     common/pthread/mw_pthread.c \
+    common/timer/mw_timer.c \
+    $(OSAL_SRCS) \
+    hal/bsp/hal_bsp.c \
+    common/task_server/task_server.c \
     common/utils/usr_utils.c \
-    module/mw_init/mw_init.c \
-    module/mw_init/mw_common.c \
+    core/mw_init.c \
+    core/mw_common.c \
+    core/mw_version.c \
+    core/mw_modules.c \
     module/set_param/find_file_name.c \
     module/set_param/json_param_parse.c \
     module/set_param/set_param.c \
     module/vehicle_param/vehicle_param.c \
-    module/dashboard_state/dev_state.c \
+    module/dev_state/dev_state.c \
+    module/key_module/adc_key.c \
+    module/key_module/key_common.c \
+    module/io_module/gpio_light.c \
+    module/backlight/usr_backlight.c \
+    module/light_sensor/mw_light_sensor.c \
+    module/display_mode/mw_display_mode.c \
+    module/watchdog/mw_watchdog.c \
+    module/can_module/mw_can_rx.c \
+    module/can_module/mw_can_tx.c \
 
 #   mcu_comm/mcu_comm.c \
 #   mcu_comm/protocol.c \
@@ -49,8 +99,29 @@ SRCS := \
 #   adc/adc.c \
 #   datahub/datahub.c
 
+# ---------- 2b. 产物形态（MW_BUILD）----------
+# lib (默认) : 仅 lib_mw.a，行为与历史版本完全一致（Buildroot 走此路径）
+# exe        : 仅 mw_app 独立调试进程（main 在 app/mw_main.c，交互命令行）
+# all        : 两个产物都编
+# ⚠mw_app 链接必须 -lpthread -lm（cJSON 用 sqrt/fabs/pow，.a 模式从不触发）
+# ⚠切换 MW_BUILD 前先 make clean（build/*.o 不感知选项变化，避免混链）
+MW_BUILD ?= lib
+ifeq ($(MW_BUILD),lib)
+    PRODUCTS := lib_mw.a
+else ifeq ($(MW_BUILD),exe)
+    PRODUCTS := mw_app
+    SRCS += app/mw_main.c
+    CFLAGS += -g
+else ifeq ($(MW_BUILD),all)
+    PRODUCTS := lib_mw.a mw_app
+    SRCS += app/mw_main.c
+    CFLAGS += -g
+else
+    $(error MW_BUILD 仅支持 lib | exe | all，当前: $(MW_BUILD))
+endif
+EXE_LDLIBS := -lpthread -lm
+
 # ---------- 3. 产物 ----------
-TARGET := lib_mw.a
 OBJDIR := build
 OBJS := $(patsubst %.c,$(OBJDIR)/%.o,$(SRCS))
 DEPS := $(OBJS:.o=.d)
@@ -64,7 +135,8 @@ DEPS := $(OBJS:.o=.d)
 # sysroot   : 由 SDK 交叉 gcc 包装器自带，无需显式 --sysroot
 # -pthread  : 多线程编译规范（_REENTRANT；.a 不链接，pthread 符号由 AWTK -lpthread 解析）
 CFLAGS  += -fPIC -std=gnu11 -Wall -O2 -pthread
-CFLAGS  += $(addprefix -I,$(sort . common/config common/log common/lock module/uart_tpms $(dir $(SRCS))))
+CFLAGS  += $(addprefix -I,$(sort . common/config common/log common/lock module/uart_tpms hal/include $(dir $(SRCS))))
+CFLAGS  += $(OSAL_DEFS)
 # 唯一外部头入口：默认空 = 零外部依赖；需要时由调用方传入，如
 #   make EXTRA_INCFLAGS=-I$(STAGING_DIR)/usr/include
 CFLAGS  += $(EXTRA_INCFLAGS)
@@ -73,16 +145,21 @@ ARFLAGS  := rcs
 # ---------- 5. 规则 ----------
 .PHONY: all clean checkcc
 
-all: checkcc $(TARGET)
-	@printf '\n\033[1;32m✅[hcn_mw] hcn middleware build success\033[0m  ->  %s\n' $(TARGET)
+all: checkcc $(PRODUCTS)
+	@printf '\n\033[1;32m✅[hcn_mw] hcn middleware build success\033[0m  ->  %s\n' '$(PRODUCTS)'
 
 # 工具链存在性检查（仅 all 依赖；clean 不受影响）
 checkcc:
 	@test -x "$(CC)" || { echo "ERROR: SDK 工具链未找到: $(CC)（先编译 buildroot 工具链，或 make CC=... AR=... 覆盖）"; exit 1; }
 
 # 归档：ar 仅打包 .o，不链接 -> 天然无外部库依赖
-$(TARGET): $(OBJS)
+lib_mw.a: $(OBJS)
 	$(AR) $(ARFLAGS) $@ $^
+
+# 链接：独立调试进程（MW_BUILD=exe|all）
+# -lm 必需：cJSON 用 sqrt/fabs/pow；-lpthread：OSAL 线程/信号量
+mw_app: $(OBJS)
+	$(CC) $(CFLAGS) -o $@ $^ $(EXE_LDLIBS)
 
 # 编译：.o 落入 build/ 镜像源码目录结构，源码树不被 .o 污染
 #       -MMD -MP 自动生成头文件依赖，改头后只重编受影响 .o
@@ -93,7 +170,7 @@ $(OBJDIR)/%.o: %.c
 -include $(DEPS)
 
 clean:
-	rm -rf $(OBJDIR) $(TARGET)
+	rm -rf $(OBJDIR) lib_mw.a mw_app
 
 # =====================================================================
 #  说明：cJSON 已并入本库统一编译（hcn_cjson 包已删除）

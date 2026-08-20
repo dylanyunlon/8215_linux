@@ -8,13 +8,13 @@ extern "C" {
 #include <stdio.h>
 #include <stdint.h>
 
-#define TEXT_PARAM_LEN      	(128)    ///< 字符串数据最大长度
+#define TEXT_PARAM_LEN (128)  ///< 字符串数据最大长度
 
 typedef struct {
     int year;
     int month;
     int day;
-    char version[20]; ///< 版本号
+    char version[20];  ///< 版本号
 } parse_info_t;
 
 /**
@@ -25,22 +25,22 @@ typedef struct {
  * @param length 数据长度(不超过260字节，否则会被截断)
  * @return 无
  */
-void hex_config_data_print(char const *function, char *prefix, uint8_t *data,
-                              uint16_t length);
+void hex_config_data_print(char const* function, char* prefix, uint8_t* data,
+                           uint16_t length);
 
 /**
  * @brief  字符串转小写
  * @param  str 需要转换的字符串
  * @return 无
  */
-void sting_2_lower(char *str);
+void sting_2_lower(char* str);
 
 /**
  * @brief  字符串转大写
  * @param  str 需要转换的字符串
  * @return 无
  */
-void sting_2_upper(char *str);
+void sting_2_upper(char* str);
 
 /**
  * @brief  BCD码转十进制数据
@@ -54,7 +54,7 @@ int bcd_2_decimal(int bcd);
  * @param  decimal 十进制数据
  * @return BCD码
  */
-int decimal_2_bcd( int decimal);
+int decimal_2_bcd(int decimal);
 
 /**
  * @brief  字符串截取
@@ -64,7 +64,7 @@ int decimal_2_bcd( int decimal);
  * @param  len 截取长度
  * @return 目标字符串指针，失败返回NULL
  */
-char *substring(char *dst, char *src, int start, int len);
+char* substring(char* dst, char* src, int start, int len);
 
 /**
  * @brief  字符串划分
@@ -74,16 +74,15 @@ char *substring(char *dst, char *src, int start, int len);
  * @param  out_str_len 二维数组大小
  * @return 划分出的字符串段数
  */
-uint16_t string_split(char *dest_str, char *token, 
-                char out_str[][TEXT_PARAM_LEN], 
-                int out_str_len);
+uint16_t string_split(char* dest_str, char* token,
+                      char out_str[][TEXT_PARAM_LEN], int out_str_len);
 
 /**
  * @brief  获取软件版本编译日期时间
  * @param  无
  * @return 编译日期时间指针
  */
-const char *get_build_date_time(void);
+const char* get_build_date_time(void);
 
 /**
  * @brief  设置软件版本编译日期时间
@@ -94,7 +93,7 @@ void set_build_date_time(void);
 
 /**
  * @brief  检查日期是否合法
- * @param  year:年份 
+ * @param  year:年份
  * @param  mon:月份
  * @param  day:天数
  * @return 0:不合法  1:合法
@@ -103,7 +102,7 @@ int is_valid_date(int year, int mon, int day);
 
 void soc_version_init(void);
 
-const char *get_soc_version(void);
+const char* get_soc_version(void);
 
 /**
  * @brief  获取系统时间(ms)
@@ -128,6 +127,6 @@ void mw_delay_us(uint32_t us);
 
 #ifdef __cplusplus
 }
-#endif //__cplusplus
+#endif  //__cplusplus
 
-#endif // USR_UTILS_H__
+#endif  // USR_UTILS_H__

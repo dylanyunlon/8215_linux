@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include "find_file_name.h"
 #include "mw_log.h"
+#include "mw_lock.h"
 #include "dev_config.h"
 #ifndef _WIN32
 #include <unistd.h>
@@ -12,24 +13,26 @@
 #endif
 
 #define MAX_SUFFIX_FILE_NUM (2)
-#define FILE_NAME_LEN       (64)
+#define FILE_NAME_LEN (64)
 
 static char file_name[FILE_NAME_LEN];
 
-char *find_file_name(const char *path, 
-                    const char *suffix, 
-                    const char *prefix) {
+/** file_name 为静态缓冲区，多线程调用需串行化访问 */
+static osal_mutex_t s_find_mutex = OSAL_MUTEX_INIT;
+
+char* find_file_name(const char* path, const char* suffix, const char* prefix) {
+    MW_MUTEX_GUARD(&s_find_mutex);
     if (!path || !suffix || !prefix) {
         mw_log_error("param error!");
         return NULL;
     }
-    
+
     char file_num = 0;
     char str_temp[MAX_SUFFIX_FILE_NUM][FILE_NAME_LEN] = {0};
 
 #ifndef _WIN32
-    DIR *dp;
-    struct dirent  *dirp;
+    DIR* dp;
+    struct dirent* dirp;
 
     dp = opendir(path);
     if (dp == NULL) {
@@ -39,17 +42,17 @@ char *find_file_name(const char *path,
 
     memset(file_name, 0, sizeof(file_name));
     while ((dirp = readdir(dp)) != NULL) {
-        if ((strcmp(dirp->d_name, ".") == 0)
-            || (strcmp(dirp->d_name, "..") == 0)) {
+        if ((strcmp(dirp->d_name, ".") == 0) ||
+            (strcmp(dirp->d_name, "..") == 0)) {
             continue;
         }
 
         if (dirp->d_type != DT_DIR) {
-            if(strstr(dirp->d_name, suffix) == NULL) {
+            if (strstr(dirp->d_name, suffix) == NULL) {
                 continue;
             }
 
-            char *str = strtok(dirp->d_name, ".");
+            char* str = strtok(dirp->d_name, ".");
             file_num++;
             memcpy(&str_temp[file_num - 1], str, strlen(str));
             if (file_num >= MAX_SUFFIX_FILE_NUM) {
@@ -75,19 +78,18 @@ char *find_file_name(const char *path,
 
     memset(file_name, 0, sizeof(file_name));
     while (lv_fs_dir_read(&d, b) == LV_FS_RES_OK) {
-         if ((strcmp(b, ".") == 0)
-            || (strcmp(b, "..") == 0)) {
+        if ((strcmp(b, ".") == 0) || (strcmp(b, "..") == 0)) {
             continue;
         }
 
         ///< 忽略windows路径下的文件夹
         if (strstr(b, "/") == NULL) {
             int len = strlen(b);
-            if(strstr(b, suffix) == NULL) {
+            if (strstr(b, suffix) == NULL) {
                 continue;
             }
 
-            char *str = strtok(b, ".");
+            char* str = strtok(b, ".");
             file_num++;
             memcpy(&str_temp[file_num - 1], str, strlen(str));
             if (file_num >= MAX_SUFFIX_FILE_NUM) {
@@ -109,10 +111,9 @@ char *find_file_name(const char *path,
     return file_name;
 }
 
-uint8_t str_split(char *instr, char *token, 
-                  char out_str[][SPLIT_STR_MAX_LEN],
+uint8_t str_split(char* instr, char* token, char out_str[][SPLIT_STR_MAX_LEN],
                   int out_str_row) {
-    char *result = NULL;
+    char* result = NULL;
     result = strtok(instr, token);
     uint8_t i = 0;
     while (result != NULL && i < out_str_row) {

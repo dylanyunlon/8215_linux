@@ -9,8 +9,6 @@ extern "C" {
 #include <stdbool.h>
 #include "dev_config.h"
 
-#if MW_ADC_KEY_ENABLE
-
 /**
  * @brief 按键事件枚举
  */
@@ -40,18 +38,29 @@ typedef uint8_t key_event_t_;
 typedef void (*key_event_cb_t)(key_event_t_);
 
 /**
- * @brief  设置按键事件回调
+ * @brief  注册按键事件回调（可注册多个，去重）
  * @param  event_cb 按键事件回调函数
- * @return 0:成功 -1:失败  1:已经初始过
+ * @return 0:成功  1:已注册过或已达上限(MW_MAX_CALLBACK_NUM)  -1:参数错误
  */
 int set_key_event_cb(key_event_cb_t event_cb);
 
+/**
+ * @brief  分发按键事件到所有已注册回调（锁内快照、锁外调用，
+ *         回调内可安全调用 set/remove_key_event_cb）
+ * @param  key_event 按键事件值
+ * @return none
+ */
 void send_key_event(uint8_t key_event);
 
-#endif
+/**
+ * @brief  移除按键事件回调（前移收缩数组，容量可复用）
+ * @param  event_cb 已注册的回调函数
+ * @return 0:成功  -1:未找到
+ */
+int remove_key_event_cb(key_event_cb_t event_cb);
 
 #ifdef __cplusplus
 }
-#endif //__cplusplus
+#endif  //__cplusplus
 
-#endif // __KEY_COMMON_H__
+#endif  // __KEY_COMMON_H__

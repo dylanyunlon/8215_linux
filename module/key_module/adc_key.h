@@ -12,21 +12,21 @@ extern "C" {
 #if MW_ADC_KEY_ENABLE
 
 typedef enum {
-    KEY_STATE_IDLE,             /* 空闲 */
-    KEY_STATE_PRESSED,          /* 按键已确认按下（未触发长按） */
-    KEY_STATE_LONG_PRESSED,     /* 长按已触发 */
-    KEY_STATE_SUPER_LONG_PRESSED, /* 超长按已触发（仅上键） */
+    KEY_STATE_IDLE,                ///< 空闲
+    KEY_STATE_PRESSED,             ///< 按键已确认按下（未触发长按）
+    KEY_STATE_LONG_PRESSED,        ///< 长按已触发
+    KEY_STATE_SUPER_LONG_PRESSED,  ///< 超长按已触发（仅上键）
 } key_state_t;
 
 /**
  * @brief 按键种类枚举
  */
 typedef enum {
-   NO_KEY_PRESS = 0,
-   UP_KEY_PRESS = 1,
-   DOWN_KEY_PRESS = 2,
-   ENTER_KEY_PRESS = 3,
-   BACK_KEY_PRESS = 4,
+    NO_KEY_PRESS = 0,
+    UP_KEY_PRESS = 1,
+    DOWN_KEY_PRESS = 2,
+    ENTER_KEY_PRESS = 3,
+    BACK_KEY_PRESS = 4,
 } key_press_e;
 
 /**
@@ -47,6 +47,6 @@ void adc_key_sleep(void);
 
 #ifdef __cplusplus
 }
-#endif //__cplusplus
+#endif  //__cplusplus
 
-#endif // __ADC_KEY_H__
+#endif  // __ADC_KEY_H__
