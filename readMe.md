@@ -1,7 +1,10 @@
 1.中间件可以编译成静态库lib_mw.a；供ui进程使用。也可以编译成可运行进程，做调试使用，不依赖ui进行编译。
 
 （1）编译成静态库指令。
-在根目录下面执行 make DEVICE=ac83xx VARIANT=userdebug lib_mw-rebuild指令
+在根目录下面执行 make DEVICE=ac83xx VARIANT=userdebug lib_mw-rebuild
+或者使用以下两条指令
+make -C buildroot O=$(pwd)/out lib_mw-dirclean      # 彻底清理 lib_mw 构建目录
+make -C buildroot O=$(pwd)/out lib_mw-rebuild       # 重新编译
 编译成功后，会生成lib_mw.a静态库
 编译信息中有✅[hcn_mw] hcn middleware build success  ->  lib_mw.a
 
