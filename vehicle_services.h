@@ -17,7 +17,6 @@
  *
  * 用法（application_init 第一行调用，仅此一处）：
  *   vs_init();                       // 引导中间件 + 注册 vehicle_param 变更回调
- *   vs_set_change_cb(my_ui_cb);      // UI 订阅数据变更
  *   int32_t spd = vs_get(VEH_SPEED_CURRENT);   // 读当前值
  *   vs_set(VEH_DRIVE_MODE, 1);       // 写回
  */
@@ -39,14 +38,83 @@ int vs_init(void);
 /** 注销：释放回调（可重复调用）。 */
 void vs_deinit(void);
 
-/** 订阅变更：单订阅者，后注册覆盖；cb=NULL 注销。 */
-void vs_set_change_cb(vs_change_cb_t cb);
-
 /** 读当前车辆数据（等价 vehicle_get_data）。 */
 int32_t vs_get(int id);
 
 /** 写车辆数据（等价 vehicle_set_data，值变化时触发 change 派发）。 */
 void vs_set(int id, int32_t value);
+
+/* ==================== BT 域门面（封装 lib_mw 的 C++ 适配层） ====================
+ * 边界原则：application 不 include 任何 <mw/xxx.h>，蓝牙相关调用一律经
+ * 本层 vs_bt_* 完成。错误码在本层自治定义（与底层适配层数值对齐，
+ * .c 内有 _Static_assert 校验），不向 application 泄漏中间件头。
+ * 阶段化启动：vs_init() 不做任何 BT 初始化；UI 首帧后按需调 vs_bt_init。
+ * ============================================================================= */
+
+/** BT 域错误码（门面层自治；语义与底层适配层 1:1 对齐） */
+enum {
+    VS_BT_OK          = 0,   /**< 成功 */
+    VS_BT_ERR         = -1,  /**< 未分类错误 */
+    VS_BT_ERR_ARGS    = -2,  /**< 参数非法 */
+    VS_BT_ERR_NOTINIT = -3,  /**< 未 vs_bt_init */
+    VS_BT_ERR_SWITCH  = -4,  /**< 用户蓝牙开关关闭 */
+    VS_BT_ERR_DRIVING = -5,  /**< 车速超安全门限（行车限制） */
+    VS_BT_ERR_NODEV   = -6,  /**< 设备不存在 */
+    VS_BT_ERR_FULL    = -7,  /**< 设备表满 */
+    VS_BT_ERR_REPEAT  = -8,  /**< 地址已存在 */
+    VS_BT_ERR_TIMEOUT = -9,  /**< 等待超时（scan_wait 等） */
+};
+
+/** BT 服务初始化（幂等）。启动关键路径勿调；UI 首帧后按需调用 */
+int vs_bt_init(void);
+
+/** 启动后台扫描（duration_ms 内每 300ms 模拟发现一台设备）。立即返回 */
+int vs_bt_scan_start(int duration_ms);
+
+/** 等待扫描完成（一次性）。返回 >=0 发现设备数；VS_BT_ERR_TIMEOUT=超时可重试 */
+int vs_bt_scan_wait(int timeout_ms);
+
+/** 取消扫描并等待线程退出（幂等）。返回已发现设备数 */
+int vs_bt_scan_cancel(void);
+
+/** 启动自动重连服务（幂等重入=重定目标地址并立即唤醒） */
+int vs_bt_reconnect_start(const char *addr);
+
+/** 停止自动重连服务（幂等） */
+int vs_bt_reconnect_stop(void);
+
+/** BT 适配层自检（8 项；含线程/定时器启停，调试用，勿在启动路径调用） */
+int vs_bt_selftest(void);
+
+/* ==================== 存储插拔门面(封装 lib_mw 的 msg_manage) ====================
+ * 边界原则同 vs_bt_*：application 只见 vs_storage_*，不 include <mw/msg_manage.h>。
+ * 回调在 msg_manage 的 poll 线程上下文执行，必须秒返(只读值/发消息)，
+ * 禁止在其中阻塞或做重活。event 取 VS_STORAGE_*，media_type 取 VS_STORAGE_MEDIA_*。
+ * ============================================================================= */
+enum {
+    VS_STORAGE_UNMOUNTED = 0,
+    VS_STORAGE_MOUNTED   = 1,
+};
+enum {
+    VS_STORAGE_MEDIA_UNKNOWN = 0,
+    VS_STORAGE_MEDIA_SD      = 1,
+    VS_STORAGE_MEDIA_USB     = 2,
+};
+typedef void (*vs_storage_cb_t)(int event,
+                                const char* device,
+                                const char* mount_point,
+                                const char* fs_type,
+                                int media_type);
+
+/* 当前挂载快照(纯数据，不依赖 <mw/msg_manage.h>，供 UI 直接用) */
+typedef struct {
+    char device[64];
+    char mount_point[128];
+    char fs_type[16];
+    int  media_type;   /* VS_STORAGE_MEDIA_* */
+} vs_storage_info_t;
+/** 查询当前挂载快照(拷贝到 out)。返回条目数(<=cap)；-1=参数错 */
+int vs_storage_get_mounts(vs_storage_info_t* out, int cap);
 
 #ifdef __cplusplus
 }
