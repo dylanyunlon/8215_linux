@@ -36,10 +36,15 @@ if VS_LIB:
 if VS_LIB:
     libs += ['vehicle_services']
 if MW_LIB:
+    # C++ 适配层（lib_mw_cxx.a，路线A）：可调用 lib_mw 符号，须在 -l_mw 之前
+    libs += ['_mw_cxx']
     libs += ['_mw']
     # lib_mw.a 引用 pthread/m/rt（OSAL 互斥/线程），须在 -l_mw 之后再出现，
     # 规避静态库链接顺序导致的 undefined reference to pthread_* / math 符号
     libs += ['pthread', 'm', 'rt']
+    # C++ 运行时：必须在所有 C++ 对象/库之后（gcc driver 不自动带，
+    # 缺失则链接报 __cxa_* / _ZTSSi 等 undefined reference）
+    libs += ['stdc++']
 
 if cpppath:
     env.AppendUnique(CPPPATH=cpppath)

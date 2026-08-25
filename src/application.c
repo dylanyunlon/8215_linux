@@ -88,7 +88,11 @@ static ret_t application_on_exit(void) {
 ret_t application_init(void) {
   /* HCN 集成：引导中间件并注册车辆数据变更回调（中间件交互全部封装在 vehicle_services 内） */
   vs_init();
-  printf("[ouchunhua]hello word!\n");
+  /* BT/扫描/重连等一律经 vehicle_services 的 vs_bt_* 门面调用，application
+   * 不直接触碰中间件。BT 初始化按阶段化启动延后（UI 首帧后按需
+   * vs_bt_init），此处不做任何 BT 操作以保证仪表快速启动。 */
+  vs_bt_init();
+  
   custom_widgets_register();
   application_on_launch();
 
