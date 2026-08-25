@@ -192,7 +192,9 @@ static void* timer_daemon(void* arg) {
             pthread_mutex_lock(&s_timer_mtx);
             t->running = false;
             if (t->deleted) {
-                free(t);
+                /* node 由 osal_timer_delete 的等待者释放；
+                   唤醒正在等待回调结束的 delete 调用方 */
+                pthread_cond_broadcast(&s_timer_cond);
             } else if (t->rearm) {
                 t->rearm = false;
                 timer_list_insert(t);
@@ -296,13 +298,17 @@ void osal_timer_delete(osal_timer_t* t) {
     pthread_mutex_lock(&s_timer_mtx);
     n->active = false;
     n->rearm = false;
-    if (n->running) {
-        n->deleted = true; /* 回调返回后由守护线程释放 node */
-    } else {
-        timer_list_remove(n);
-        free(n);
+    n->deleted = true;
+    /* 等待在途回调返回后再释放 node：保证 delete 返回后回调绝不再
+       访问 param（C++ 封装 ~Timer 析构 cb_ 的安全前提）。
+       回调契约要求快速返回 -> 等待时间上界 = 单次回调时长。
+       注意：不得在回调内 delete 自身定时器（会死锁等待自己）。 */
+    while (n->running) {
+        pthread_cond_wait(&s_timer_cond, &s_timer_mtx);
     }
+    timer_list_remove(n); /* 幂等：node 已被守护线程摘链时无操作 */
     pthread_mutex_unlock(&s_timer_mtx);
+    free(n);
     free(t);
 }
 

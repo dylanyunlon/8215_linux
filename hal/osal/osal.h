@@ -130,6 +130,11 @@ int osal_timer_start(osal_timer_t* t, uint32_t period_ms);
 int osal_timer_stop(osal_timer_t* t);
 int osal_timer_reset(osal_timer_t* t); /* 重新开始当前周期 */
 int osal_timer_change_period(osal_timer_t* t, uint32_t period_ms);
+/**
+ * 销毁定时器。Linux 后端语义：等待在途回调返回后才释放并返回 --
+ * 返回后回调保证绝不再触发（param 生命周期安全）。
+ * 因此禁止在回调内 delete 自身定时器（死锁）；等待时长上界 = 单次回调。
+ */
 void osal_timer_delete(osal_timer_t* t);
 
 /* ==================== 消息队列（定长、拷贝语义） ==================== */
