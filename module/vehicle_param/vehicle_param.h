@@ -156,6 +156,9 @@ typedef enum {
     VEH_NFC_CARD_LEARN_STATUS,  ///< 0:unlearned 1:learning 2:learned 3:learning
                                 ///< timeout 4:nfc card already learned
 
+    ///< Mileage Maintenance (module/maintence 发布)
+    VEH_MAINT_REMAIN_MILEAGE,  ///< Remaining mileage to next maintenance (km)
+
     VEH_DATA_END,
 } veh_data_e;
 

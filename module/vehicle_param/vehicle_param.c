@@ -19,7 +19,10 @@ void vehicle_param_set_change_cb(vehicle_change_cb_t cb) {
     s_change_cb = cb;
 }
 
-static bool is_valid_id(veh_data_e id) { return (id < VEH_DATA_END); }
+static bool is_valid_id(veh_data_e id) {
+    /* 拒绝负数 id：enum 是否无符号由编译器决定，防负下标越界 */
+    return ((int)id >= 0 && id < VEH_DATA_END);
+}
 
 int32_t vehicle_get_data(veh_data_e id) {
     MW_MUTEX_GUARD(&s_veh_mutex);
