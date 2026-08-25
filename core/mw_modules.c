@@ -42,6 +42,10 @@ static const mw_module_info_t s_mw_modules[MW_MOD_ID_MAX] = {
     [MW_MOD_DISPLAY_MODE] = {"display_mode", "日/夜间模式+自动背光/大灯",
                              ENABLED(MW_LIGHT_SENSOR_ENABLE)},
     [MW_MOD_CJSON] = {"cjson", "cJSON/JSON 解析(第三方)", 1},
+    [MW_MOD_MSG_MANAGE] = {"msg_manage", "存储插拔消息(/proc/mounts 轮询)",
+                           ENABLED(MW_MSG_MANAGE_ENABLE)},
+    [MW_MOD_MAINTENCE] = {"maintence", "里程保养提醒(轮询计算剩余里程)",
+                          ENABLED(MW_MILEAGE_MAINTENCE_ENABLE)},
 };
 
 const mw_module_info_t* mw_module_get_info(mw_module_id_e id) {

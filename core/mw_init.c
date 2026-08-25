@@ -19,6 +19,12 @@
 #if MW_CAN_MODULE_ENABLE
 #include "mw_can.h"
 #endif
+#if MW_MSG_MANAGE_ENABLE
+#include "msg_manage.h"
+#endif
+#if MW_MILEAGE_MAINTENCE_ENABLE
+#include "mw_mileage_maintence.h"
+#endif
 
 int mw_init(void) {
     if (mw_common_init() != 0) {
@@ -46,6 +52,17 @@ int mw_init(void) {
 #if MW_CAN_MODULE_ENABLE
     if (can_module_init() != 0) {
         mw_log_error("can_module_init failed!\n");
+    }
+#endif
+
+#if MW_MSG_MANAGE_ENABLE
+    if (msg_manage_init() != 0) {
+        mw_log_error("msg_manage_init failed!\n");
+    }
+#endif
+#if MW_MILEAGE_MAINTENCE_ENABLE
+    if (mw_maintence_init() != 0) {
+        mw_log_error("mw_maintence_init failed!\n");
     }
 #endif
 

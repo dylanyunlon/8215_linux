@@ -42,6 +42,8 @@ typedef enum {
     MW_MOD_LIGHT_SENSOR,   ///< 环境光 ADC 采集
     MW_MOD_DISPLAY_MODE,   ///< 日/夜间模式+自动背光/大灯
     MW_MOD_CJSON,          ///< cJSON/JSON 工具(第三方)
+    MW_MOD_MSG_MANAGE,     /*< 存储插拔消息(SD/USB, /proc/mounts 轮询) */
+    MW_MOD_MAINTENCE,      ///< 里程保养提醒(轮询计算剩余里程)
     MW_MOD_ID_MAX
 } mw_module_id_e;
 
