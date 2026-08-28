@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include "vehicle_services.h"
+#include "MVVM/model/dashboard_model.h" /* 反向对接 UI 数据模型：dashboard 数据由本层写入 */
 #include <mw/vehicle_param.h>
 #include <mw/mw_init.h>
 #include <mw/msg_manage.h>
@@ -42,10 +43,11 @@ static bool s_mw_inited = false;
 static void on_vehicle_change(veh_data_e id, int32_t value) {
    switch (id) {
     case VEH_SPEED_CURRENT:
-        /* code */
         printf("current speed:%d\n", value);
+        /* 数据来源：middleware 变更回调 -> 写入 UI dashboard 模型（model 纯 C，仅此入口） */
+        dashboard_model_set(DASHBOARD_FIELD_SPEED, &value);
         break;
-   
+
     default:
         break;
    }
@@ -58,6 +60,8 @@ int vs_init(void) {
         }
         s_mw_inited = true;
     }
+    /* 确保 dashboard 模型在 CAN 变更回调可能写入前已就绪（幂等，UI 侧也可再 init） */
+    dashboard_model_init();
     vehicle_param_set_change_cb(on_vehicle_change);
 #if MW_MSG_MANAGE_ENABLE
     msg_manage_set_cb(on_msg_media);

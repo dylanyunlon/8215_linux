@@ -17,7 +17,10 @@ AR        = $(HOST_DIR)/usr/bin/$(CROSS)ar
 # 中间件公共头路径（vehicle_param.h 装在 staging/usr/include/mw/）
 MW_INC   ?= $(HOST_DIR)/arm-buildroot-linux-gnueabi/sysroot/usr/include
 
-CFLAGS  += -fPIC -std=gnu11 -Wall -O2 -I$(MW_INC)
+# application 源码根（提供 #include "MVVM/model/dashboard_model.h" 的前缀")
+APP_SRC  ?= $(CURDIR)/../application/src
+
+CFLAGS  += -fPIC -std=gnu11 -Wall -O2 -I$(MW_INC) -I$(APP_SRC)
 
 SRCS    := vehicle_services.c
 OBJDIR  := build
