@@ -46,7 +46,7 @@ typedef enum {
 
 typedef struct {
     char device[64];                /*< /dev/sda1、/dev/mmcblk0p1 */
-    char mount_point[128];          /*< /media/udisk*、/media/ext_sdcard*、/mnt/* */
+    char mount_point[128];          ///< media/udisk*、/media/ext_sdcard*、/mnt/* 
     char fs_type[16];               /*< vfat、exfat、ntfs、ext4 ... */
     msg_manage_media_type_e media_type;
 } msg_manage_media_info_t;
