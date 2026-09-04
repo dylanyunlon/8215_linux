@@ -25,6 +25,9 @@
 #if MW_MILEAGE_MAINTENCE_ENABLE
 #include "mw_mileage_maintence.h"
 #endif
+#if MW_MCU_COM_ENABLE
+#include "coms_mcu.h"
+#endif
 
 int mw_init(void) {
     if (mw_common_init() != 0) {
@@ -63,6 +66,11 @@ int mw_init(void) {
 #if MW_MILEAGE_MAINTENCE_ENABLE
     if (mw_maintence_init() != 0) {
         mw_log_error("mw_maintence_init failed!\n");
+    }
+#endif
+#if MW_MCU_COM_ENABLE
+    if (coms_mcu_init() != 0) {
+        mw_log_error("coms_mcu_init failed!");
     }
 #endif
 

@@ -41,7 +41,9 @@ ifeq ($(MW_OS),linux)
                 hal/pwm/hal_pwm_linux.c \
                 hal/i2c/hal_i2c_linux.c \
                 hal/wdg/hal_wdg_linux.c \
-                hal/can/hal_can_linux.c
+                hal/can/hal_can_linux.c \
+                hal/uart/hal_uart_linux.c \
+                hal/spi/hal_spi_linux.c
     OSAL_DEFS := -DOSAL_OS_LINUX
 else ifeq ($(MW_OS),rtthread)
     OSAL_SRCS := hal/osal/osal_rtthread.c hal/gpio/hal_gpio_rtthread.c \
@@ -50,7 +52,9 @@ else ifeq ($(MW_OS),rtthread)
                 hal/pwm/hal_pwm_rtthread.c \
                 hal/i2c/hal_i2c_rtthread.c \
                 hal/wdg/hal_wdg_rtthread.c \
-                hal/can/hal_can_rtthread.c
+                hal/can/hal_can_rtthread.c \
+                hal/uart/hal_uart_rtthread.c \
+                hal/spi/hal_spi_rtthread.c
     OSAL_DEFS := -DOSAL_OS_RTTTHREAD
 else ifeq ($(MW_OS),freertos)
     OSAL_SRCS := hal/osal/osal_freertos.c hal/gpio/hal_gpio_freertos.c \
@@ -59,7 +63,9 @@ else ifeq ($(MW_OS),freertos)
                 hal/pwm/hal_pwm_freertos.c \
                 hal/i2c/hal_i2c_freertos.c \
                 hal/wdg/hal_wdg_freertos.c \
-                hal/can/hal_can_freertos.c
+                hal/can/hal_can_freertos.c \
+                hal/uart/hal_uart_freertos.c \
+                hal/spi/hal_spi_freertos.c
     OSAL_DEFS := -DOSAL_OS_FREERTOS
 endif
 
@@ -95,7 +101,11 @@ SRCS := \
     module/can_module/mw_can_tx.c \
     module/msg_manage/msg_manage.c \
     module/maintence/mw_mileage_maintence.c \
-
+    module/coms_mcu/coms_core.c \
+    module/coms_mcu/coms_uart.c \
+    module/coms_mcu/coms_spi.c \
+    module/coms_mcu/coms_send.c \
+    module/coms_mcu/coms_parse.c \
 #   mcu_comm/mcu_comm.c \
 #   mcu_comm/protocol.c \
 #   aw88082/aw88082.c \

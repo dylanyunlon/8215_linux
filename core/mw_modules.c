@@ -46,6 +46,9 @@ static const mw_module_info_t s_mw_modules[MW_MOD_ID_MAX] = {
                            ENABLED(MW_MSG_MANAGE_ENABLE)},
     [MW_MOD_MAINTENCE] = {"maintence", "里程保养提醒(轮询计算剩余里程)",
                           ENABLED(MW_MILEAGE_MAINTENCE_ENABLE)},
+    [MW_MOD_HAL_UART] = {"hal_uart", "极简 UART HAL(termios/板级)", 1},
+    [MW_MOD_HAL_SPI] = {"hal_spi", "极简 SPI HAL(spidev/板级)", 1},
+    [MW_MOD_COMS_MCU] = {"coms_mcu", "MCU 通信(UART/SPI 双兼容框架)", ENABLED(MW_MCU_COM_ENABLE)},
 };
 
 const mw_module_info_t* mw_module_get_info(mw_module_id_e id) {

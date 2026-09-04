@@ -34,6 +34,8 @@
 #include "mw_watchdog.h"
 #include "mw_pthread.h"
 #include "mw_display_mode.h"
+#include "dev_config.h"
+#include "osal.h"
 
 /* ---------------- 参数表（与 usr_param_handle_e 一一对应） ---------------- */
 

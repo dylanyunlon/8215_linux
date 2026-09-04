@@ -141,6 +141,89 @@ extern "C" {
 #define MW_MAINT_NEXT_KM 3000
 #endif
 
+/* ---------- MCU 通信(module/coms_mcu) ----------
+ * 定位: 恒晨 $$ 帧/BCC 协议通信框架(业务命令具体化)。两宏定全局:
+ * MW_MCU_COM_ENABLE    : 总开关 1=启用(编译进库, mw_init 拉起线程)
+ * MW_MCU_COM_TRANSPORT : 传输选择 0=UART 1=SPI(编译期确定, 参数组随之关联)
+ *   UART: 从机主动流式上报, rx 线程滑窗组帧(对齐《恒晨两轮车仪表soc与mcu
+ *         通信协议》), 周期握手心跳; 生效参数组 MW_MCU_COM_UART_*。
+ *   SPI : 板=主机/MCU=从机(GD32L235RBT6, MODE0)。从机拉低门铃 GPIO(低有效)
+ *         -> 主机发通用请求帧(cmd 0x4000) -> 从机单次最多上报 4 帧,
+ *         每帧 payload 最大 1024B; 帧头第 2 字节 0x24 的 bit7:
+ *         1(0xA4)=还有数据, 0(0x24)=最后一包。无自主心跳, 首个有效帧判活;
+ *         生效参数组 MW_MCU_COM_SPI_*。设备节点/门铃 GPIO/时钟为占位值,
+ *         调试板阶段校对。
+ * 缓冲容量: 静态消息池/队列(两种传输共用同一组)。
+ */
+#ifndef MW_MCU_COM_ENABLE
+#define MW_MCU_COM_ENABLE 0
+#endif
+#ifndef MW_MCU_COM_TRANSPORT
+#define MW_MCU_COM_TRANSPORT 1
+#endif
+#ifndef MW_MCU_COM_UART_DEV
+#define MW_MCU_COM_UART_DEV "/dev/ttyS1"
+#endif
+#ifndef MW_MCU_COM_UART_BAUD
+#define MW_MCU_COM_UART_BAUD 115200
+#endif
+#ifndef MW_MCU_COM_UART_BITS
+#define MW_MCU_COM_UART_BITS 8
+#endif
+#ifndef MW_MCU_COM_UART_PARITY
+#define MW_MCU_COM_UART_PARITY 0
+#endif
+#ifndef MW_MCU_COM_UART_STOPS
+#define MW_MCU_COM_UART_STOPS 1
+#endif
+#ifndef MW_MCU_COM_UART_FLOWCTL
+#define MW_MCU_COM_UART_FLOWCTL 0
+#endif
+#ifndef MW_MCU_COM_SPI_DEV
+#define MW_MCU_COM_SPI_DEV "/dev/spidev0.0" /* hal_spi 按名直开, 必须带 /dev/ 前缀; 占位 */
+#endif
+#ifndef MW_MCU_COM_SPI_MODE
+#define MW_MCU_COM_SPI_MODE 0
+#endif
+#ifndef MW_MCU_COM_SPI_BITS
+#define MW_MCU_COM_SPI_BITS 8
+#endif
+#ifndef MW_MCU_COM_SPI_SPEED_HZ
+#define MW_MCU_COM_SPI_SPEED_HZ 1000000
+#endif
+#ifndef MW_MCU_COM_SPI_READY_GPIO
+#define MW_MCU_COM_SPI_READY_GPIO ""  /* 门铃GPIO名(低有效), 空=禁用改定时轮询; 占位 */
+#endif
+#ifndef MW_MCU_COM_SPI_GEN_REQ_CMD
+#define MW_MCU_COM_SPI_GEN_REQ_CMD 0x4000 /* SPI 通用请求帧 cmd */
+#endif
+#ifndef MW_MCU_COM_SPI_MAX_FRAMES
+#define MW_MCU_COM_SPI_MAX_FRAMES 4   /* 单次请求从机最多上报帧数 */
+#endif
+#ifndef MW_MCU_COM_SPI_POLL_MS
+#define MW_MCU_COM_SPI_POLL_MS 50     /* 无门铃时 SPI 轮询排空周期 */
+#endif
+#ifndef MW_MCU_COM_MSG_POOL_SIZE
+#define MW_MCU_COM_MSG_POOL_SIZE 64
+#endif
+#ifndef MW_MCU_COM_QUEUE_LEN
+#define MW_MCU_COM_QUEUE_LEN 32
+#endif
+#ifndef MW_MCU_COM_RX_QUEUE_LEN
+#define MW_MCU_COM_RX_QUEUE_LEN 32
+#endif
+#ifndef MW_MCU_COM_MSG_MAX_LEN
+#define MW_MCU_COM_MSG_MAX_LEN 1040 /* SPI: payload<=1024, 帧总长<=1034, 留余量 */
+#endif
+#ifndef MW_MCU_COM_MSG_MIN_LEN
+#define MW_MCU_COM_MSG_MIN_LEN 10
+#endif
+#ifndef MW_MCU_COM_HB_PERIOD_MS
+#define MW_MCU_COM_HB_PERIOD_MS 100
+#endif
+#ifndef MW_MCU_COM_HB_MAX_RETRY
+#define MW_MCU_COM_HB_MAX_RETRY 5
+#endif
 #ifdef __cplusplus
 }
 #endif

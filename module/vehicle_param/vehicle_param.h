@@ -159,6 +159,37 @@ typedef enum {
     ///< Mileage Maintenance (module/maintence 发布)
     VEH_MAINT_REMAIN_MILEAGE,  ///< Remaining mileage to next maintenance (km)
 
+    /* ---- MCU 状态上报扩展(P0, 云通达产品清单; 经 coms_parse 发布) ---- */
+    VEH_LIGHT_HAZARD,          ///< 双闪灯, 0: off, 1: on
+    VEH_LIGHT_PARKING,         ///< 驻车指示灯, 0: off, 1: on
+    VEH_HELMET1_CONNECTED,     ///< 头盔/耳机1 连接, 0: off, 1: on
+    VEH_HELMET2_CONNECTED,     ///< 头盔/耳机2 连接, 0: off, 1: on
+    VEH_NET_4G_SIGNAL,         ///< 4G 信号格 0-4 (>24:4 20-24:3 15-19:2 10-14:1)
+    VEH_NET_GPS_SIGNAL,        ///< GPS 信号格 0-3 (>9:3 6-9:2 4-5:1)
+    VEH_CHARGER_CONNECTED,     ///< 充电器连接, 0: off, 1: on
+    VEH_CHARGE_STATE,          ///< 充电中, 0: off, 1: on
+    VEH_BATT_LOW_WARN,         ///< 低电量提醒(SOC<=10%), 0: off, 1: on
+    VEH_TEMP_BATTERY,          ///< 电池温度 (℃)
+    VEH_TEMP_CONTROLLER,       ///< 控制器温度 (℃)
+    VEH_ARM_STATE,             ///< 设防状态, 0: 解防, 1: 设防
+    VEH_FAULT_LEVEL,           ///< 当前故障级别, 0: 无 1: 一级(红) 2: 二级(黄)
+    VEH_FAULT_CODE,            ///< 当前故障码 (含义按客户故障码表)
+    VEH_RADAR_FCW,             ///< 前向碰撞预警, 0: off, 1: on
+    VEH_RADAR_BSD,             ///< 盲区监测, 0: off, 1: on
+    VEH_RADAR_LCA,             ///< 变道辅助, 0: off, 1: on
+    VEH_RADAR_RCW,             ///< 后向碰撞/预警, 0: off, 1: on
+    VEH_MOTION_ALARM,          ///< 异动报警(MCU 陀螺仪结果), 0: off, 1: on
+    VEH_DVR_RECORD_STATE,      ///< DVR 录像状态, 0: 停止, 1: 录像中
+    VEH_HEART_RATE,            ///< 手环心率 (bpm, SoC BLE, 预留)
+    VEH_TPMS_PRESSURE_FL,      ///< 胎压 前左 (kPa, 预留)
+    VEH_TPMS_PRESSURE_FR,      ///< 胎压 前右 (kPa, 预留)
+    VEH_TPMS_PRESSURE_RL,      ///< 胎压 后左 (kPa, 预留)
+    VEH_TPMS_PRESSURE_RR,      ///< 胎压 后右 (kPa, 预留)
+    VEH_TPMS_TEMP_FL,          ///< 胎温 前左 (℃, 预留)
+    VEH_TPMS_TEMP_FR,          ///< 胎温 前右 (℃, 预留)
+    VEH_TPMS_TEMP_RL,          ///< 胎温 后左 (℃, 预留)
+    VEH_TPMS_TEMP_RR,          ///< 胎温 后右 (℃, 预留)
+
     VEH_DATA_END,
 } veh_data_e;
 
