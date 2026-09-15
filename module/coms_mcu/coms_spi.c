@@ -84,7 +84,7 @@ static int spi_t_transact(coms_transport_t* t, const uint8_t* tx, int tx_len,
         return hal_spi_read(p->hal, rx, rx_len, timeout_ms);
     }
     if (tx && rx_len > 0) { /* 全双工交换: 时钟出 max(tx,rx), tx 补 0xFF */
-        int n = tx_len > rx_len ? tx_len : rx_len;
+        int n = tx_len + rx_len; /* cmd bytes then rx_len response, full-duplex */
         if (n > HAL_SPI_MSG_MAX) return -1;
         uint8_t* txb = (uint8_t*)malloc((size_t)n);
         uint8_t* rxb = (uint8_t*)malloc((size_t)n);
@@ -98,9 +98,8 @@ static int spi_t_transact(coms_transport_t* t, const uint8_t* tx, int tx_len,
         int r = hal_spi_transfer(p->hal, txb, rxb, n, timeout_ms);
         if (r == n && rx) {
             /* 请求期移位数据在前 tx_len 字节, 保留其后 */
-            int keep = n - tx_len;
-            memcpy(rx, rxb + tx_len, (size_t)keep);
-            r = keep;
+            memcpy(rx, rxb + tx_len, (size_t)rx_len);
+            r = rx_len;
         }
         free(txb);
         free(rxb);

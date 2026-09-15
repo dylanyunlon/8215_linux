@@ -27,6 +27,7 @@
 #include "hal_uart.h"
 #include "hal_spi.h"
 #include "hal_gpio.h"
+#include "usr_utils.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -110,8 +111,8 @@ int coms_mcu_get_stats(coms_mcu_stats_t* out) {
 uint8_t coms_calc_crc(const uint8_t* buf) {
     uint8_t crc = 0;
     if (!buf) return 0;
-    uint16_t datalen = ((uint16_t)buf[COMS_LEN_H_ADDR] << 8) |
-                       buf[COMS_LEN_L_ADDR];
+    uint16_t datalen = ((uint16_t)buf[COMS_LEN_L_ADDR] << 8) |
+                       buf[COMS_LEN_H_ADDR];
     /* 边界保护：CRC 覆盖 [0, datalen+MIN_LEN-3]，须落在帧缓冲内。
      * 独立导出函数无调用方上下文，裸用被篡改的 datalen 会越界读。 */
     if (datalen > MW_MCU_COM_MSG_MAX_LEN - MW_MCU_COM_MSG_MIN_LEN) return 0;
@@ -128,10 +129,10 @@ int coms_frame_encode(uint8_t* buf, uint16_t cmd, uint16_t datalen,
     buf[1] = COMS_HEAD_2;
     buf[2] = 0x00;
     buf[3] = 0x01;
-    buf[COMS_CMD_H_ADDR] = (uint8_t)(cmd >> 8);
-    buf[COMS_CMD_L_ADDR] = (uint8_t)(cmd & 0xff);
-    buf[COMS_LEN_H_ADDR] = (uint8_t)(datalen >> 8);
-    buf[COMS_LEN_L_ADDR] = (uint8_t)(datalen & 0xff);
+    buf[COMS_CMD_L_ADDR] = (uint8_t)(cmd >> 8);
+    buf[COMS_CMD_H_ADDR] = (uint8_t)(cmd & 0xff);
+    buf[COMS_LEN_L_ADDR] = (uint8_t)(datalen >> 8);
+    buf[COMS_LEN_H_ADDR] = (uint8_t)(datalen & 0xff);
     if (datalen > 0 && data) memcpy(buf + COMS_DATA_START, data, datalen);
     buf[COMS_DATA_START + datalen]     = coms_calc_crc(buf);
     buf[COMS_DATA_START + datalen + 1] = COMS_TAIL;
@@ -145,8 +146,8 @@ int coms_frame_check(const uint8_t* buf, int total_len) {
     if (buf[0] != COMS_HEAD_1 ||
         (buf[1] != COMS_HEAD_2 && buf[1] != COMS_HEAD_2_MORE))
         return -1;
-    uint16_t datalen = ((uint16_t)buf[COMS_LEN_H_ADDR] << 8) |
-                       buf[COMS_LEN_L_ADDR];
+    uint16_t datalen = ((uint16_t)buf[COMS_LEN_L_ADDR] << 8) |
+                       buf[COMS_LEN_H_ADDR];
     if ((int)datalen + MW_MCU_COM_MSG_MIN_LEN != total_len) return -1;
     if (buf[total_len - 1] != COMS_TAIL) return -1;
     if (coms_calc_crc(buf) != buf[total_len - 2]) return -1;
@@ -204,7 +205,10 @@ int coms_send_frame(uint16_t cmd, uint16_t datalen, const uint8_t* data) {
                   "pool empty, tx frame dropped");
         return -1;
     }
-    coms_frame_encode(msg->buffer, cmd, datalen, data);
+    if (coms_frame_encode(msg->buffer, cmd, datalen, data) < 0) {
+        coms_pool_free(msg);
+        return -1;
+    }
 
     coms_mcu_msg_t* p = msg;
     if (osal_mq_send(g_tx_mq, &p, 0) != OSAL_OK) {
@@ -246,21 +250,22 @@ static void hb_timer_cb(void* param) {
 
 /* ---- 线程 ---- */
 #if MW_MCU_COM_TRANSPORT == 0 /* UART: 读流组帧(SPI 路径见下方排空线程) */
-/** 读满 want 字节。成功 0；无数据超时但继续 0；关停/错误 -1 */
-static int rx_read_exact(uint8_t* dst, int want) {
+/** 尽力读 up to want 字节；返回已读(0..want)；-1=关停。
+ * 任一 transport 读一轮无新数据即让出(不死等填满)——否则半窗会一直敞着、
+ * 把后续帧的字节并进同一缓冲，导致错位并拖住后续帧的接收。 */
+static int rx_read_up_to(uint8_t* dst, int want) {
     int got = 0;
     while (got < want) {
         int r = coms_transport_read(g_transport, dst + got, want - got,
                                     COMS_RX_READ_TMO_MS);
-        if (r > 0) { got += r; }
+        if (r > 0) got += r;
         if (!g_running) return -1;
-        if (r <= 0 && got == 0) return 0; /* 超时无数据，继续 */
+        if (r <= 0) break; /* 一轮无进度即让出，返回已收 got 字节 */
     }
-    return 0;
+    return got;
 }
 
-/* 读 1 字节：1=已读到, 0=超时无数据, -1=关停/错误。
- * 头同步滑窗补读需区分"读到"与"超时无数据"(rx_read_exact 无法区分)。 */
+/* 读 1 字节：1=已读到, 0=超时无数据, -1=关停/错误。 */
 static int rx_read_one(uint8_t* dst) {
     int r = coms_transport_read(g_transport, dst, 1, COMS_RX_READ_TMO_MS);
     if (r > 0) return 1;
@@ -268,42 +273,73 @@ static int rx_read_one(uint8_t* dst) {
     return 0;
 }
 
+/* 头同步滑窗：在已收 wlen 字节上逐字节滑动，直到窗头 [0][1]=$$。
+ * 返回同步后窗长(>=2)；<0 关停；==0 补读超时无法成头(丢弃这段)。 */
+static int rx_sync_head(uint8_t* rx, int wlen) {
+    while (g_running &&
+           (wlen < 2 || rx[0] != COMS_HEAD_1 || rx[1] != COMS_HEAD_2)) {
+        if (wlen > 1) { memmove(rx, rx + 1, (size_t)(wlen - 1)); wlen--; }
+        int r = rx_read_one(rx + wlen);
+        if (r < 0) return -1;
+        if (r == 0) return 0; /* 补读超时，窗仍不足一帧头 */
+        wlen++;
+    }
+    return g_running ? wlen : -1;
+}
+
 static void* rx_thread(void* arg) {
     (void)arg;
     uint8_t rx[MW_MCU_COM_MSG_MAX_LEN];
     mw_log_info("[coms] rx thread start\n");
+    mw_delay_ms(5000);
+    mw_log_info("[coms] start send version request!\n");
+    coms_send_req_version();
 
     while (g_running) {
         g_tick_rx = osal_tick_ms();
-        if (rx_read_exact(rx, MW_MCU_COM_MSG_MIN_LEN) != 0) break;
 
-        /* 头同步：滑窗——未对齐 $$ 则丢首字节、补读 1 字节继续。
-         * 旧实现 memmove 后 continue 回到 rx_read_exact(整 MIN_LEN) 会覆盖
-         * 滑窗上下文，只能靠"$$恰好对齐 [0][1]"才同步，错位时长时间同步不上。 */
-        int sync_err = 0;
-        while (g_running &&
-               (rx[0] != COMS_HEAD_1 || rx[1] != COMS_HEAD_2)) {
-            memmove(rx, rx + 1, MW_MCU_COM_MSG_MIN_LEN - 1);
-            int r = rx_read_one(rx + MW_MCU_COM_MSG_MIN_LEN - 1);
-            if (r < 0) { sync_err = 1; break; }
-            /* r==0 超时无数据：保持窗口原地再试(已等 COMS_RX_READ_TMO_MS) */
+        /* 1) 取窗：最多头部 10 字节；不足也给滑窗种子(不作死等) */
+        int got = rx_read_up_to(rx, MW_MCU_COM_MSG_MIN_LEN);
+        if (got < 0) break;
+        if (got == 0) continue; /* 空窗：继续收 */
+        /* 【诊断探针】只要真收到字节就原样打印(不经过 CRC 门)，
+         * 用于区分 链路(无字节) vs 波特率/组帧(有字节但乱码)。 */
+        hex_config_data_print("[diag] rx-raw", ":0x: ", rx, (uint16_t)got);
+
+        /* 2) 头同步：滑窗延伸至 [0][1]=$$；噪声逐字节滚出，不吞后续帧 */
+        int wlen = rx_sync_head(rx, got);
+        if (wlen < 0) break;
+        if (wlen == 0) continue; /* 不足一帧头，丢弃这段重同步 */
+
+        /* 3) 补满帧头 10 字节后才可信任长度字段 [6][7] */
+        while (wlen < MW_MCU_COM_MSG_MIN_LEN) {
+            int r = rx_read_one(rx + wlen);
+            if (r < 0) { wlen = -1; break; }
+            if (r == 0) { wlen = 0; break; } /* 头部不完整，重同步 */
+            wlen++;
         }
-        if (sync_err || !g_running) break;
+        if (wlen < 2) continue;
 
-        uint16_t datalen = ((uint16_t)rx[COMS_LEN_H_ADDR] << 8) |
-                           rx[COMS_LEN_L_ADDR];
+        uint16_t datalen = ((uint16_t)rx[COMS_LEN_L_ADDR] << 8) |
+                           rx[COMS_LEN_H_ADDR];
         int total = (int)datalen + MW_MCU_COM_MSG_MIN_LEN;
         if (datalen == 0 || total > MW_MCU_COM_MSG_MAX_LEN) continue;
 
-        if (rx_read_exact(rx + MW_MCU_COM_MSG_MIN_LEN,
-                          total - MW_MCU_COM_MSG_MIN_LEN) != 0) {
-            break;
+        /* 4) 读帧体：不足即残帧，丢弃重同步(不再死等) */
+        int body = rx_read_up_to(rx + wlen, total - wlen);
+        if (body < 0) break;
+        if (wlen + body < total) {
+            mw_log_warn("[coms] half frame %d/%d, drop\n",
+                        wlen + body, total);
+            continue; /* 半帧超时: 尾字节未按时到达(被抢/链路丢字节) */
         }
 
+        /* 5) 校验：仅在整帧有效后才打印——噪帧不再刷屏 */
         if (coms_frame_check(rx, total) != 0) {
             stat_bump(&g_stats.crc_err, &s_log_crc, "frame check fail");
             continue;
         }
+        hex_config_data_print("coms rx", ":0x: ", rx, (uint16_t)total);
 
         coms_mcu_msg_t* msg = coms_pool_alloc();
         if (msg) {
@@ -313,8 +349,9 @@ static void* rx_thread(void* arg) {
                 coms_pool_free(msg);
                 stat_bump(&g_stats.rx_drop, &s_log_rx_drop,
                           "rx queue full, frame dropped");
+            } else {
+                stat_bump(&g_stats.frames_ok, NULL, NULL);
             }
-            stat_bump(&g_stats.frames_ok, NULL, NULL);
         } else {
             stat_bump(&g_stats.pool_empty, &s_log_pool,
                       "pool empty, rx frame dropped");
@@ -334,10 +371,10 @@ static void* parse_thread(void* arg) {
         coms_mcu_msg_t* msg = NULL;
         if (osal_mq_recv(g_rx_mq, &msg, COMS_MQ_POLL_MS) != OSAL_OK) continue;
 
-        uint16_t cmd = ((uint16_t)msg->buffer[COMS_CMD_H_ADDR] << 8) |
-                       msg->buffer[COMS_CMD_L_ADDR];
-        uint16_t datalen = ((uint16_t)msg->buffer[COMS_LEN_H_ADDR] << 8) |
-                           msg->buffer[COMS_LEN_L_ADDR];
+        uint16_t cmd = ((uint16_t)msg->buffer[COMS_CMD_L_ADDR] << 8) |
+                       msg->buffer[COMS_CMD_H_ADDR];
+        uint16_t datalen = ((uint16_t)msg->buffer[COMS_LEN_L_ADDR] << 8) |
+                           msg->buffer[COMS_LEN_H_ADDR];
         coms_parse_dispatch(msg->buffer, cmd, datalen);
         coms_pool_free(msg);
     }
@@ -354,8 +391,8 @@ static void* tx_thread(void* arg) {
         coms_mcu_msg_t* msg = NULL;
         if (osal_mq_recv(g_tx_mq, &msg, COMS_MQ_POLL_MS) != OSAL_OK) continue;
 
-        uint16_t datalen = ((uint16_t)msg->buffer[COMS_LEN_H_ADDR] << 8) |
-                           msg->buffer[COMS_LEN_L_ADDR];
+        uint16_t datalen = ((uint16_t)msg->buffer[COMS_LEN_L_ADDR] << 8) |
+                           msg->buffer[COMS_LEN_H_ADDR];
         int total = (int)datalen + MW_MCU_COM_MSG_MIN_LEN;
         if (coms_transport_write(g_transport, msg->buffer, total, 100) < total) {
             stat_bump(&g_stats.tx_short, &s_log_tx_short, "tx write short");
@@ -379,8 +416,8 @@ static int spi_read_frame(uint8_t* rx, int cap) {
     if (hdr[0] != COMS_HEAD_1 ||
         (hdr[1] != COMS_HEAD_2 && hdr[1] != COMS_HEAD_2_MORE))
         return -1;
-    uint16_t datalen = ((uint16_t)hdr[COMS_LEN_H_ADDR] << 8) |
-                       hdr[COMS_LEN_L_ADDR];
+    uint16_t datalen = ((uint16_t)hdr[COMS_LEN_L_ADDR] << 8) |
+                       hdr[COMS_LEN_H_ADDR];
     int total = (int)datalen + MW_MCU_COM_MSG_MIN_LEN;
     if (total > cap) return -1;
     memcpy(rx, hdr, MW_MCU_COM_MSG_MIN_LEN);
@@ -420,8 +457,9 @@ static void spi_drain(void) {
                 coms_pool_free(msg);
                 stat_bump(&g_stats.rx_drop, &s_log_rx_drop,
                           "rx queue full, frame dropped");
+            } else {
+                stat_bump(&g_stats.frames_ok, NULL, NULL);
             }
-            stat_bump(&g_stats.frames_ok, NULL, NULL);
         } else {
             stat_bump(&g_stats.pool_empty, &s_log_pool,
                       "pool empty, rx frame dropped");

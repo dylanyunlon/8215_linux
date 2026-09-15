@@ -22,6 +22,7 @@
 #include "coms_core.h"
 #include "coms_mcu.h"
 #include "vehicle_param.h"
+#include "fault_manage.h"
 #include "osal.h"
 #include "mw_log.h"
 #include "mw_lock.h"
@@ -241,8 +242,19 @@ void coms_parse_dispatch(const uint8_t* buf, uint16_t cmd, uint16_t datalen) {
 
         case COMS_CMD_RPT_FAULT:
             if (datalen >= 3) {
-                vehicle_set_data(VEH_FAULT_LEVEL, pl[0]);
-                vehicle_set_data(VEH_FAULT_CODE, rd_u16be(pl + 1));
+                uint16_t fcode = rd_u16be(pl + 1);
+                uint8_t  flvl  = pl[0];
+                /* 常态发布最新状态给 UI(红/黄灯图标+故障码文本) */
+                vehicle_set_data(VEH_FAULT_LEVEL, flvl);
+                vehicle_set_data(VEH_FAULT_CODE, fcode);
+                /* 喂养 fault_manage: 升级登记/分级 + 联动 notify/音效;
+                 * 协议占位约定: 分级==0=无故障 -> 清除(code==0 清全部) */
+                if (flvl == 0) {
+                    if (fcode == 0) (void)fault_manage_clear_all();
+                    else            (void)fault_manage_clear(fcode);
+                } else {
+                    (void)fault_manage_report(fcode, (fault_level_e)flvl);
+                }
             }
             break;
 

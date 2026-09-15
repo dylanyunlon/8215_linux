@@ -71,6 +71,23 @@ extern "C" {
 #define COMS_CMD_FIND_VEHICLE       0x900A /* 无参: 寻车触发(闪灯鸣笛 10s, MCU 执行) */
 #define COMS_CMD_PASSWORD_RESULT    0x900B /* u8 密码验证结果 1:ok 0:fail(密码上电) */
 
+/* ==================== 协议校对清单(下行 SoC->MCU) ====================
+ * 本文件全部下行命令均实现于 coms_send.c; 按恒晨协议逐条核对状态:
+ *
+ *  A. 已定/已实现(13): 0x8000 SHK / 0x8001 SET_TIME / 0x8003 SHUTDOWN /
+ *     0x8004 REQ_VER / 0x8005 CHECKSELF / 0x8006 CTRL_SYSTEM_MODE /
+ *     0x8007 CLR_SUB_MILEAGE / 0x8008 CLR_EEPROM / 0x9002 SET_ODO /
+ *     0x9003 REQ_ODO / 0x9004,05 SET_TRIP_A/B / 0x9006 REQ_TRIP
+ *
+ *  B. 占位待校对(5) — cmd 码/payload 为建议值, 需与 MCU 端协议逐条对齐:
+ *     0x9007 SET_GEAR / 0x9008 SET_DRIVE_MODE / 0x9009 LIGHT_CTRL /
+ *     0x900A FIND_VEHICLE / 0x900B PASSWORD_RESULT
+ *
+ *  C. 上行 MCU->SoC(0x0001-0x0211, 见 RPT_*) 亦为建议格式, 待校对。
+ *  D. 依赖恒晨协议全集(含 CAN 数据经 SPI 转发命令表 + SPI 门铃 3 占位),
+ *     见《产品功能清单SoC端分析与中间件实现规划》§6。
+ * ==================================================================== */
+
 /* ---- MCU->SoC 状态上报命令(占位: cmd 码与 payload 布局均为建议格式,
  * 待恒晨协议校对后仅替换宏值; 发布映射见 coms_parse.c) ---- */
 #define COMS_CMD_RPT_LIGHTS      0x0200 /* u16 BE 灯组位图(见 RPT_LIGHT_BIT_*) */
