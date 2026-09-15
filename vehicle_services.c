@@ -123,3 +123,52 @@ int vs_bt_reconnect_start(const char *addr) { return bt_cxx_demo_start_reconnect
 int vs_bt_reconnect_stop(void) { return bt_cxx_demo_stop_reconnect(); }
 
 int vs_bt_selftest(void) { return bt_cxx_selftest(); }
+
+/* ==================== ARM2 核间通信门面(薄透传到 module/dualarm) ====================
+ * vs_arm2_* 签名稳定, 底层 module/dualarm 可演进(application 无感)。
+ * 回调经 on_arm2_msg 转发, parse 线程上下文, 须秒返。 */
+#if MW_ARM2_COM_ENABLE
+#include <mw/dualarm.h>
+
+static vs_arm2_cb_t s_arm2_cb = NULL;
+
+static void on_arm2_msg(uint32_t module, uint32_t msg_id, uint32_t p2, uint32_t p3, uint32_t p4) {
+    /* dualarm parse 线程上下文; 只转发, 不阻塞。
+     * s_arm2_cb 单写者(UI 线程经 vs_arm2_subscribe 设) vs 单读者(parse 线程),
+     * 指针读写原子, P0 不加锁; 多写者场景需加 mutex(同 coms_mcu 事件钩子)。 */
+    vs_arm2_cb_t cb = s_arm2_cb;
+    if (cb) cb(module, msg_id, p2, p3, p4);
+}
+
+int vs_arm2_init(void) {
+    int r = dualarm_init();
+    if (r == 0) (void)dualarm_set_event_cb(on_arm2_msg);
+    return r;
+}
+
+int vs_arm2_send(uint32_t module, uint32_t msg_id, uint32_t p2, uint32_t p3, uint32_t p4) {
+    return dualarm_send(module, msg_id, p2, p3, p4);
+}
+
+int vs_arm2_subscribe(vs_arm2_cb_t cb) {
+    s_arm2_cb = cb;
+    return 0;
+}
+
+int vs_arm2_get_stats(vs_arm2_stats_t* out) {
+    if (!out) return -1;
+    dualarm_stats_t s;
+    if (dualarm_get_stats(&s) != 0) return -1;
+    out->frames_ok = s.frames_ok; out->rx_drop = s.rx_drop;
+    out->tx_drop   = s.tx_drop;   out->tx_fail  = s.tx_fail;
+    out->pool_empty = s.pool_empty;
+    return 0;
+}
+#else  /* MW_ARM2_COM_ENABLE=0: 空转桩 */
+int vs_arm2_init(void) { return -1; }
+int vs_arm2_send(uint32_t m, uint32_t id, uint32_t p2, uint32_t p3, uint32_t p4) {
+    (void)m;(void)id;(void)p2;(void)p3;(void)p4; return -1;
+}
+int vs_arm2_subscribe(vs_arm2_cb_t cb) { (void)cb; return -1; }
+int vs_arm2_get_stats(vs_arm2_stats_t* out) { (void)out; return -1; }
+#endif

@@ -116,6 +116,36 @@ typedef struct {
 /** 查询当前挂载快照(拷贝到 out)。返回条目数(<=cap)；-1=参数错 */
 int vs_storage_get_mounts(vs_storage_info_t* out, int cap);
 
+/* ==================== ARM2 核间通信门面(封装 module/dualarm) ====================
+ * 边界原则同 vs_bt_*: application 只见 vs_arm2_*, 不 include <mw/dualarm.h>。
+ * 回调在 dualarm parse 线程上下文执行, 必须秒返(只读值/发消息), 禁止阻塞。
+ * P0: send 全通; receive 默认哨兵不收(MW_ARM2_COM_RX_MODULE=0xFF), 回调暂不触发。
+ * ============================================================================= */
+typedef void (*vs_arm2_cb_t)(uint32_t module, uint32_t msg_id,
+                            uint32_t p2, uint32_t p3, uint32_t p4);
+
+typedef struct {
+    uint32_t frames_ok;
+    uint32_t rx_drop;
+    uint32_t tx_drop;
+    uint32_t tx_fail;
+    uint32_t pool_empty;
+} vs_arm2_stats_t;
+
+/** ARM2 通信初始化(幂等)。vs_init 不调; UI 首帧后按需。返回 0=成功, -1=失败 */
+int vs_arm2_init(void);
+
+/** 下发 16B 消息到 ARM2(module/msg_id 对齐 arm2system_service)。返回 0=成功 */
+int vs_arm2_send(uint32_t module, uint32_t msg_id,
+                 uint32_t p2, uint32_t p3, uint32_t p4);
+
+/** 订阅 ARM2->SoC 上报消息(单订阅者; 建议在 vs_arm2_init 后设)。
+ *  P0 receive 默认不收, 回调暂不会被触发。返回 0=成功 */
+int vs_arm2_subscribe(vs_arm2_cb_t cb);
+
+/** 运行统计(跨 init/deinit 累计, out=NULL 返回 -1) */
+int vs_arm2_get_stats(vs_arm2_stats_t* out);
+
 #ifdef __cplusplus
 }
 #endif
