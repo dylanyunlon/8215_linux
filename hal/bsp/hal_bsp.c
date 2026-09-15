@@ -24,6 +24,7 @@ int hal_bsp_register(const hal_bsp_desc_t* bsp) {
     if (bsp->can_ops) hal_can_register_board(bsp->can_ops);
     if (bsp->uart_ops) hal_uart_register_board(bsp->uart_ops);
     if (bsp->spi_ops) hal_spi_register_board(bsp->spi_ops);
+    if (bsp->bl_ops) hal_bl_register_board(bsp->bl_ops);
 
     if (bsp->board_name) s_board_name = bsp->board_name;
     mw_log_info("hal_bsp registered: board=%s\n", hal_bsp_board_name());

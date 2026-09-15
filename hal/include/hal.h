@@ -28,6 +28,7 @@ extern "C" {
 #include "hal_wdg.h"
 #include "hal_uart.h"
 #include "hal_spi.h"
+#include "hal_bl.h"
 
 #ifdef __cplusplus
 }

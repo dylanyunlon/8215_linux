@@ -11,8 +11,6 @@ extern "C" {
 
 #if MW_BL_PWM_ENABLE
 
-#define PWM_BACKLIGHT_PERION (1000000)  ///< pwm背光周期1MHZ
-
 typedef enum {
     BACKLIGHT_LEVEL_AUTO = 0x00,  ///< 等级自动
     BACKLIGHT_LEVEL_1,

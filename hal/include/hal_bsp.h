@@ -38,6 +38,7 @@ extern "C" {
 #include "hal_wdg.h"
 #include "hal_uart.h"
 #include "hal_spi.h"
+#include "hal_bl.h"
 
 /** GPIO 板级映射：逻辑名 -> 系统引脚号（Linux 后端为全局 GPIO 号） */
 typedef struct {
@@ -58,6 +59,7 @@ typedef struct {
     const hal_can_ops_t* can_ops;       ///< CAN 板级操作表
     const hal_uart_ops_t* uart_ops;      ///< UART 板级操作表
     const hal_spi_ops_t* spi_ops;        ///< SPI 板级操作表
+    const hal_bl_ops_t* bl_ops;          ///< 背光板级操作表
 } hal_bsp_desc_t;
 
 /** 统一注册（可重复调用，后注册覆盖）。bsp=NULL 返回 -1。 */
