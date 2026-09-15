@@ -28,6 +28,21 @@
 #if MW_MCU_COM_ENABLE
 #include "coms_mcu.h"
 #endif
+#if MW_ARM2_COM_ENABLE
+#include "dualarm.h"
+#endif
+#if MW_VOICE_ENABLE
+#include "voice.h"
+#endif
+#if MW_SOUND_ENABLE
+#include "sound_effect.h"
+#endif
+#if MW_NOTIFY_ENABLE
+#include "notify.h"
+#endif
+#if MW_FAULT_MANAGE_ENABLE
+#include "fault_manage.h"
+#endif
 
 int mw_init(void) {
     if (mw_common_init() != 0) {
@@ -71,6 +86,31 @@ int mw_init(void) {
 #if MW_MCU_COM_ENABLE
     if (coms_mcu_init() != 0) {
         mw_log_error("coms_mcu_init failed!");
+    }
+#endif
+#if MW_ARM2_COM_ENABLE
+    if (dualarm_init() != 0) {
+        mw_log_error("dualarm_init failed!");
+    }
+#endif
+#if MW_VOICE_ENABLE
+    if (voice_init() != 0) {
+        mw_log_error("voice_init failed!");
+    }
+#endif
+#if MW_SOUND_ENABLE
+    if (sound_effect_init() != 0) {
+        mw_log_error("sound_effect_init failed!");
+    }
+#endif
+#if MW_NOTIFY_ENABLE
+    if (notify_init() != 0) {
+        mw_log_error("notify_init failed!");
+    }
+#endif
+#if MW_FAULT_MANAGE_ENABLE
+    if (fault_manage_init() != 0) {
+        mw_log_error("fault_manage_init failed!");
     }
 #endif
 

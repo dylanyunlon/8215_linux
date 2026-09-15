@@ -35,7 +35,7 @@ static const mw_module_info_t s_mw_modules[MW_MOD_ID_MAX] = {
     [MW_MOD_UART_TPMS] = {"uart_tpms", "TPMS 胎压串口协议", 1},
     [MW_MOD_IO_LIGHT] = {"io_light", "仪表灯 GPIO 检测",
                          ENABLED(GPIO_LIGHT_ENABLE)},
-    [MW_MOD_BACKLIGHT] = {"backlight", "背光 PWM 调光",
+    [MW_MOD_BACKLIGHT] = {"backlight", "背光亮度调节",
                           ENABLED(MW_BL_PWM_ENABLE)},
     [MW_MOD_LIGHT_SENSOR] = {"light_sensor", "环境光 ADC 采集",
                              ENABLED(MW_LIGHT_SENSOR_ENABLE)},
@@ -49,6 +49,9 @@ static const mw_module_info_t s_mw_modules[MW_MOD_ID_MAX] = {
     [MW_MOD_HAL_UART] = {"hal_uart", "极简 UART HAL(termios/板级)", 1},
     [MW_MOD_HAL_SPI] = {"hal_spi", "极简 SPI HAL(spidev/板级)", 1},
     [MW_MOD_COMS_MCU] = {"coms_mcu", "MCU 通信(UART/SPI 双兼容框架)", ENABLED(MW_MCU_COM_ENABLE)},
+    [MW_MOD_DUALARM] = {"dualarm", "ARM2 核间通信(16B 寄存器消息)", ENABLED(MW_ARM2_COM_ENABLE)},
+    [MW_MOD_FAULT] = {"fault_manage", "故障管理(故障码登记/分级/清除/查询)",
+                             ENABLED(MW_FAULT_MANAGE_ENABLE)},
 };
 
 const mw_module_info_t* mw_module_get_info(mw_module_id_e id) {

@@ -36,6 +36,10 @@
 #include "mw_display_mode.h"
 #include "dev_config.h"
 #include "osal.h"
+#include "coms_mcu.h"
+#if MW_MCU_COM_ENABLE
+#include "coms_core.h" /* coms_send_frame / COMS_CMD_ACK_SHAKE_HANDS */
+#endif
 
 /* ---------------- 参数表（与 usr_param_handle_e 一一对应） ---------------- */
 
@@ -133,6 +137,49 @@ static const char* key_event_name(uint8_t ev) {
 static void on_key_event(uint8_t ev) {
     printf("[key] %s (0x%02X)\n", key_event_name(ev), ev);
 }
+
+#if MW_MCU_COM_ENABLE
+/* ---------------- coms_mcu 双向调试(串口打印口 /dev/ttyMT0) ----------------
+ * 事件回调: parse 线程上下文, 须秒返; 收到任一上行帧即打印 + 自动回 ACK。
+ * 自动回 ACK(0x0001) 用于证明 SoC 收到并成功组帧回写(链路闭环)。
+ * 注意: 钩子上行不派发 ACK_SHAKE_HANDS(框架 consume), 故回发 ACK 不会自环。 */
+
+static void coms_hex_dump(const uint8_t* d, uint16_t len) {
+    char hex[512];
+    int n = 0;
+    for (uint16_t i = 0; i < len && i < 128; i++) {
+        n += snprintf(hex + n, sizeof(hex) - (size_t)n, "%02x ", d[i]);
+    }
+    printf("    data=%s\n", hex);
+}
+
+static void coms_event_cb(uint16_t cmd, const uint8_t* payload, uint16_t len) {
+    printf("  [coms RX] CMD=0x%04X len=%u\n", cmd, (unsigned)len);
+    if (len && payload) coms_hex_dump(payload, len);
+    /* 自动回 ACK: 验证收->组帧->回写链路; 0 错误可忽略(队列满时) */
+    coms_send_frame(COMS_CMD_ACK_SHAKE_HANDS, 0, NULL);
+}
+
+static void coms_cmd_stats(void) {
+    coms_mcu_stats_t st;
+    if (coms_mcu_get_stats(&st) != 0) {
+        printf("  [coms] stats unavailable\n");
+        return;
+    }
+    printf("  [coms] frames_ok=%u crc_err=%u pool_empty=%u rx_drop=%u "
+           "tx_drop=%u tx_short=%u\n",
+           (unsigned)st.frames_ok, (unsigned)st.crc_err,
+           (unsigned)st.pool_empty, (unsigned)st.rx_drop,
+           (unsigned)st.tx_drop, (unsigned)st.tx_short);
+}
+
+static void coms_cmd_state(void) {
+    printf("  [coms] started=%d handshake=%d ign=%d status=%u ver=%s\n",
+           coms_mcu_is_started(), coms_mcu_get_handshake_state(),
+           coms_mcu_get_ign_state(), (unsigned)coms_mcu_get_status(),
+           coms_mcu_get_version());
+}
+#endif /* MW_MCU_COM_ENABLE */
 
 /* ---------------- 参数表操作 ---------------- */
 
@@ -300,6 +347,15 @@ static void cmd_help(void) {
         "  ver                 打印版本信息\n"
         "  modules             打印模块清单(哪些编入库, 含健康度)\n"
         "  wdg                 打印线程心跳健康表\n"
+#if MW_MCU_COM_ENABLE
+        "  coms init           启动 MCU 通信(串口 /dev/ttyMT0)\n"
+        "  coms deinit         停止 MCU 通信\n"
+        "  coms cb on|off      收帧事件回调(开/关, 开时自动回 ACK)\n"
+        "  coms state          通信状态(启动/握手/点火/版本)\n"
+        "  coms stats          运行统计(收帧/CRC错/丢帧)\n"
+        "  coms send req       主动下发 REQ_VER(0x8004, SoC->PC 验证)\n"
+        "  coms raw <cmdhex>    手动组帧下发(空payload, 如 coms raw 8004)\n"
+#endif /* MW_MCU_COM_ENABLE */
         "  quit                退出\n");
 }
 
@@ -516,6 +572,37 @@ int main(int argc, char** argv) {
             mw_module_dump();
         } else if (strcmp(cmd, "wdg") == 0) {
             mw_watchdog_dump();
+#if MW_MCU_COM_ENABLE
+        } else if (strcmp(cmd, "coms") == 0 && n >= 2) {
+            if (strcmp(a1, "init") == 0) {
+                printf("  coms init -> %d\n", coms_mcu_init());
+            } else if (strcmp(a1, "deinit") == 0) {
+                printf("  coms deinit -> %d\n", coms_mcu_deinit());
+            } else if (strcmp(a1, "cb") == 0) {
+                if (n >= 3 &&
+                    (strcmp(a2, "on") == 0 || strcmp(a2, "1") == 0)) {
+                    coms_mcu_set_event_cb(coms_event_cb);
+                    printf("  coms cb on\n");
+                } else {
+                    coms_mcu_set_event_cb(NULL);
+                    printf("  coms cb off\n");
+                }
+            } else if (strcmp(a1, "state") == 0) {
+                coms_cmd_state();
+            } else if (strcmp(a1, "stats") == 0) {
+                coms_cmd_stats();
+            } else if (strcmp(a1, "send") == 0 && n >= 3 &&
+                       strcmp(a2, "req") == 0) {
+                printf("  coms send REQ_VER -> %d\n", coms_send_req_version());
+            } else if (strcmp(a1, "raw") == 0 && n >= 3) {
+                /* coms raw <cmdhex>: 手动组帧下发(空 payload) */
+                unsigned long c = strtoul(a2, NULL, 16);
+                int r = coms_send_frame((uint16_t)c, 0, NULL);
+                printf("  coms raw cmd=0x%04lX r=%d (空payload)\n", c, r);
+            } else {
+                printf("  未知 coms 子命令(输入 help 查看)\n");
+            }
+#endif /* MW_MCU_COM_ENABLE */
         } else {
             printf("  未知命令(输入 help)\n");
         }

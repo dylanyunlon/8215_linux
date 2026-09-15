@@ -43,7 +43,8 @@ ifeq ($(MW_OS),linux)
                 hal/wdg/hal_wdg_linux.c \
                 hal/can/hal_can_linux.c \
                 hal/uart/hal_uart_linux.c \
-                hal/spi/hal_spi_linux.c
+                hal/spi/hal_spi_linux.c \
+                hal/bl/hal_bl_linux.c
     OSAL_DEFS := -DOSAL_OS_LINUX
 else ifeq ($(MW_OS),rtthread)
     OSAL_SRCS := hal/osal/osal_rtthread.c hal/gpio/hal_gpio_rtthread.c \
@@ -106,6 +107,16 @@ SRCS := \
     module/coms_mcu/coms_spi.c \
     module/coms_mcu/coms_send.c \
     module/coms_mcu/coms_parse.c \
+    module/dualarm/dualarm_core.c \
+    module/dualarm/dualarm_parse.c \
+    module/dualarm/dualarm_send.c \
+    module/voice/voice_cmd.c \
+    module/voice/voice_core.c \
+    module/voice/voice_exec.c \
+    module/sound_effect/sound_effect.c \
+    module/notify/notify.c \
+    module/fault_manage/fault_manage.c \
+    hal/dualarm/hal_dualarm_linux.c \
 #   mcu_comm/mcu_comm.c \
 #   mcu_comm/protocol.c \
 #   aw88082/aw88082.c \

@@ -47,6 +47,11 @@ typedef enum {
     MW_MOD_HAL_UART,       ///< UART HAL
     MW_MOD_HAL_SPI,        ///< SPI HAL
     MW_MOD_COMS_MCU,       ///< MCU 通信(UART/SPI 双兼容框架)
+    MW_MOD_DUALARM,      ///< ARM2 核间通信(16B 寄存器消息框架)
+    MW_MOD_VOICE,        ///< 在线语音指令(串口收操作码, 占位)
+    MW_MOD_SOUND,        ///< 场景音效引擎(事件→音效映射+优先级, 占位)
+    MW_MOD_NOTIFY,       ///< 消息通知服务(消息队列+优先级+5s, 占位)
+    MW_MOD_FAULT,        ///< 故障管理(故障码登记/分级/清除, 占位)
     MW_MOD_ID_MAX
 } mw_module_id_e;
 
