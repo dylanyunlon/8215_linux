@@ -14,7 +14,8 @@
 #include <unistd.h>
 #include <termios.h>
 #include <sys/select.h>
-#include <sys/poll.h>
+#include <sys/time.h>
+#include <poll.h>
 
 #define HAL_UART_NAME_MAX 16
 #define HAL_UART_WAIT_FOREVER 0xFFFFFFFFu /* 同 OSAL_WAIT_FOREVER */
