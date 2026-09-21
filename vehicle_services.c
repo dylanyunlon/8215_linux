@@ -6,6 +6,15 @@
 #include <mw/vehicle_param.h>
 #include <mw/mw_init.h>
 #include <mw/msg_manage.h>
+
+/* BT 域编译开关：lib_mw 的 C++ 适配层(module/bt, bt_cxx)已从中间件移除，
+ * 默认桩化保持门面签名稳定；恢复 module/bt 后以 -DVS_BT_CXX_ENABLE=1
+ * （或编译器宏注入）重新接通，application 侧无感。 */
+#ifndef VS_BT_CXX_ENABLE
+#define VS_BT_CXX_ENABLE 0
+#endif
+
+#if VS_BT_CXX_ENABLE
 #include <mw/bt_cxx.h> /* BT 域：底层为 lib_mw C++ 适配层（对本文件仍为纯 C ABI） */
 
 /* 门面错误码与底层错误码数值对齐的编译期保证（错位=门面语义翻译失效） */
@@ -14,6 +23,7 @@ _Static_assert(VS_BT_ERR_NOTINIT == BT_CXX_ERR_NOTINIT, "vs_bt errcode drift");
 _Static_assert(VS_BT_ERR_SWITCH == BT_CXX_ERR_SWITCH, "vs_bt errcode drift");
 _Static_assert(VS_BT_ERR_DRIVING == BT_CXX_ERR_DRIVING, "vs_bt errcode drift");
 _Static_assert(VS_BT_ERR_TIMEOUT == BT_CXX_ERR_TIMEOUT, "vs_bt errcode drift");
+#endif
 
 
 #if MW_MSG_MANAGE_ENABLE
@@ -108,7 +118,10 @@ void vs_set(int id, int32_t value) {
 
 /* ==================== BT 域门面（薄透传：签名稳定，底层可演进） ====================
  * 当前映射到 bt_cxx 演示实现；后续真实 BT（vendor .so dlopen）仍由
- * vehicle_services 之下的适配层承接，本组门面签名不变，application 无感。 */
+ * vehicle_services 之下的适配层承接，本组门面签名不变，application 无感。
+ * VS_BT_CXX_ENABLE=0（默认，bt_cxx 已从 lib_mw 移除）：桩化返回 NOTINIT。 */
+
+#if VS_BT_CXX_ENABLE
 
 int vs_bt_init(void) { return bt_cxx_demo_init(); }
 
@@ -123,6 +136,24 @@ int vs_bt_reconnect_start(const char *addr) { return bt_cxx_demo_start_reconnect
 int vs_bt_reconnect_stop(void) { return bt_cxx_demo_stop_reconnect(); }
 
 int vs_bt_selftest(void) { return bt_cxx_selftest(); }
+
+#else  /* VS_BT_CXX_ENABLE=0: 桩实现（门面签名保留，底层待恢复） */
+
+int vs_bt_init(void) { return VS_BT_ERR_NOTINIT; }
+
+int vs_bt_scan_start(int duration_ms) { (void)duration_ms; return VS_BT_ERR_NOTINIT; }
+
+int vs_bt_scan_wait(int timeout_ms) { (void)timeout_ms; return VS_BT_ERR_NOTINIT; }
+
+int vs_bt_scan_cancel(void) { return VS_BT_ERR_NOTINIT; }
+
+int vs_bt_reconnect_start(const char *addr) { (void)addr; return VS_BT_ERR_NOTINIT; }
+
+int vs_bt_reconnect_stop(void) { return VS_BT_ERR_NOTINIT; }
+
+int vs_bt_selftest(void) { return VS_BT_ERR_NOTINIT; }
+
+#endif /* VS_BT_CXX_ENABLE */
 
 /* ==================== ARM2 核间通信门面(薄透传到 module/dualarm) ====================
  * vs_arm2_* 签名稳定, 底层 module/dualarm 可演进(application 无感)。
