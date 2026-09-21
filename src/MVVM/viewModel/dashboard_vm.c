@@ -1,11 +1,15 @@
 // src/MVVM/dashboard_vm.c
 
 #include "dashboard_vm.h"
-#include "awtk.h"
 #include <string.h>
+#include <stdbool.h>
 
-static bool_t             g_t_init = FALSE;
-static mvvm_emitter_t     g_emitter;
+static bool             g_t_init = false;
+/* model 变更置脏标志：写者线程(vehicle_services/CAN 上下文)只置位，
+ * GUI 线程在 dashboard_vm_flush() 中消费——emitter 派发始终在 GUI 线程，
+ * 保证 lvgl/awtk 控件操作线程安全（替代原 awtk idle_queue 范式）。 */
+static volatile bool    g_pending = false;
+static mvvm_emitter_t   g_emitter;
 static dashboard_model_t  g_sent;
 
 static void emit_field(dashboard_field_e field, const void* value) {
@@ -47,20 +51,16 @@ static void vm_flush_locked(void) {
 }
 
 
-static ret_t dashboard_vm_idle_flush(const idle_info_t* info) {
-    (void)info;
-    if (g_t_init) vm_flush_locked();
-    return RET_REMOVE;
-}
-
+/* model emitter 回调：可能在中间件写线程(CAN/vehicle_param)上下文执行，
+ * 只置脏标志，不 emit、不做任何 UI 操作。 */
 static void on_model_changed(void* ctx, const void* value) {
     (void)ctx;
     (void)value;
-    idle_queue(dashboard_vm_idle_flush, NULL);
+    g_pending = true;
 }
 
-ret_t dashboard_vm_init(void) {
-    if (g_t_init) return RET_OK;
+int dashboard_vm_init(void) {
+    if (g_t_init) return 0;
 
     mvvm_emitter_init(&g_emitter, "dashboard.vm");
 
@@ -71,18 +71,21 @@ ret_t dashboard_vm_init(void) {
     mvvm_emitter_on(dashboard_model_get_emitter(),
                     on_model_changed, NULL);
 
-    g_t_init = TRUE;
+    g_t_init = true;
 
     // 初始冲刷:把当前 model 值同步给 UI(若 model 尚无数据则为零值,无副作用)。
-    vm_flush_locked();
+    // 置脏而非直接 flush：此时 View 多半尚未订阅，首次 GUI 线程 flush 生效。
+    g_pending = true;
 
-    return RET_OK;
+    return 0;
 }
 
-// 供 GUI 线程主动冲刷(如页面初始化后、进入下一页重新显示时),线程安全地 await 到本人
-// 线程再调;与 idle 链等效,仅用于需要"立刻刷新"的非数据驱动场景。
+// 供 GUI 线程主动冲刷(如页面初始化后、进入下一页重新显示时)。
+// lvgl: main 循环每帧调用；AWTK: idle 中调用（与 idle 链等效）。
 void dashboard_vm_flush(void) {
-    if (g_t_init) vm_flush_locked();
+    if (!g_t_init || !g_pending) return;
+    g_pending = false;
+    vm_flush_locked();
 }
 
 mvvm_emitter_t* dashboard_vm_emitter(void) {
