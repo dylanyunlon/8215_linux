@@ -1,19 +1,21 @@
 # =====================================================================
-#  lvgl_app — 最小 UI 静态库（迁移自 lvgl_home/lvgl_app，最小模块集）
+#  lvgl_app — UI 静态库（迁移自 lvgl_home/lvgl_app）
 #
 #  保留：ui.c 装配 + videofocusmanager/audiofocusmanager 导航与焦点框架
 #        + Home 屏 + components/fonts/images + audio_settings
-#  未迁：bt/androidauto/lvgl_carplay/rvc 适配层、atcMusic/atcPicture/atcVideo
-#        媒体源、atcpicture_decoder 子进程、WiFi 设置页（后续按需迁入）
+#  HCN_APP_BT（顶层开关）：+ ui_Bluetooth 屏 + bt_focus_adapter 焦点桥
+#        （适配层本体在 application/adapters/bt，见顶层 CMakeLists）
+#  未迁：androidauto/rvc 适配层、atcMusic/atcPicture/atcVideo 媒体源、
+#        atcpicture_decoder 子进程、WiFi 设置页（后续按需迁入）
 #  full 模式追加：MVVM（emitter + dashboard_model + dashboard_vm，纯 C）
 #                 + dashboard_view（lvgl View，订阅 vm emitter）
 #
-#  ⚠ buildroot local 站点包会把本目录 rsync 到 out/build/ac83xx/<pkg>/ 构建，
-#    拷贝目录中不存在 ../../src（MVVM 在 application/src，SITE 之外）且层级
-#    与源码树不同。故外部路径一律经 CACHE 变量注入：
-#    buildroot hcn-application.mk 传 -DHCN_APP_APPSRC / -DHCN_APP_SETTINGS_INC
-#    （绝对路径指回源码树，与原 lvgl_home 跨包引用 atcMusic 同范式但更稳）；
-#    默认值仅适配在源码树内直接 cmake 的场景。
+#  ⚠ buildroot local 站点包把 application/ 整树 rsync 到 out/build/ac83xx/
+#    <pkg>/ 构建，SITE 之外的外部路径一律经 CACHE 变量注入：
+#    hcn-application.mk 传 -DHCN_APP_APPSRC / -DHCN_APP_SETTINGS_INC 等
+#    （绝对路径指回源码树）；默认值仅适配源码树内直接 cmake 的场景。
+#    注意：HCN_APP_APPSRC 默认相对路径按新层级（lvgl/lvgl_app → ../../src
+#    = application/src，src 在 SITE 内，拷贝树中同样成立）。
 # =====================================================================
 
 # hcn application 源码根（提供 "MVVM/..." 头前缀与 MVVM 源码）
@@ -52,6 +54,15 @@ SET(SOURCES
     images/ui_img_setting_png.c
     images/ui_img_btcall_png.c
     )
+
+# 蓝牙屏 + 焦点桥（HCN_APP_BT 顶层开关，cache 变量在父作用域声明）：
+# 适配层本体在 application/adapters/bt，bt include 路径由顶层 CMakeLists
+# 统一注入 lvgl_app（ui_Bluetooth.c / bt_focus_adapter.c / ui_Home.c 均引用）
+if(HCN_APP_BT)
+    list(APPEND SOURCES
+        screens/ui_Bluetooth.c
+        frameworks/bt_focus_adapter.c)
+endif()
 
 add_library(lvgl_app STATIC ${SOURCES})
 

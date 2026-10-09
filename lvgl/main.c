@@ -32,6 +32,18 @@
 #include "MVVM/viewModel/dashboard_vm.h"
 #endif
 
+/* 蓝牙适配层（HCN_APP_HAVE_BT 由顶层 CMake HCN_APP_BT 开关注入）：
+ * 主循环协作轮询 bt_app_poll（事件队列消费）+ bt_focus_adapter_poll */
+#ifdef HCN_APP_HAVE_BT
+#include "bt_app.h"
+#include "lvgl_app/frameworks/bt_focus_adapter.h"
+#endif
+
+/* CarPlay 复合适配层（LVGL_BUILD_CARPLAY 由顶层 CMake HCN_APP_CARPLAY 注入） */
+#ifdef LVGL_BUILD_CARPLAY
+#include "carplayapp_if.h"
+#endif
+
 #include <fcntl.h>
 #include <linux/fb.h>
 #include <sys/ioctl.h>
@@ -180,9 +192,20 @@ int main(int argc, char **argv)
      * 与 AWTK idle 等价：保证 emitter 派发始终在 GUI 线程(本循环)执行。 */
     dashboard_vm_flush();
 #endif
+#ifdef HCN_APP_HAVE_BT
+    /* 蓝牙：事件队列消费（SDK 回调线程 → GUI 线程快照合并）+ 焦点桥轮询 */
+    bt_app_poll();
+    bt_focus_adapter_poll();
+#endif
+#ifdef LVGL_BUILD_CARPLAY
+    carplayapp_poll();
+#endif
     usleep(5 * 1000);
   }
 
+#ifdef HCN_APP_HAVE_BT
+  bt_app_deinit();
+#endif
 #ifdef HCN_APP_FULL
   vs_deinit();
 #endif

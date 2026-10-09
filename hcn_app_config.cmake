@@ -1,0 +1,30 @@
+# =====================================================================
+#  hcn_app_config.cmake — HCN application 模块本地配置（唯一真相源）
+#
+#  团队在此调整适配层开关，无需 buildroot menuconfig / 改 out/.config。
+#  buildroot 侧（hcn-application.mk）会 grep 本文件决定包依赖
+#  （BT→policyaux，CarPlay→carplay 组件），CMake 侧 include 本文件
+#  取开关默认值。命令行 -D 注入仍可覆盖（优先级：-D > 本文件 > 内置默认）。
+#
+#  ⚠ 改动本文件后必须强制重配（CMakeCache 会缓存旧值）：
+#    ./allmake.sh -a nor-64-ddr-256 -d userdebug -m false hcn-application-dirclean
+#    ./allmake.sh -a nor-64-ddr-256 -d userdebug -m false hcn-application-rebuild
+#  （demo/full 模式仍走 buildroot kconfig：BR2_PACKAGE_HCN_APPLICATION_FULL）
+# =====================================================================
+
+# ---- 蓝牙适配层（adapters/bt + ui_Bluetooth + bt_focus_adapter） ----
+# ON : 编入蓝牙适配层与蓝牙屏（6 页面）
+# OFF: 全部剔除（ui_Home.c 等守卫段不编译，回到最小 UI 模块）
+set(HCN_APP_CFG_BT ON)
+
+# ---- 蓝牙后端：厂商 SDK / 桩 ----
+# OFF: 桩后端（bt_platform_stub.c，模拟扫描/电话簿，无 SDK/硬件可验证 UI）
+# ON : 厂商 SDK 后端（dlopen bluetoothclient/bluetoothcommon —— 需 BT 栈
+#      已入图，即 BR2_PACKAGE_BLUECLIENT/BLUECOMMON=y，否则链接失败）
+set(HCN_APP_CFG_BT_USE_SDK OFF)
+
+# ---- CarPlay 复合适配层（adapters/carplay，适配核+专用屏） ----
+# ON : 编入 CarPlay（mk 自动给包加 carplay 依赖，把 carlink CarPlay 组件
+#      拉入镜像 —— nor-64 空间敏感，确认需要再开）
+# OFF: 全部剔除
+set(HCN_APP_CFG_CARPLAY OFF)

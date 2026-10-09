@@ -3,14 +3,26 @@
 // LVGL version: 9.2.2
 // Project name: SquareLine_Project
 //
-// hcn/application/lvgl 最小 UI 模块装配：
+// hcn/application UI 装配：
 //  - videofocusmanager 屏幕导航框架（迁移文档 1.2/1.3 程序流保留）
-//  - 仅注册 Home 屏（最小模块）；bt/aa/carplay/rvc 等适配屏未迁入，
-//    Home 图标点击 open_app 未注册 App 时由 videofocusmanager 拒绝并记日志
+//  - Home 屏（最小模块）+ HCN_APP_HAVE_BT 蓝牙屏（迁移设计文档 §7 C2：
+//    注册 APP_BLUETOOTH + bt UI 钩子 + bt_focus_adapter 音频焦点桥）
+//  - LVGL_BUILD_CARPLAY（HCN_APP_CARPLAY）：CarPlay 主屏/设置屏注册
 //  - HCN_APP_FULL：Home 屏挂 dashboard_view（MVVM 车辆数据面板）
+//  - 未迁：Settings/Music/Picture/Video/RVC/AA 屏（原版见 lvgl_home/ui.c）
 
 #include "ui.h"
 #include "ui_helpers.h"
+
+#ifdef HCN_APP_HAVE_BT
+#include "bt_app.h"
+#include "frameworks/bt_focus_adapter.h"
+#endif
+
+#ifdef LVGL_BUILD_CARPLAY
+#include "carplayapp_ui.h"
+#include "carplaysetting_ui.h"
+#endif
 
 ///////////////////// VARIABLES ////////////////////
 
@@ -39,8 +51,40 @@ static void home_app_init_cb(lv_obj_t **screen)
 
 ///////////////////// SCREENS ////////////////////
 
+#ifdef HCN_APP_HAVE_BT
+/* bt 适配层 UI 钩子（迁移设计文档 §7 C2，与原 lvgl_home ui.c 一致）：
+ * 适配层不认识 lvgl，只回调抽象钩子；此处接到 videofocusmanager。 */
+static void bt_ui_enter_main_page(void * user_data)
+{
+    (void)user_data;
+    videofocusmanager_open_app(APP_BLUETOOTH);
+}
+
+static void bt_ui_go_home(void * user_data)
+{
+    (void)user_data;
+    videofocusmanager_go_home();
+}
+
+static void bt_ui_invalidate(void * user_data)
+{
+    (void)user_data;
+    bt_focus_adapter_sync();
+    ui_Bluetooth_refresh();
+}
+#endif
+
 void ui_init(void)
 {
+#ifdef HCN_APP_HAVE_BT
+    BtAppUiHooks hooks;
+    hooks.enter_main_page = bt_ui_enter_main_page;
+    hooks.go_home = bt_ui_go_home;
+    hooks.invalidate = bt_ui_invalidate;
+    hooks.user_data = NULL;
+    bt_app_set_ui_hooks(&hooks);
+#endif
+
     LV_EVENT_GET_COMP_CHILD = lv_event_register_id();
 
     lv_disp_t * dispp = lv_display_get_default();
@@ -61,7 +105,44 @@ void ui_init(void)
     };
     videofocusmanager_register_app(&home_desc);
 
+#ifdef HCN_APP_HAVE_BT
+    app_desc_t bluetooth_desc = {
+        .app_id     = APP_BLUETOOTH,
+        .priority   = APP_PRIORITY_LOW,
+        .name       = "Bluetooth",
+        .init_cb    = ui_Bluetooth_screen_init,
+        .destroy_cb = ui_Bluetooth_screen_destroy,
+    };
+    videofocusmanager_register_app(&bluetooth_desc);
+#endif
+
+#ifdef LVGL_BUILD_CARPLAY
+    app_desc_t carplayapp_desc = {
+        .app_id     = APP_CARPLAY,
+        .priority   = APP_PRIORITY_LOW,
+        .name       = "CarPlayApp",
+        .init_cb    = ui_CarPlayApp_screen_init,
+        .destroy_cb = ui_CarPlayApp_screen_destroy,
+    };
+    videofocusmanager_register_app(&carplayapp_desc);
+
+    app_desc_t carplaysetting_desc = {
+        .app_id     = APP_CARPLAY_SETTINGS,
+        .priority   = APP_PRIORITY_LOW,
+        .name       = "CarPlaySetting",
+        .init_cb    = ui_CarPlaySetting_screen_init,
+        .destroy_cb = ui_CarPlaySetting_screen_destroy,
+    };
+    videofocusmanager_register_app(&carplaysetting_desc);
+#endif
+
     videofocusmanager_open_app(APP_HOME);
+
+#ifdef HCN_APP_HAVE_BT
+    /* 音频焦点桥：蓝牙音乐/通话 与 本进程其它音源 的焦点仲裁 +
+     * send_policy_event 系统级上报（原 lvgl_home 行为） */
+    bt_focus_adapter_init();
+#endif
 
     ui____initial_actions0 = lv_obj_create(NULL);
     lv_disp_load_scr(ui_Home);
@@ -69,8 +150,17 @@ void ui_init(void)
 
 void ui_destroy(void)
 {
+#ifdef HCN_APP_HAVE_BT
+    bt_focus_adapter_deinit();
+#endif
+
     audiofocusmanager_deinit();
     videofocusmanager_deinit();
+
+#ifdef HCN_APP_HAVE_BT
+    ui_Bluetooth_screen_destroy();
+    bt_app_set_ui_hooks(NULL);
+#endif
 
     ui_Home = NULL;
 }

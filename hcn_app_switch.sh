@@ -1,0 +1,109 @@
+#!/bin/sh
+# =====================================================================
+#  hcn_app_switch.sh — HCN 适配层开关一条命令切换（bt / sdk / carplay）
+#
+#  修改 hcn_app_config.cmake（HCN_APP_CFG_* 唯一真相源）后自动执行
+#  dirclean + rebuild（CMakeCache 缓存旧值，必须强制重配才能生效）。
+#
+#  用法（在工程根目录执行，或任意目录脚本内自行定位）：
+#    ./source/vendor/hcn/application/hcn_app_switch.sh bt on
+#    ./hcn_app_switch.sh bt on sdk off          # 蓝牙开、桩后端
+#    ./hcn_app_switch.sh bt on sdk on           # 蓝牙开、厂商 SDK 后端
+#    ./hcn_app_switch.sh carplay on             # 仅开 CarPlay
+#    ./hcn_app_switch.sh bt off carplay off     # 全关，回到最小 UI
+#    ./hcn_app_switch.sh carplay on --edit-only # 只改配置不编译
+#    ./hcn_app_switch.sh                        # 无参数 = 打印当前配置
+#
+#  demo/full 模式不在此脚本范围（仍走 buildroot kconfig：
+#  BR2_PACKAGE_HCN_APPLICATION_FULL，menuconfig 或改 .config 后
+#  同样需要 dirclean+rebuild）。
+#
+#  板级参数默认 nor-64-ddr-256 / userdebug，可用环境变量覆盖：
+#    HCN_MAKE_ARGS="-a nor-64-ddr-512 -d user -m false" ./hcn_app_switch.sh bt on
+# =====================================================================
+set -e
+
+SELF_DIR=$(cd "$(dirname "$0")" && pwd)
+CFG_FILE="$SELF_DIR/hcn_app_config.cmake"
+
+WANT_BT=""
+WANT_SDK=""
+WANT_CARPLAY=""
+EDIT_ONLY=0
+
+usage() {
+    grep -E '^#' "$0" | sed -n '2,24p' | sed 's/^# \{0,2\}//'
+}
+
+PENDING=""
+for arg in "$@"; do
+    case "$arg" in
+        --edit-only) EDIT_ONLY=1 ;;
+        -h|--help) usage; exit 0 ;;
+        on|ON) case "$PENDING" in bt|sdk|carplay) eval "WANT_$(echo "$PENDING" | tr a-z A-Z)=on"; PENDING="" ;;
+               *) echo "错误：'on' 前缺少 bt/sdk/carplay"; exit 1 ;; esac ;;
+        off|OFF) case "$PENDING" in bt|sdk|carplay) eval "WANT_$(echo "$PENDING" | tr a-z A-Z)=off"; PENDING="" ;;
+                 *) echo "错误：'off' 前缺少 bt/sdk/carplay"; exit 1 ;; esac ;;
+        bt|sdk|carplay) PENDING=$arg ;;
+        bt=on)   WANT_BT=on ;;      bt=off)   WANT_BT=off ;;
+        sdk=on)  WANT_SDK=on ;;     sdk=off)  WANT_SDK=off ;;
+        carplay=on)  WANT_CARPLAY=on ;;  carplay=off)  WANT_CARPLAY=off ;;
+        no-bt)   WANT_BT=off ;;     no-sdk)   WANT_SDK=off ;;
+        no-carplay) WANT_CARPLAY=off ;;
+        *) echo "错误：未知参数 '$arg'（-h 看用法）"; exit 1 ;;
+    esac
+done
+[ -n "$PENDING" ] && { echo "错误：'$PENDING' 后缺少 on/off"; exit 1; }
+
+if [ -z "$WANT_BT" ] && [ -z "$WANT_SDK" ] && [ -z "$WANT_CARPLAY" ]; then
+    echo "当前配置（$CFG_FILE）："
+    grep -E '^set\(HCN_APP_CFG' "$CFG_FILE"
+    exit 0
+fi
+
+# sdk 依赖 bt：bt 显式关时 sdk 开关无效果
+if [ "$WANT_BT" = "off" ] && [ "$WANT_SDK" = "on" ]; then
+    echo "警告：bt=off 时适配层不编译，sdk=on 无效果，已忽略"
+    WANT_SDK=""
+fi
+
+# ---- sed 改配置并校验 ----
+apply() {  # $1=sym  $2=on|off
+    sym="HCN_APP_CFG_$1"
+    val=$(echo "$2" | tr 'a-z' 'A-Z')
+    if ! grep -qE "^set\($sym[[:space:]]+(ON|OFF)\)" "$CFG_FILE"; then
+        echo "错误：$CFG_FILE 中找不到 set($sym ON|OFF)，文件格式可能已变更"
+        exit 1
+    fi
+    sed -i -E "s/^set\($sym[[:space:]]+(ON|OFF)\)/set($sym $val)/" "$CFG_FILE"
+    echo "  $sym -> $val"
+}
+
+echo "修改 $CFG_FILE："
+[ -n "$WANT_BT" ]      && apply BT "$WANT_BT"
+[ -n "$WANT_SDK" ]     && apply BT_USE_SDK "$WANT_SDK"
+[ -n "$WANT_CARPLAY" ] && apply CARPLAY "$WANT_CARPLAY"
+
+# ---- 编译：dirclean + rebuild（一条龙） ----
+if [ "$EDIT_ONLY" = "1" ]; then
+    echo "--edit-only：配置已改，未编译"
+    exit 0
+fi
+
+# SELF_DIR = <root>/source/vendor/hcn/application -> 上四级到工程根
+cd "$SELF_DIR/../../.."
+cd ..
+MAKE_ARGS=${HCN_MAKE_ARGS:-"-a nor-64-ddr-256 -d userdebug -m false"}
+
+echo
+echo "== dirclean（清 CMake 缓存）=="
+./allmake.sh $MAKE_ARGS hcn-application-dirclean
+
+echo
+echo "== rebuild（重新 configure + 编译）=="
+./allmake.sh $MAKE_ARGS hcn-application-rebuild
+
+echo
+echo "完成。生效判据：build_ac83xx.log 中 hcn-application 段有 Configuring 步骤，"
+echo "且开 bt 时有 'Building C object .../bt_*.c' 行。当前配置："
+grep -E '^set\(HCN_APP_CFG' "$CFG_FILE"

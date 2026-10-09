@@ -28,6 +28,12 @@ extern "C" {
 
 #include "screens/ui_Home.h"
 
+/* 蓝牙屏（HCN_APP_HAVE_BT 模式）：6 页面（拨号/联系人/通话记录/音乐/配对/设置），
+ * 迁自 lvgl_home（迁移设计文档 §7 C5），数据面走 adapters/bt 快照拉取 */
+#ifdef HCN_APP_HAVE_BT
+#include "screens/ui_Bluetooth.h"
+#endif
+
 /* MVVM lvgl View（HCN_APP_FULL 模式）：车辆数据面板挂接在 Home 屏 */
 #ifdef HCN_APP_FULL
 #include "screens/dashboard_view.h"
