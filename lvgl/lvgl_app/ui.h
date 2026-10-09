@@ -27,6 +27,7 @@ extern "C" {
 ///////////////////// SCREENS ////////////////////
 
 #include "screens/ui_Home.h"
+#include "screens/dvr_page.h"
 
 /* 蓝牙屏（HCN_APP_HAVE_BT 模式）：6 页面（拨号/联系人/通话记录/音乐/配对/设置），
  * 迁自 lvgl_home（迁移设计文档 §7 C5），数据面走 adapters/bt 快照拉取 */
@@ -57,6 +58,9 @@ LV_IMG_DECLARE(ui_img_music_png);    // assets/music.png
 LV_IMG_DECLARE(ui_img_picture_png);  // assets/picture.png
 LV_IMG_DECLARE(ui_img_setting_png);    // assets/setting.png
 LV_IMG_DECLARE(ui_img_btcall_png);    // assets/btcall.png
+
+// DVR image assets
+#include "images/dvr_images.h"
 
 // UI INIT
 void ui_init(void);
