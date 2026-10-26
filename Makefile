@@ -1,5 +1,6 @@
 # =====================================================================
-#  lib_mw.a -- HCN 中间件纯 C 核心静态库
+#  lib_mw.a               -- HCN 中间件纯 C 核心静态库
+#  lib_mw_vendor_hal.a    -- 厂商 C++ HAL 静态库（当前仅 DVR 硬解）
 #
 #  位置    : source/vendor/hcn/middleware/Makefile （编译本目录下代码）
 #  方式    : 显式源码列表（可控，新增模块在此追加一行）
@@ -7,7 +8,7 @@
 #            默认由 out/host 推算，可被命令行覆盖）
 #  原则    : 尽量减少对外部依赖
 #            - lib_mw.a 纯 C 仅依赖 CC/AR；.a 只归档不链接 -> 永无 -l 依赖；
-#              未解析符号在最终链入 AWTK 二进制时由链接器按需抽取 .o 解析
+#              未解析符号在最终链入应用二进制时由链接器按需抽取 .o 解析
 #            - 头文件搜索路径由 SRCS 所在目录派生，不调 find、不引入外部 -I
 #            - 唯一外部头入口：EXTRA_INCFLAGS（默认空）
 #
@@ -28,7 +29,11 @@
 HOST_DIR ?= $(CURDIR)/../../../../out/host
 CROSS    ?= arm-buildroot-linux-musleabihf-
 CC       = $(HOST_DIR)/usr/bin/$(CROSS)gcc
+CXX      = $(HOST_DIR)/usr/bin/$(CROSS)g++
 AR       = $(HOST_DIR)/usr/bin/$(CROSS)ar
+
+# directrender 头目录（avcodec.h / atcsurface.h / AHandler.h）；仅 C++ HAL 使用
+DIRECTRENDER_INC ?=
 
 # ---------- 1b. OSAL 后端选择 ----------
 # MW_OS=linux(默认,本工程可构建) | rtthread | freertos
@@ -44,7 +49,8 @@ ifeq ($(MW_OS),linux)
                 hal/can/hal_can_linux.c \
                 hal/uart/hal_uart_linux.c \
                 hal/spi/hal_spi_linux.c \
-                hal/bl/hal_bl_linux.c
+                hal/bl/hal_bl_linux.c \
+                hal/radio/hal_radio_linux.c
     OSAL_DEFS := -DOSAL_OS_LINUX
 else ifeq ($(MW_OS),rtthread)
     OSAL_SRCS := hal/osal/osal_rtthread.c hal/gpio/hal_gpio_rtthread.c \
@@ -117,6 +123,9 @@ SRCS := \
     module/notify/notify.c \
     module/fault_manage/fault_manage.c \
     hal/dualarm/hal_dualarm_linux.c \
+    module/dvr/dvr_mw.c \
+    module/radio/radio_mw.c \
+    hal/dvr/hal_dvr_sw.c \
 #   mcu_comm/mcu_comm.c \
 #   mcu_comm/protocol.c \
 #   aw88082/aw88082.c \
@@ -124,21 +133,24 @@ SRCS := \
 #   adc/adc.c \
 #   datahub/datahub.c
 
+# 厂商 C++ HAL：只允许放无法进入纯 C 核心的硬件/ABI 适配
+VENDOR_SRCS := hal/dvr/hal_dvr_linux.cpp
+
 # ---------- 2a. 产物形态（MW_BUILD）----------
-# lib (默认) : 仅 lib_mw.a，行为与历史版本完全一致（Buildroot 走此路径）
+# lib (默认) : lib_mw.a + lib_mw_vendor_hal.a（Buildroot 走此路径）
 # exe        : 仅 mw_app 独立调试进程（main 在 app/mw_main.c，交互命令行）
-# all        : 两个产物都编
+# all        : 静态库与调试进程都编
 # ⚠mw_app 链接必须 -lpthread -lm（cJSON 用 sqrt/fabs/pow，.a 模式从不触发）
 # ⚠切换 MW_BUILD 前先 make clean（build/*.o 不感知选项变化，避免混链）
 MW_BUILD ?= lib
 ifeq ($(MW_BUILD),lib)
-    PRODUCTS := lib_mw.a
+    PRODUCTS := lib_mw.a lib_mw_vendor_hal.a
 else ifeq ($(MW_BUILD),exe)
     PRODUCTS := mw_app
     SRCS += app/mw_main.c
     CFLAGS += -g
 else ifeq ($(MW_BUILD),all)
-    PRODUCTS := lib_mw.a mw_app
+    PRODUCTS := lib_mw.a lib_mw_vendor_hal.a mw_app
     SRCS += app/mw_main.c
     CFLAGS += -g
 else
@@ -151,20 +163,33 @@ OBJDIR := build
 OBJS := $(patsubst %.c,$(OBJDIR)/%.o,$(SRCS))
 DEPS := $(OBJS:.o=.d)
 
+VENDOR_OBJDIR := build_vendor_hal
+VENDOR_OBJS := $(patsubst %.cpp,$(VENDOR_OBJDIR)/%.o,$(VENDOR_SRCS))
+VENDOR_DEPS := $(VENDOR_OBJS:.o=.d)
+
 # ---------- 4. 编译选项 ----------
-# -fPIC     : .a 将链入 AWTK 二进制(可能 PIE)，须位置无关
+# -fPIC     : .a 将链入应用二进制(可能 PIE)，须位置无关
 # -std=gnu11: 固定语言标准，减少工具链默认差异
 # -Wall -O2 : 警告 + 优化
 # 头文件路径：由 SRCS 所在目录自动派生（. 与各模块目录），无需 find、无需单独维护 -I
 #             仅覆盖本库内部头，不引入任何外部 include
 # sysroot   : 由 SDK 交叉 gcc 包装器自带，无需显式 --sysroot
-# -pthread  : 多线程编译规范（_REENTRANT；.a 不链接，pthread 符号由 AWTK -lpthread 解析）
+# -pthread  : 多线程编译规范（_REENTRANT；.a 不链接，pthread 符号由最终链接解析）
 CFLAGS  += -fPIC -std=gnu11 -Wall -O2 -pthread
 CFLAGS  += $(addprefix -I,$(sort . common/config common/log common/lock module/uart_tpms hal/include $(dir $(SRCS))))
 CFLAGS  += $(OSAL_DEFS)
 # 唯一外部头入口：默认空 = 零外部依赖；需要时由调用方传入，如
 #   make EXTRA_INCFLAGS=-I$(STAGING_DIR)/usr/include
 CFLAGS  += $(EXTRA_INCFLAGS)
+
+CXXFLAGS += -fPIC -std=c++17 -Wall -O2 -fexceptions -funwind-tables -pthread
+CXXFLAGS += -fvisibility=hidden -fvisibility-inlines-hidden
+CXXFLAGS += $(addprefix -I,$(sort . common/config common/log common/lock hal/include $(dir $(VENDOR_SRCS))))
+ifneq ($(strip $(DIRECTRENDER_INC)),)
+CXXFLAGS += -I$(DIRECTRENDER_INC)
+endif
+CXXFLAGS += $(OSAL_DEFS)
+CXXFLAGS += $(EXTRA_INCFLAGS)
 ARFLAGS  := rcs
 
 # ---------- 5. 规则 ----------
@@ -176,9 +201,13 @@ all: checkcc $(PRODUCTS)
 # 工具链存在性检查（仅 all 依赖；clean 不受影响）
 checkcc:
 	@test -x "$(CC)" || { echo "ERROR: SDK 工具链未找到: $(CC)（先编译 buildroot 工具链，或 make CC=... AR=... 覆盖）"; exit 1; }
+	@test -x "$(CXX)" || { echo "ERROR: SDK C++ 工具链未找到: $(CXX)"; exit 1; }
 
 # 归档：ar 仅打包 .o，不链接 -> 天然无外部库依赖
 lib_mw.a: $(OBJS)
+	$(AR) $(ARFLAGS) $@ $^
+
+lib_mw_vendor_hal.a: $(VENDOR_OBJS)
 	$(AR) $(ARFLAGS) $@ $^
 
 # 链接：独立调试进程（MW_BUILD=exe|all）
@@ -193,18 +222,22 @@ $(OBJDIR)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
+$(VENDOR_OBJDIR)/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
+
 -include $(DEPS)
+-include $(VENDOR_DEPS)
 
 clean:
-	rm -rf $(OBJDIR) lib_mw.a mw_app
+	rm -rf $(OBJDIR) $(VENDOR_OBJDIR) lib_mw.a lib_mw_vendor_hal.a mw_app
 
 # =====================================================================
 #  说明：cJSON 已并入本库统一编译（hcn_cjson 包已删除）
 #  - cJSON.c/json_utils.c 编进 lib_mw.a；头文件 cJSON.h/json_utils.h
 #    由 lib_mw.mk 装到 staging/usr/include/（#include <cJSON.h> 兼容）。
 #  - ⚠链接期 -lm：cJSON.c 用 sqrt/fabs（math.h），lib_mw.a 只归档不链接故
-#    本 Makefile 无需 -lm；最终链入 AWTK 二进制时，AWTK 链接行需加 -lm，
+#    本 Makefile 无需 -lm；最终链接应用时，链接行需加 -lm，
 #    否则报 pow/sqrt/fabs 等 undefined reference。
-#  - 纯 C 库：已移除 module/bt C++ 适配层（原 lib_mw_cxx.a）及对外 C/C++ 门面，
-#    lib_mw.a 为唯一静态库产物；消费端不再需要 -lmw_cxx / -lstdc++。
+#  - 厂商 C++ 实现单独归档到 lib_mw_vendor_hal.a，公共接口只允许 extern "C"。
 # =====================================================================
