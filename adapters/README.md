@@ -48,8 +48,8 @@ grep 该文件跟随包依赖（BT=ON → +policyaux；CARPLAY=ON → +carplay �
 
 ```sh
 # 改配置文件后（CMakeCache 缓存旧值，必须强制重配）：
-./allmake.sh -a nor-64-ddr-256 -d userdebug -m false hcn-application-dirclean
-./allmake.sh -a nor-64-ddr-256 -d userdebug -m false hcn-application-rebuild
+./allmake.sh -a nor-64-ddr-256 -d userdebug -m false hcn_application-dirclean
+./allmake.sh -a nor-64-ddr-256 -d userdebug -m false hcn_application-rebuild
 ```
 
 判据：日志出现 `Configuring` 步骤与 `Building C object bt_*.c` /
@@ -76,8 +76,8 @@ buildroot local 站点包把 `application/` 整树 rsync 到
 
 ```sh
 # 蓝牙（默认桩后端，UI 可独立验证）
-make DEVICE=ac83xx VARIANT=userdebug hcn-application-dirclean
-make DEVICE=ac83xx VARIANT=userdebug hcn-application-rebuild
+make DEVICE=ac83xx VARIANT=userdebug hcn_application-dirclean
+make DEVICE=ac83xx VARIANT=userdebug hcn_application-rebuild
 # menuconfig: hcn application -> bluetooth adapter 打开
 # SDK 后端在 BT 栈（BLUECLIENT/BLUECOMMON）入图后自动切换
 

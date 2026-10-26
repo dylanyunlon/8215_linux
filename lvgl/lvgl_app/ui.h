@@ -3,8 +3,7 @@
 // LVGL version: 9.2.2
 // Project name: SquareLine_Project
 //
-// hcn/application/lvgl 最小 UI 模块：仅保留 Home 屏与公共装配。
-// 完整屏集见 source/packages/application/lvgl_home（迁移 baseline）。
+// hcn/application/lvgl UI 公共装配。
 
 #ifndef _SQUARELINE_PROJECT_UI_H
 #define _SQUARELINE_PROJECT_UI_H
@@ -29,8 +28,8 @@ extern "C" {
 #include "screens/ui_Home.h"
 #include "screens/dvr_page.h"
 
-/* 蓝牙屏（HCN_APP_HAVE_BT 模式）：6 页面（拨号/联系人/通话记录/音乐/配对/设置），
- * 迁自 lvgl_home（迁移设计文档 §7 C5），数据面走 adapters/bt 快照拉取 */
+/* 蓝牙屏（HCN_APP_HAVE_BT）：拨号/联系人/通话记录/音乐/配对/设置，
+ * 数据面走 adapters/bt 快照拉取。 */
 #ifdef HCN_APP_HAVE_BT
 #include "screens/ui_Bluetooth.h"
 #endif

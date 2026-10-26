@@ -12,6 +12,7 @@
 #include "iaccessorycommon.h"
 
 #include <pthread.h>
+#include <stdio.h>
 #include <time.h>
 #include <errno.h>
 
@@ -48,11 +49,33 @@ void carplayapp_init_client(CarplayApp* app)
 {
     vendor::autochips::carplay::CarplayStatus ret;
 
+    fprintf(stderr, "[cp] init begin\n");
+    app->accessory_info = vendor::autochips::carlink::getAccessoryInfoClient();
+    fprintf(stderr, "[cp] accessory_info=%p\n", (void *)app->accessory_info);
+    if (app->accessory_info == NULL) {
+        lv_log("failed to get IAccessoryInfo");
+        return;
+    }
+
+    /* CarPlay depends on the local Bluetooth identity burned in metazone.
+     * An unprovisioned metazone returns an empty device id, and the vendor
+     * CarPlay client does not tolerate that during initialization. */
+    const std::string device_id = app->accessory_info->getDeviceID();
+    fprintf(stderr, "[cp] device_id length=%u\n", (unsigned int)device_id.size());
+    if (device_id.empty()) {
+        lv_log("carplay disabled: metazone BT MAC is not provisioned, restore factory metazone.bin");
+        return;
+    }
+
+    fprintf(stderr, "[cp] getCarplayClient begin\n");
     app->carplay_client = vendor::autochips::carplay::service::getCarplayClient();
+    fprintf(stderr, "[cp] carplay_client=%p\n", (void *)app->carplay_client);
     if (app->carplay_client == NULL) {
         lv_log("failed to get ICarplayClient");
     } else {
+        fprintf(stderr, "[cp] getCarplayManager begin\n");
         ret = app->carplay_client->getCarplayManager(&app->carplay_manager);
+        fprintf(stderr, "[cp] carplay_manager=%p ret=%d\n", (void *)app->carplay_manager, (int)ret);
         if (ret != CarplayStatus::CARPLAY_OK || app->carplay_manager == NULL) {
             lv_log("failed to get ICarplayManager");
         }
@@ -63,28 +86,31 @@ void carplayapp_init_client(CarplayApp* app)
         type |= (int)AccessoryFunctionType::FUNCTION_TYPE_BT_AVRCP;
         type |= (int)AccessoryFunctionType::FUNCTION_TYPE_BT_HFP;
         type |= (int)AccessoryFunctionType::FUNCTION_TYPE_BT_A2DP;
-        app->accessory_info = vendor::autochips::carlink::getAccessoryInfoClient();
-        if (app->accessory_info != NULL) {
-            app->accessory_callback = new AccessoryInfoCallback(app);
-            if (app->accessory_callback == NULL) {
-                lv_log("failed to new AccessoryInfoCallback");
-            } else {
-                ((AccessoryInfoCallback*)app->accessory_callback)->setExpectedEnableType(type);
-                app->accessory_info->enableAsync(type, *(AccessoryInfoCallback*)app->accessory_callback);
-                /* registerCallbackAsync will be invoked in onAccessoryReady
-                 * once all enable bits of `type` have reported ACCESSORY_OK. */
 
-                app->carplay_callback = new CarplayCallback(app);
-                if (app->carplay_callback == NULL) {
-                    lv_log("failed to new CarplayCallback");
-                } else {
-                    app->carplay_client->registerCallback(*(CarplayCallback*)app->carplay_callback);
-                }
-            }
+        app->accessory_callback = new AccessoryInfoCallback(app);
+        fprintf(stderr, "[cp] accessory_callback=%p\n", (void *)app->accessory_callback);
+        if (app->accessory_callback == NULL) {
+            lv_log("failed to new AccessoryInfoCallback");
         } else {
-            lv_log("failed to get IAccessoryInfo");
+            ((AccessoryInfoCallback*)app->accessory_callback)->setExpectedEnableType(type);
+            fprintf(stderr, "[cp] enableAsync begin\n");
+            app->accessory_info->enableAsync(type, *(AccessoryInfoCallback*)app->accessory_callback);
+            fprintf(stderr, "[cp] enableAsync done\n");
+            /* registerCallbackAsync will be invoked in onAccessoryReady
+             * once all enable bits of `type` have reported ACCESSORY_OK. */
+
+            app->carplay_callback = new CarplayCallback(app);
+            fprintf(stderr, "[cp] carplay_callback=%p\n", (void *)app->carplay_callback);
+            if (app->carplay_callback == NULL) {
+                lv_log("failed to new CarplayCallback");
+            } else {
+                fprintf(stderr, "[cp] registerCallback begin\n");
+                app->carplay_client->registerCallback(*(CarplayCallback*)app->carplay_callback);
+                fprintf(stderr, "[cp] registerCallback done\n");
+            }
         }
     }
+    fprintf(stderr, "[cp] init done\n");
 }
 
 CarplayApp* carplayapp_get_instance()

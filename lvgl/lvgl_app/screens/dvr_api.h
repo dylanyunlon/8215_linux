@@ -1,15 +1,7 @@
 /*
- * dvr_api.h - DVR backend API declarations
- *
- * These functions are implemented in main_awtk.c (commit 6e9b20e9).
- * dvr_view.c calls them to bridge AWTK UI actions to the USB DVR hardware.
- *
- * IMPORTANT: The DVR code in main_awtk.c was reverted by commit d923f206.
- * You must re-apply the DVR additions from e62395f5 into main_awtk.c,
- * AND change the following functions from "static" to non-static:
- *   - dvr_send_normal_cmd()
- *   - dvr_get_file_list()
- *   - dvr_get_status()
+ * dvr_api.h - DVR backend command/status interface used by the DVR page.
+ * Command IDs are wire protocol values. The backend implementation is linked
+ * by the application target.
  */
 
 #ifndef DVR_API_H
@@ -17,7 +9,7 @@
 
 #include <stdint.h>
 
-/* Command IDs - must match main_awtk.c defines */
+/* Command IDs (wire protocol). */
 #define BD_CTRL_REC_START       0x01
 #define BD_CTRL_REC_STOP        0x02
 #define BD_CTRL_SNAP            0x03
@@ -33,7 +25,7 @@
 #define BD_CTRL_SENSOR_SEL      0x22
 
 /* Send a command to DVR via USB elene protocol.
- * Implemented in main_awtk.c - must be non-static. */
+ * Backend implementation is linked by the application target. */
 extern void dvr_send_normal_cmd(unsigned short cmd_id, unsigned short cmd_par);
 
 /* Request file list:
@@ -41,14 +33,14 @@ extern void dvr_send_normal_cmd(unsigned short cmd_id, unsigned short cmd_par);
  *   mode 1: rear-camera  video
  *   mode 2: front-camera photo
  *   mode 3: rear-camera  photo
- * Implemented in main_awtk.c - must be non-static. */
+ * Backend implementation is linked by the application target. */
 extern void dvr_get_file_list(uint8_t mode);
 
 /* Request DVR status update.
- * Implemented in main_awtk.c - must be non-static. */
+ * Backend implementation is linked by the application target. */
 extern void dvr_get_status(void);
 
-/* Status getters - already non-static in main_awtk.c */
+/* Status getters */
 extern uint8_t dvr_get_sd_status(void);
 extern uint8_t dvr_get_rec_status(void);
 extern uint8_t dvr_get_lock_status(void);
@@ -68,7 +60,7 @@ extern uint8_t dvr_is_device_online(void);
 
 /* DVR preview enable control — manages alpha-clear hook + VIDEO layer.
  * enable=1: register post-render hook (alpha punch), VIDEO layer active.
- * enable=0: unregister hook, disable VIDEO layer, alpha restored by AWTK.
+ * enable=0: unregister hook, disable VIDEO layer, alpha restored by the UI layer.
  * Used by dvr_view.c to pause/resume preview when entering overlay pages
  * (file list, settings) that would otherwise have alpha cleared by hook. */
 extern void dvr_api_set_preview_enable(uint8_t enable);
@@ -98,7 +90,7 @@ extern void dvr_api_restore_default(void);
 extern uint8_t dvr_api_is_del_ack(void);
 extern void dvr_api_clear_del_ack(void);
 
-/* ---------- DVR playback / file APIs (commit 6e9b20e9) ---------- */
+/* ---------- DVR playback / file APIs ---------- */
 
 /* Get DVR firmware version ID (sends GET_ID; reply arrives async) */
 extern void dvr_api_get_id(void);
@@ -159,7 +151,7 @@ extern void dvr_api_get_tf_capacity_query(void);
  *   Returns 1 if at least one valid sample has been received, 0 otherwise. */
 extern uint8_t dvr_api_get_tf_capacity(uint32_t *total_kib, uint32_t *free_kib);
 
-/* ---------- Per-bucket filename cache (commit 6e9b20e9) ---------- */
+/* ---------- Per-bucket filename cache ---------- */
 
 #define DVR_NAME_MAX  16
 

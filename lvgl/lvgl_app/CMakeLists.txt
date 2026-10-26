@@ -1,21 +1,15 @@
 # =====================================================================
-#  lvgl_app — UI 静态库（迁移自 lvgl_home/lvgl_app）
+#  lvgl_app — UI 静态库
 #
-#  保留：ui.c 装配 + videofocusmanager/audiofocusmanager 导航与焦点框架
-#        + Home 屏 + components/fonts/images + audio_settings
-#  HCN_APP_BT（顶层开关）：+ ui_Bluetooth 屏 + bt_focus_adapter 焦点桥
-#        （适配层本体在 application/adapters/bt，见顶层 CMakeLists）
-#  未迁：androidauto/rvc 适配层、atcMusic/atcPicture/atcVideo 媒体源、
-#        atcpicture_decoder 子进程、WiFi 设置页（后续按需迁入）
-#  full 模式追加：MVVM（emitter + dashboard_model + dashboard_vm，纯 C）
-#                 + dashboard_view（lvgl View，订阅 vm emitter）
+#  组成：
+#   - ui.c 装配 + videofocusmanager/audiofocusmanager 导航与焦点框架
+#   - Home 屏 + components/fonts/images + audio_settings
+#   - HCN_APP_BT：ui_Bluetooth 屏 + bt_focus_adapter 焦点桥
+#   - full 模式：MVVM（emitter + dashboard_model + dashboard_vm）
+#                 + dashboard_view（LVGL View，订阅 vm emitter）
 #
-#  ⚠ buildroot local 站点包把 application/ 整树 rsync 到 out/build/ac83xx/
-#    <pkg>/ 构建，SITE 之外的外部路径一律经 CACHE 变量注入：
-#    hcn-application.mk 传 -DHCN_APP_APPSRC / -DHCN_APP_SETTINGS_INC 等
-#    （绝对路径指回源码树）；默认值仅适配源码树内直接 cmake 的场景。
-#    注意：HCN_APP_APPSRC 默认相对路径按新层级（lvgl/lvgl_app → ../../src
-#    = application/src，src 在 SITE 内，拷贝树中同样成立）。
+#  buildroot local site 包把 application/ 整树 rsync 到构建目录；SITE 之外
+#  的外部路径经 CACHE 变量注入，默认值仅适配源码树内直接 cmake 的场景。
 # =====================================================================
 
 # hcn application 源码根（提供 "MVVM/..." 头前缀与 MVVM 源码）
@@ -24,6 +18,15 @@ set(HCN_APP_APPSRC "${CMAKE_CURRENT_SOURCE_DIR}/../../src" CACHE PATH
 # libsettings_atc：audio_settings.c 依赖 AtcAudioSettings.h（ioctl 契约）
 set(HCN_APP_SETTINGS_INC "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../packages/graphics/libsettings_atc/include" CACHE PATH
     "libsettings_atc include dir, injected by hcn-application.mk for buildroot builds")
+
+# audio_settings.c 依赖 AtcAudioSettings.h；该头不在 staging，必须由源码树提供。
+# 构建拷贝树里相对默认值不成立，缺注入时在这里直接失败，避免落到编译期才报。
+if(NOT EXISTS "${HCN_APP_SETTINGS_INC}/AtcAudioSettings.h")
+    message(FATAL_ERROR
+        "AtcAudioSettings.h not found in HCN_APP_SETTINGS_INC=${HCN_APP_SETTINGS_INC}\n"
+        "buildroot 构建需在 hcn_application.mk 传 -DHCN_APP_SETTINGS_INC=<source>/packages/graphics/libsettings_atc/include；\n"
+        "改过 CONF_OPTS 后必须 reconfigure 或 dirclean，-rebuild 不会重跑 configure。")
+endif()
 
 SET(SOURCES
     ui.c
@@ -123,15 +126,17 @@ target_include_directories(lvgl_app PUBLIC
     )
 
 if(HCN_APP_MODE STREQUAL "full")
-    # MVVM（UI 无关层，与 AWTK View 共用）+ lvgl View
+    # MVVM（UI 无关层）+ LVGL View
     target_sources(lvgl_app PRIVATE
         ${HCN_APP_APPSRC}/MVVM/core/emitter.c
         ${HCN_APP_APPSRC}/MVVM/model/dashboard_model.c
         ${HCN_APP_APPSRC}/MVVM/viewModel/dashboard_vm.c
         screens/dashboard_view.c
+        frameworks/dashboard_bridge.c
         )
-    # "MVVM/..." 头前缀（vehicle_services.c 同一契约）
+    # "MVVM/..." 头前缀（application 内 MVVM 源码；vehicle_services 不参与）
     target_include_directories(lvgl_app PUBLIC ${HCN_APP_APPSRC})
+    target_include_directories(lvgl_app PUBLIC ${HCN_APPLICATION_VS_INC})
 endif()
 
 set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -Os")

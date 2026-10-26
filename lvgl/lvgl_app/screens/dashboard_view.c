@@ -1,8 +1,7 @@
-// dashboard_view.c — MVVM lvgl View（HCN_APP_FULL 模式）
+// dashboard_view.c — MVVM LVGL View（HCN_APP_FULL 模式）
 //
-// 最小可验证 View：车速/转速/档位三个 label，经 dashboard_vm 订阅刷新。
-// 两轮仪表页（speed/rpm/tpms/...）在此范式上扩展，SquareLine 生成的
-// ui_*.c 只做布局，业务刷新集中在本类 View 文件（迁移文档第 9 节风险对策）。
+// 车辆数据面板：车速/转速/档位 label，经 dashboard_vm 订阅刷新。
+// SquareLine 生成的 ui_*.c 只做布局，业务刷新集中在本文件。
 
 #ifdef HCN_APP_FULL
 
@@ -60,7 +59,7 @@ void dashboard_view_attach(lv_obj_t *parent)
         return; /* 幂等 */
     }
 
-    /* VM 装配（仿 AWTK home_page_init：model->vm->view 顺序；vm 内部已 init model） */
+    /* VM 装配：model -> vm -> view；dashboard_vm_init() 内部初始化 model。 */
     dashboard_vm_init();
     mvvm_emitter_on(dashboard_vm_emitter(), on_dashboard_vm_change, NULL);
 

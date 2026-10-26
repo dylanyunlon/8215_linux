@@ -1,10 +1,9 @@
-// dashboard_view.h — MVVM lvgl View（HCN_APP_FULL 模式）
+// dashboard_view.h — MVVM LVGL View（HCN_APP_FULL 模式）
 //
-// 车辆数据面板：仿 AWTK 侧 view/home_view/speed_view.c 的绑定范式，
-// View 订阅 dashboard_vm emitter（GUI 线程派发），按 field 刷新 lvgl 控件。
-// 数据流（迁移/融合文档契约）：
-//   lib_mw vehicle_param 回调 -> vs on_vehicle_change -> dashboard_model_set
-//   -> emitter -> dashboard_vm(置脏, GUI 线程 flush diff) -> 本 View -> lvgl
+// 车辆数据面板：View 订阅 dashboard_vm emitter（GUI 线程派发），
+// 按 field 刷新 LVGL 控件。数据流：
+//   vehicle_services -> dashboard_bridge -> dashboard_model
+//   -> dashboard_vm(置脏, GUI 线程 flush diff) -> 本 View -> LVGL
 #ifndef DASHBOARD_VIEW_H
 #define DASHBOARD_VIEW_H
 

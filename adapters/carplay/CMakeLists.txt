@@ -1,5 +1,5 @@
 # =====================================================================
-#  lvgl_carplay — CarPlay 复合适配层（迁自 lvgl_home/lvgl_carplay，原模块边界保持）
+#  lvgl_carplay — CarPlay 复合适配层（适配核 + 专用屏）
 #
 #  构成：carplay/ 适配核（C++：carplayapp.cpp / carplayapp_if.cpp / 事件队列）
 #        ui/      专用屏（carplayapp_ui.c / carplaysetting_ui.c，与适配核

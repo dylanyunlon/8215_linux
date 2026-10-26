@@ -1,5 +1,5 @@
 # =====================================================================
-#  lvgl_bt — 蓝牙适配层（整体迁自 lvgl_home/bt，源码零改动；迁移设计文档 §7.2）
+#  lvgl_bt — 蓝牙适配层（SDK/桩双后端）
 #
 #  后端选择：LVGL_BT_USE_SDK（厂商 SDK，bt_platform_sdk.cpp）/ 桩（stub）
 #   - hcn 顶层 CMakeLists 由 HCN_APP_BT / HCN_APP_BT_USE_SDK 透传（FORCE

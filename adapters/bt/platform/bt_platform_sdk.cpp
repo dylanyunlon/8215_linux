@@ -657,7 +657,9 @@ struct BtSdkBackend {
 
     int init()
     {
+        fprintf(stderr, "[bt-sdk] getBluetoothClient begin\n");
         client = getBluetoothClient();
+        fprintf(stderr, "[bt-sdk] getBluetoothClient ret=%p\n", (void *)client);
         if (client == NULL) {
             post_status("getBluetoothClient failed");
             return -1;
@@ -669,12 +671,17 @@ struct BtSdkBackend {
         avrcp_cb.reset(new AvrcpCallback());
         a2dp_cb.reset(new A2dpCallback());
 
+        fprintf(stderr, "[bt-sdk] register gap callback begin\n");
         (void)client->registerCallBack(*gap_cb);
+        fprintf(stderr, "[bt-sdk] register gap callback done\n");
         (void)client->getLocalDevice(&local_device);
+        fprintf(stderr, "[bt-sdk] local_device=%p\n", (void *)local_device);
         init_profile(HANDSFREEPROFILENAME, &hfp);
         init_profile(PBAPPROFILENAME, &pbap);
         init_profile(AVRCPPROFILENAME, &avrcp);
         init_profile(A2DPPROFILENAME, &a2dp);
+        fprintf(stderr, "[bt-sdk] profiles hfp=%p pbap=%p avrcp=%p a2dp=%p\n",
+                (void *)hfp, (void *)pbap, (void *)avrcp, (void *)a2dp);
 
         if (hfp != NULL) {
             (void)hfp->registerCallBack(*hfp_cb);
@@ -689,11 +696,15 @@ struct BtSdkBackend {
             (void)a2dp->registerCallBack(*a2dp_cb);
         }
 
+        fprintf(stderr, "[bt-sdk] init_local_device begin\n");
         init_local_device();
+        fprintf(stderr, "[bt-sdk] sync_bonded_devices begin\n");
         sync_bonded_devices();
+        fprintf(stderr, "[bt-sdk] sync_bonded_devices done\n");
         if (sdk_power_on) {
             sync_profile_state();
         }
+        fprintf(stderr, "[bt-sdk] init done\n");
         post_status("Bluetooth SDK initialized");
         return 0;
     }
@@ -1501,8 +1512,10 @@ extern "C" int bt_platform_init(void)
 {
     int ret;
 
+    fprintf(stderr, "[bt-sdk] platform init begin\n");
     s_backend.reset(new BtSdkBackend());
     ret = s_backend->init();
+    fprintf(stderr, "[bt-sdk] platform init ret=%d\n", ret);
     if (ret != 0) {
         s_backend.reset();
     }

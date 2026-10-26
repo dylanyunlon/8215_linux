@@ -332,9 +332,9 @@ void CarplayCallback::onMainBufferedAudioSetRate(const std::string &deviceId, in
     lv_log("onMainBufferedAudioSetRate deviceId:[%s] rate[%d]", deviceId.c_str(), rate);
 
     if (rate > 0) {
-        //TODO
+        /* No local action. */
     } else if (rate == 0) {
-        //TODO
+        /* No local action. */
     }
 }
 

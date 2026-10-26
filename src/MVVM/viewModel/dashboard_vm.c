@@ -7,7 +7,7 @@
 static bool             g_t_init = false;
 /* model 变更置脏标志：写者线程(vehicle_services/CAN 上下文)只置位，
  * GUI 线程在 dashboard_vm_flush() 中消费——emitter 派发始终在 GUI 线程，
- * 保证 lvgl/awtk 控件操作线程安全（替代原 awtk idle_queue 范式）。 */
+ * 保证 UI 控件操作线程安全。 */
 static volatile bool    g_pending = false;
 static mvvm_emitter_t   g_emitter;
 static dashboard_model_t  g_sent;
@@ -80,8 +80,8 @@ int dashboard_vm_init(void) {
     return 0;
 }
 
-// 供 GUI 线程主动冲刷(如页面初始化后、进入下一页重新显示时)。
-// lvgl: main 循环每帧调用；AWTK: idle 中调用（与 idle 链等效）。
+// 供 GUI 线程主动冲刷(如页面初始化后、重新显示时)。
+// LVGL: main 循环每帧调用。
 void dashboard_vm_flush(void) {
     if (!g_t_init || !g_pending) return;
     g_pending = false;

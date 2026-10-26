@@ -1,5 +1,5 @@
 // src/model/dashboard_model.h
-// 纯 C 自包含数据模型：不依赖 awtk，也不依赖 application 内部代理头。
+// 纯 C 自包含数据模型：不依赖 UI 框架，也不依赖 application 内部代理头。
 // 数据来源由外部（vehicle_services 等）通过 dashboard_model_set() 写入；
 // 本模型不自轮询、不自拉取。
 #ifndef DASHBOARD_MODEL_H

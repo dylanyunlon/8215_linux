@@ -30,7 +30,7 @@ static double rpm_div;
 static double speed_div;
 
 static void handle_state_idle() {
-  // TODO: Implement idle state logic if needed
+  /* Idle 状态无动作。 */
 }
 
 static void handle_state_waiting() {

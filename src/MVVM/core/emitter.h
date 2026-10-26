@@ -1,5 +1,5 @@
 // src/MVVM/core/emitter.h
-// 纯 C 事件订阅器：不依赖 awtk。mvvm 模型层与 VM 层共享。
+// 纯 C 事件订阅器：不依赖 UI 框架。mvvm 模型层与 VM 层共享。
 #ifndef MVVM_EMITTER_H
 #define MVVM_EMITTER_H
 
@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 
-/* 返回码：与旧 awtk ret_t 数值语义对齐（0=OK，负=错误） */
+/* 返回码：0=OK，负=错误 */
 #define MVVM_EMITTER_OK        0
 #define MVVM_EMITTER_FAIL     -1
 #define MVVM_EMITTER_NOT_FOUND -2

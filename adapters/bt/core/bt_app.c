@@ -13,6 +13,7 @@
 #include "bt_platform.h"
 
 #include <pthread.h>
+#include <stdio.h>
 #include <stdint.h>
 #include <string.h>
 #include <time.h>
@@ -122,9 +123,12 @@ static int bt_app_init_worker(const BtAppConfig *config)
     bool core_initialized;
     int ret;
 
+    fprintf(stderr, "[bt-app] worker begin\n");
     bt_app_get_runtime_state(&core_initialized, NULL);
     if (!core_initialized) {
+        fprintf(stderr, "[bt-app] bt_core_init begin\n");
         ret = bt_core_init(config);
+        fprintf(stderr, "[bt-app] bt_core_init ret=%d\n", ret);
         if (ret != 0) {
             set_core_initialized(false);
             set_init_state(BT_APP_INIT_FAILED);
@@ -133,7 +137,9 @@ static int bt_app_init_worker(const BtAppConfig *config)
         set_core_initialized(true);
     }
 
+    fprintf(stderr, "[bt-app] bt_platform_init begin\n");
     ret = bt_platform_init();
+    fprintf(stderr, "[bt-app] bt_platform_init ret=%d\n", ret);
     if (ret != 0) {
         bt_core_notify_status("Bluetooth platform init failed");
         set_init_state(BT_APP_INIT_FAILED);
@@ -181,6 +187,7 @@ void bt_app_init_async(const BtAppConfig *config)
     pthread_t thread;
     int ret;
 
+    fprintf(stderr, "[bt-app] init_async request\n");
     pthread_mutex_lock(&s_init_mutex);
     if (s_init_state != BT_APP_INIT_NOT_STARTED && s_init_state != BT_APP_INIT_FAILED) {
         pthread_mutex_unlock(&s_init_mutex);
@@ -196,6 +203,7 @@ void bt_app_init_async(const BtAppConfig *config)
     pthread_mutex_unlock(&s_init_mutex);
 
     ret = pthread_create(&thread, NULL, bt_app_init_thread, &s_async_config);
+    fprintf(stderr, "[bt-app] init_async pthread_create ret=%d\n", ret);
     if (ret != 0) {
         set_init_state(BT_APP_INIT_FAILED);
         return;

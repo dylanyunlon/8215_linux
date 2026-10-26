@@ -4,12 +4,10 @@
 // Project name: SquareLine_Project
 //
 // hcn/application UI 装配：
-//  - videofocusmanager 屏幕导航框架（迁移文档 1.2/1.3 程序流保留）
-//  - Home 屏（最小模块）+ HCN_APP_HAVE_BT 蓝牙屏（迁移设计文档 §7 C2：
-//    注册 APP_BLUETOOTH + bt UI 钩子 + bt_focus_adapter 音频焦点桥）
-//  - LVGL_BUILD_CARPLAY（HCN_APP_CARPLAY）：CarPlay 主屏/设置屏注册
+//  - videofocusmanager 屏幕导航框架
+//  - Home 屏 + 可选蓝牙屏（HCN_APP_HAVE_BT）
+//  - 可选 CarPlay 主屏/设置屏（LVGL_BUILD_CARPLAY）
 //  - HCN_APP_FULL：Home 屏挂 dashboard_view（MVVM 车辆数据面板）
-//  - 未迁：Settings/Music/Picture/Video/RVC/AA 屏（原版见 lvgl_home/ui.c）
 
 #include "ui.h"
 #include "ui_helpers.h"
@@ -43,8 +41,7 @@ static void home_app_init_cb(lv_obj_t **screen)
     *screen = ui_Home;
 
 #ifdef HCN_APP_FULL
-    /* MVVM View 接入：Home 屏构建后挂车辆数据面板（内部 dashboard_vm_init
-     * + 订阅 vm emitter，仿 AWTK home_page_init 的 VM→View 装配方）。 */
+    /* MVVM View 接入：Home 屏构建后挂车辆数据面板。 */
     dashboard_view_attach(ui_Home);
 #endif
 }
@@ -52,8 +49,8 @@ static void home_app_init_cb(lv_obj_t **screen)
 ///////////////////// SCREENS ////////////////////
 
 #ifdef HCN_APP_HAVE_BT
-/* bt 适配层 UI 钩子（迁移设计文档 §7 C2，与原 lvgl_home ui.c 一致）：
- * 适配层不认识 lvgl，只回调抽象钩子；此处接到 videofocusmanager。 */
+/* bt 适配层 UI 钩子：适配层不认识 LVGL，只回调抽象钩子；
+ * 此处接到 videofocusmanager。 */
 static void bt_ui_enter_main_page(void * user_data)
 {
     (void)user_data;
@@ -140,7 +137,7 @@ void ui_init(void)
 
 #ifdef HCN_APP_HAVE_BT
     /* 音频焦点桥：蓝牙音乐/通话 与 本进程其它音源 的焦点仲裁 +
-     * send_policy_event 系统级上报（原 lvgl_home 行为） */
+     * send_policy_event 系统级上报。 */
     bt_focus_adapter_init();
 #endif
 

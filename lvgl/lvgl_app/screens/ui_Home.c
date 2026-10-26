@@ -5,8 +5,7 @@
 
 #include "../ui.h"
 
-/* 最小 UI 模块未迁入 bt/androidauto 适配层：默认关闭，迁入适配层后置 1
- * （CMake 加 -DHCN_APP_HAVE_BT=1 / -DHCN_APP_HAVE_AA=1）恢复原行为。 */
+/* 可选适配层由 HCN_APP_HAVE_BT / HCN_APP_HAVE_AA 控制。 */
 #ifdef HCN_APP_HAVE_BT
 #include "bt_app.h"
 #endif

@@ -235,6 +235,7 @@ int audio_settings_init(void)
 {
     int reverb_idx;
 
+    fprintf(stderr, "[audio] settings init begin\n");
     ensure_config_dir();
 
     s_media_volume = load_config_int("media_volume", 20);
@@ -268,7 +269,9 @@ int audio_settings_init(void)
     SetBalance(g_BanalceValue[s_balance + 20], BALANCE_REAR_RIGHT);
     SetBalance(g_BanalceValue[20 - s_balance], BALANCE_REAR_LEFT);
 
+    fprintf(stderr, "[audio] SetLoudNess begin\n");
     SetLoudNess(s_loudness, g_LoudNessGain[s_loudness]);
+    fprintf(stderr, "[audio] SetLoudNess done\n");
 
     switch (s_reverb_type) {
     case AUDIO_REVERB_OFF:         reverb_idx = 6; break;
@@ -280,8 +283,11 @@ int audio_settings_init(void)
     case AUDIO_REVERB_ARENA:       reverb_idx = 5; break;
     default:                       reverb_idx = 6; break;
     }
+    fprintf(stderr, "[audio] SetReverbType begin\n");
     SetReverbType((REVERBTYPE_T)s_reverb_type, gAudSeReverbCoefTab[reverb_idx]);
+    fprintf(stderr, "[audio] SetReverbType done\n");
 
+    fprintf(stderr, "[audio] settings init done\n");
     return 0;
 }
 

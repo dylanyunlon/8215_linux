@@ -2,13 +2,10 @@
 /**
  * @file main
  *
- * HCN lvgl application entry — migrated from lvgl_home demo (minimal UI module)
- * per "DA_AC8215_lvgl程序流与代码迁移hcn统一编译梳理" doc:
- *   - program flow: lv_init + GLFW/EGL display -> ui_init -> main loop
- *     (lv_timer_handler, 5ms cooperative poll), single thread
- *   - HCN_APP_MODE=full: bootstrap vehicle_services (vs_init) and dispatch
- *     MVVM dashboard_vm pending changes in the main loop
- *   - HCN_APP_MODE=demo: pure lvgl UI baseline, no middleware
+ * HCN LVGL application entry.
+ *   - display: LVGL + GLFW/EGL texture
+ *   - full mode: vs_init -> dashboard_bridge -> ui_init -> main loop
+ *   - demo mode: LVGL UI only
  */
 
 /*********************
@@ -30,6 +27,7 @@
 /* full 模式：vehicle_services C 门面 + MVVM ViewModel（UI↔中间件数据交互层） */
 #include "vehicle_services.h"
 #include "MVVM/viewModel/dashboard_vm.h"
+#include "lvgl_app/frameworks/dashboard_bridge.h"
 #endif
 
 /* 蓝牙适配层（HCN_APP_HAVE_BT 由顶层 CMake HCN_APP_BT 开关注入）：
@@ -166,11 +164,14 @@ int main(int argc, char **argv)
 #endif
 
 #ifdef HCN_APP_FULL
-  /* 引导中间件：mw_init + 注册 vehicle_param 变更回调 -> dashboard_model。
-   * 置于 ui_init 之前，保证 UI 订阅前数据通路就绪（vs_init 幂等）。 */
+  /* 启动数据通路：vs_init 引导中间件并注册 vehicle_param 回调；
+   * dashboard_bridge 订阅 vs_signal_e，由主循环把变更写回 dashboard_model。
+   * 置于 ui_init 之前，保证 UI 首帧即有初始快照（vs_init 幂等）。 */
   writeBootProf("hcn_application before vs_init");
   if (vs_init() != 0) {
       syslog(LOG_ERR, "[hcn-app] vehicle services init failed, continue in UI-only mode");
+  } else if (dashboard_bridge_init() != 0) {
+      syslog(LOG_ERR, "[hcn-app] dashboard bridge init failed");
   }
 #endif
 
@@ -181,15 +182,18 @@ int main(int argc, char **argv)
 
   writeBootProf("hcn_application done");
   audio_settings_init();
+  fprintf(stderr, "[main] audio_settings_init returned\n");
   writeBootProf("audio_settings_init done");
 
+  fprintf(stderr, "[main] enter ui loop\n");
   while(1) {
     /* Periodically call the lv_task handler.
      * It could be done in a timer interrupt or an OS task too.*/
     lv_timer_handler();
 #ifdef HCN_APP_FULL
-    /* MVVM 派发：将 dashboard_model 变更(CAN 线程写入置脏)冲刷到 lvgl View。
-     * 与 AWTK idle 等价：保证 emitter 派发始终在 GUI 线程(本循环)执行。 */
+    /* MVVM 派发：将 dashboard_model 变更(CAN 线程写入置脏)冲刷到 LVGL View。
+     * emitter 派发固定在 GUI 线程(本循环)执行。 */
+    dashboard_bridge_poll();
     dashboard_vm_flush();
 #endif
 #ifdef HCN_APP_HAVE_BT
@@ -198,7 +202,21 @@ int main(int argc, char **argv)
     bt_focus_adapter_poll();
 #endif
 #ifdef LVGL_BUILD_CARPLAY
+    {
+      static int carplay_poll_logged = 0;
+      if (!carplay_poll_logged) {
+        fprintf(stderr, "[main] carplayapp_poll begin\n");
+        carplay_poll_logged = 1;
+      }
+    }
     carplayapp_poll();
+    {
+      static int carplay_poll_done_logged = 0;
+      if (!carplay_poll_done_logged) {
+        fprintf(stderr, "[main] carplayapp_poll returned\n");
+        carplay_poll_done_logged = 1;
+      }
+    }
 #endif
     usleep(5 * 1000);
   }
@@ -207,6 +225,7 @@ int main(int argc, char **argv)
   bt_app_deinit();
 #endif
 #ifdef HCN_APP_FULL
+  dashboard_bridge_deinit();
   vs_deinit();
 #endif
   closelog();

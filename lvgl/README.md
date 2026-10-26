@@ -47,7 +47,7 @@ BT SDK（回调线程）-> bt 事件队列 -> BtAppSnapshot -> ui_Bluetooth 拉�
 
 ```sh
 # full 模式（默认，+ lib_mw + vehicle_services + MVVM）
-make DEVICE=ac83xx VARIANT=userdebug hcn-application-rebuild
+make DEVICE=ac83xx VARIANT=userdebug hcn_application-rebuild
 
 # 蓝牙适配层：menuconfig 打开 "bluetooth adapter"（默认桩后端）
 #   BR2_PACKAGE_HCN_APPLICATION_BT=y（自动 select POLICYAUX）
@@ -56,8 +56,8 @@ make DEVICE=ac83xx VARIANT=userdebug hcn-application-rebuild
 #   BR2_PACKAGE_HCN_APPLICATION_CARPLAY=y（自动 select CARPLAY）
 
 # 切开关后必须强制重配（-rebuild 不清 .stamp_configured）：
-make DEVICE=ac83xx VARIANT=userdebug hcn-application-dirclean
-make DEVICE=ac83xx VARIANT=userdebug hcn-application-rebuild
+make DEVICE=ac83xx VARIANT=userdebug hcn_application-dirclean
+make DEVICE=ac83xx VARIANT=userdebug hcn_application-rebuild
 ```
 
 CMake 选项：`-DHCN_APP_MODE=demo|full`、`-DHCN_APP_BT=ON|OFF`、
