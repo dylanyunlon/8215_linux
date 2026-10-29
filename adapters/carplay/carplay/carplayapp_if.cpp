@@ -182,7 +182,17 @@ void carplayapp_destroy(CarplayApp* app)
 void carplayapp_start_video(CarplayApp* app)
 {
     std::vector<CarplayDevice> carplay_devices;
+
+    if (app == NULL || app->carplay_manager == NULL) {
+        lv_log("%s carplay_manager is NULL", __func__);
+        return;
+    }
+
     app->carplay_manager->getConnectedDevices(carplay_devices);
+    if (carplay_devices.empty()) {
+        lv_log("%s no connected CarPlay device", __func__);
+        return;
+    }
 
     if (app->surface == NULL) {
         app->surface = atc_createsurface(ATCSURF_TYPE_DEFAULT, app->screen_width, app->screen_height, ATC_PIX_FMT_NV12M_PRIVATE1);
@@ -203,7 +213,14 @@ void carplayapp_start_video(CarplayApp* app)
 bool carplayapp_is_show_limit(CarplayApp* app)
 {
     bool ret = false;
-    IAccessoryInfo* info = app->accessory_info;
+    IAccessoryInfo* info;
+
+    if (app == NULL || app->accessory_info == NULL) {
+        lv_log("%s accessory_info is NULL", __func__);
+        return false;
+    }
+
+    info = app->accessory_info;
 
     if (info->isRvcOn()) {
         lv_log("in rvc state");
@@ -231,7 +248,7 @@ bool carplayapp_is_show_limit(CarplayApp* app)
 
 void carplayapp_request_ui(CarplayApp* app)
 {
-    if (app->carplay_manager == NULL) {
+    if (app == NULL || app->carplay_manager == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
     } else {
         std::vector<CarplayDevice> carplay_devices;
@@ -260,7 +277,7 @@ bool carplayapp_is_connected(CarplayApp* app)
 {
     bool result = false;
     std::vector<CarplayDevice> carplay_devices;
-    if (app->carplay_manager == NULL) {
+    if (app == NULL || app->carplay_manager == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
     } else {
         app->carplay_manager->getConnectedDevices(carplay_devices);
@@ -481,6 +498,10 @@ void carplayapp_update_list(CarplayApp* app)
  * carplayapp_start_video / carplayapp_destroy which also run on the UI thread. */
 void carplayapp_release_surface(CarplayApp *app)
 {
+    if (app == NULL) {
+        return;
+    }
+
     if (app->surface != NULL) {
         lv_log("carplayapp_release_surface: release surface=%p", app->surface);
         IAtcSurface_setLayerZOrder(app->surface, 0);
@@ -654,7 +675,7 @@ void carplayapp_poll(void)
 
 void carplayapp_wait_for_video_stopped(CarplayApp* app)
 {
-    if (app->carplay_manager == NULL) {
+    if (app == NULL || app->carplay_manager == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
         return;
     }

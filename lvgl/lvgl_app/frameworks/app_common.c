@@ -18,6 +18,10 @@ const char *app_id_to_str(app_id_t id)
         case APP_MUSIC:               return "MUSIC";
         case APP_SETTINGS:            return "SETTINGS";
         case APP_BLUETOOTH:           return "BLUETOOTH";
+        case APP_DVR:                 return "DVR";
+        case APP_RADIO:               return "RADIO";
+        case APP_PHONE:               return "PHONE";
+        case APP_OTA:                 return "OTA";
         default:                      return "UNKNOWN";
     }
 }

@@ -6,6 +6,10 @@
 #include "videofocusmanager.h"
 
 static lv_obj_t *carplayapp_screen = NULL;
+static lv_obj_t *first_connect_popup = NULL;
+static lv_obj_t *passive_connect_popup = NULL;
+static lv_obj_t *passive_connect_list = NULL;
+static lv_obj_t *connect_fail_popup = NULL;
 
 void carplayapp_touch_event_handler(lv_event_t *e)
 {
@@ -73,17 +77,27 @@ void ui_CarPlayApp_screen_init(lv_obj_t **screen)
 void ui_CarPlayApp_screen_destroy(void)
 {
     lv_log("%s", __func__);
+
+    if (first_connect_popup != NULL) {
+        lv_obj_delete(first_connect_popup);
+        first_connect_popup = NULL;
+    }
+    if (passive_connect_popup != NULL) {
+        lv_obj_delete(passive_connect_popup);
+        passive_connect_popup = NULL;
+    }
+    passive_connect_list = NULL;
+    if (connect_fail_popup != NULL) {
+        lv_obj_delete(connect_fail_popup);
+        connect_fail_popup = NULL;
+    }
+
     if (carplayapp_screen != NULL) {
         lv_obj_remove_event_cb(carplayapp_screen, carplayapp_touch_event_handler);
-        //lv_obj_delete(carplayapp_screen);
         carplayapp_screen = NULL;
         videofocusmanager_unregister_focus_callback(APP_CARPLAY);
     }
 }
-
-static lv_obj_t *first_connect_popup = NULL;
-static lv_obj_t *passive_connect_popup = NULL;
-static lv_obj_t *passive_connect_list = NULL;
 
 static void first_connect_popup_delete_handler(lv_event_t *e)
 {
@@ -351,8 +365,6 @@ void carplayapp_show_passive_connect_popup(char *device_name, char *device_id)
     lv_obj_set_style_text_font(disconnect_label, &lv_font_montserrat_16, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(disconnect_btn, passive_disconnect_btn_handler, LV_EVENT_CLICKED, NULL);
 }
-
-static lv_obj_t *connect_fail_popup = NULL;
 
 static void connect_fail_popup_bg_click_handler(lv_event_t *e)
 {

@@ -33,3 +33,9 @@ set(HCN_APP_CFG_BT_USE_SDK ON)
 #      拉入镜像 —— nor-64 空间敏感，按需开启）
 # OFF: 全部剔除
 set(HCN_APP_CFG_CARPLAY ON)
+
+# ---- UI 变体：auto / template / fallback ----
+# auto     : 模板资源存在则启动模板 UI，否则回退当前 UI
+# template : 强制模板 UI；初始化失败时仍回退一次
+# fallback : 只编入当前 UI，不安装模板资源
+set(HCN_APP_CFG_UI_VARIANT auto)

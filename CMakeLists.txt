@@ -36,6 +36,24 @@ endif()
 option(HCN_APP_BT "Enable bluetooth adapter (adapters/bt + ui_Bluetooth + focus bridge)" "${HCN_APP_CFG_BT}")
 option(HCN_APP_BT_USE_SDK "Bluetooth adapter vendor SDK backend (else pure C stub)" "${HCN_APP_CFG_BT_USE_SDK}")
 option(HCN_APP_CARPLAY "Enable CarPlay composite adapter (needs carlink libs in image)" "${HCN_APP_CFG_CARPLAY}")
+option(HCN_APP_BUNDLE_SDK_LIBS "Install matching vendor runtime libraries under lib/hcn_application" ON)
+
+set(HCN_APPLICATION_SDK_LIB_DIR "" CACHE PATH
+    "Vendor/shared library directory used for app-private runtime libraries")
+
+set(HCN_APP_UI_VARIANT "${HCN_APP_CFG_UI_VARIANT}" CACHE STRING
+    "UI variant: auto|template|fallback" FORCE)
+if(NOT HCN_APP_UI_VARIANT MATCHES "^(auto|template|fallback)$")
+    message(FATAL_ERROR
+        "HCN_APP_CFG_UI_VARIANT must be auto, template or fallback; got '${HCN_APP_UI_VARIANT}'")
+endif()
+if(HCN_APP_UI_VARIANT STREQUAL "auto")
+    set(HCN_APP_UI_VARIANT_MODE 0)
+elseif(HCN_APP_UI_VARIANT STREQUAL "template")
+    set(HCN_APP_UI_VARIANT_MODE 1)
+else()
+    set(HCN_APP_UI_VARIANT_MODE 2)
+endif()
 
 # Set C standard
 set(CMAKE_C_STANDARD 99)
@@ -45,6 +63,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 message(STATUS "HCN_APP_MODE=${HCN_APP_MODE}")
 message(STATUS "HCN_APP_BT=${HCN_APP_BT} (use_sdk=${HCN_APP_BT_USE_SDK})")
 message(STATUS "HCN_APP_CARPLAY=${HCN_APP_CARPLAY}")
+message(STATUS "HCN_APP_UI_VARIANT=${HCN_APP_UI_VARIANT} (mode=${HCN_APP_UI_VARIANT_MODE})")
+message(STATUS "HCN_APP_BUNDLE_SDK_LIBS=${HCN_APP_BUNDLE_SDK_LIBS} (dir=${HCN_APPLICATION_SDK_LIB_DIR})")
 message(STATUS "AC83XX_BOOT_DEVICE=${AC83XX_BOOT_DEVICE}")
 
 set(HCN_APPLICATION_VS_INC "${PROJECT_SOURCE_DIR}/../vehicle_services" CACHE PATH
@@ -56,6 +76,29 @@ set(HCN_APPLICATION_VS_LIB "${PROJECT_SOURCE_DIR}/../vehicle_services/libvehicle
 # 源码树内默认 hcn/middleware。链接时直接用绝对路径，不依赖 -L 搜索顺序。
 set(HCN_APPLICATION_MW_LIB "${PROJECT_SOURCE_DIR}/../middleware" CACHE PATH
     "lib_mw.a / lib_mw_vendor_hal.a 所在目录")
+
+# LVGL 头文件目录：buildroot 注入 HCN_APPLICATION_MW_INC=<staging>/usr/include，
+# HCN_APPLICATION_LVGL_INC 指向的 lvgl/ 同时包含 lvgl.h、lv_conf.h 与 src/。
+if(NOT DEFINED HCN_APPLICATION_LVGL_INC)
+    if(DEFINED HCN_APPLICATION_MW_INC AND EXISTS "${HCN_APPLICATION_MW_INC}/lvgl/lvgl.h")
+        set(_hcn_default_lvgl_inc "${HCN_APPLICATION_MW_INC}/lvgl")
+    else()
+        set(_hcn_default_lvgl_inc "${PROJECT_SOURCE_DIR}/../../../packages/cluster/lvgl")
+    endif()
+    set(HCN_APPLICATION_LVGL_INC "${_hcn_default_lvgl_inc}" CACHE PATH
+        "LVGL headers directory (lvgl.h, lv_conf.h, src/)")
+endif()
+
+# 应用必须与 liblvgl.a 使用同一份 lv_conf.h。显式指定绝对路径，
+# 避免构建拷贝树中的残留头文件因 include 顺序而覆盖板级配置。
+set(HCN_APPLICATION_LV_CONF "${HCN_APPLICATION_LVGL_INC}/lv_conf.h")
+get_filename_component(HCN_APPLICATION_LV_CONF "${HCN_APPLICATION_LV_CONF}" ABSOLUTE)
+if(NOT EXISTS "${HCN_APPLICATION_LV_CONF}")
+    message(FATAL_ERROR
+        "lv_conf.h not found: ${HCN_APPLICATION_LV_CONF}\n"
+        "HCN_APPLICATION_LVGL_INC must point to the same LVGL headers used to build liblvgl.a.")
+endif()
+message(STATUS "HCN_APPLICATION_LV_CONF=${HCN_APPLICATION_LV_CONF}")
 
 add_subdirectory(lvgl/lvgl_app)
 
@@ -125,6 +168,17 @@ add_executable(hcn_application
         ${PROJECT_SOURCE_DIR}/lvgl/main.c
         ${PROJECT_SOURCE_DIR}/lvgl/mouse_cursor_icon.c)
 
+set(_hcn_lv_conf_targets lvgl_app hcn_application)
+foreach(_hcn_optional_target lvgl_ui_template lvgl_bt lvgl_carplay)
+    if(TARGET ${_hcn_optional_target})
+        list(APPEND _hcn_lv_conf_targets ${_hcn_optional_target})
+    endif()
+endforeach()
+foreach(_hcn_target IN LISTS _hcn_lv_conf_targets)
+    target_compile_definitions(${_hcn_target} PUBLIC
+        "LV_CONF_PATH=\"${HCN_APPLICATION_LV_CONF}\"")
+endforeach()
+
 target_compile_definitions(hcn_application PRIVATE LV_CONF_INCLUDE_SIMPLE)
 target_include_directories(hcn_application PRIVATE ${HCN_APP_APPSRC})
 if(HCN_APP_BT)
@@ -138,8 +192,24 @@ endif()
 
 # jpeg/png/image：liblvgl.a 自带解码器依赖（lv_libjpeg_turbo/lv_libpng/lv_atcimage
 # 的 imgdec_*），与 cluster/lvgl_demo 链接清单一致 —— 不只是媒体应用需要
+set(_hcn_ui_link_libs lvgl_app)
+if(TARGET lvgl_ui_template)
+    list(APPEND _hcn_ui_link_libs lvgl_ui_template)
+endif()
+if(TARGET lvgl_bt)
+    list(APPEND _hcn_ui_link_libs lvgl_bt)
+endif()
+if(TARGET lvgl_carplay)
+    list(APPEND _hcn_ui_link_libs lvgl_carplay)
+endif()
+if(TARGET lvgl_bt OR TARGET lvgl_carplay)
+    list(APPEND _hcn_ui_link_libs policyaux)
+endif()
+
+# 静态库必须放在同一扫描组：CarPlay/BT 适配库会引用 LVGL 的字体、图像等符号，
+# 若 lvgl 在此之前被单独扫描，后续库新增的未解析符号不会触发回头扫描。
 target_link_libraries(hcn_application
-    lvgl lvgl_app
+    -Wl,--start-group ${_hcn_ui_link_libs} lvgl -Wl,--end-group
     m pthread glfw GLESv2 EGL settings_atc
     jpeg png image)
 
@@ -171,23 +241,53 @@ if(HCN_APP_MODE STREQUAL "full")
         directrender surface_atc osal rt)
 endif()
 
-# 蓝牙：lvgl_bt 静态库 + policyaux（bt_focus_adapter 的 send_policy_event）。
-# SDK 后端的 .so（bluetoothclient/bluetoothcommon/universal_utils/tinyxml2/
-# sqlite3/dl）由 adapters/bt/CMakeLists 在 lvgl_bt 目标上 PUBLIC 自链。
-if(HCN_APP_BT)
-    target_link_libraries(hcn_application lvgl_bt policyaux)
-endif()
-
-# CarPlay：lvgl_carplay 静态库（carplayclient/accessoryinfo/surface_atc/
-# carlinkutils/protobuf-lite/audiopolicy/policyaux 由其 CMakeLists 自链）
-if(HCN_APP_CARPLAY)
-    target_link_libraries(hcn_application lvgl_carplay)
-endif()
+# BT/CarPlay 的适配库已加入上方静态扫描组；其 PUBLIC 依赖由各自 CMakeLists 继续透传。
 
 # 输出固定到 <build>/bin：避免可执行文件名与构建目录中的同名目录冲突
 # （ld 报 "cannot open output file hcn_application: Is a directory"）。
 set_target_properties(hcn_application PROPERTIES
     LINKER_LANGUAGE CXX
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
+# 应用私有运行库：可执行文件位于 /usr/bin，RPATH 解析到 /usr/lib/hcn_application。
+# 厂商连接类库必须与编译期头文件保持同一版本，不能回落到系统旧版本。
+set(_hcn_private_runtime_libs
+    libsettings_atc.so
+    libpolicyaux.so)
+if(HCN_APP_BT AND HCN_APP_BT_USE_SDK)
+    list(APPEND _hcn_private_runtime_libs
+        libbluetoothclient.so
+        libbluetoothcommon.so)
+endif()
+if(HCN_APP_CARPLAY)
+    list(APPEND _hcn_private_runtime_libs
+        libaccessoryinfo.so)
+endif()
+
+if(HCN_APP_BUNDLE_SDK_LIBS)
+    if(NOT HCN_APPLICATION_SDK_LIB_DIR)
+        message(WARNING
+            "HCN_APP_BUNDLE_SDK_LIBS=ON but HCN_APPLICATION_SDK_LIB_DIR is empty; "
+            "vendor runtime libraries will not be installed")
+    else()
+        set(_hcn_private_runtime_lib_paths)
+        foreach(_lib IN LISTS _hcn_private_runtime_libs)
+            set(_lib_path "${HCN_APPLICATION_SDK_LIB_DIR}/${_lib}")
+            if(NOT EXISTS "${_lib_path}")
+                message(FATAL_ERROR
+                    "Runtime library ${_lib} not found in ${HCN_APPLICATION_SDK_LIB_DIR}; "
+                    "rebuild its buildroot package or set HCN_APPLICATION_SDK_LIB_DIR")
+            endif()
+            list(APPEND _hcn_private_runtime_lib_paths "${_lib_path}")
+        endforeach()
+
+        install(FILES ${_hcn_private_runtime_lib_paths}
+            DESTINATION lib/hcn_application)
+        set_target_properties(hcn_application PROPERTIES
+            INSTALL_RPATH "$ORIGIN/../lib/hcn_application:$ORIGIN/lib/hcn_application"
+            BUILD_WITH_INSTALL_RPATH TRUE)
+    endif()
+endif()
+
 install(TARGETS hcn_application DESTINATION bin)
 install(PROGRAMS  ${PROJECT_SOURCE_DIR}/lvgl/S01hcn_application DESTINATION /etc/init.d/)

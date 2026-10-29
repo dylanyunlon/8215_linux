@@ -13,11 +13,15 @@
 
 #include <memory>
 #include <string>
+#include <atomic>
+#include <mutex>
 #include <cstring>
 #include <vector>
 #include <list>
 #include <cstdio>
 #include <cerrno>
+#include <chrono>
+#include <cstdint>
 #include <dlfcn.h>
 
 #ifndef RTLD_DEFAULT
@@ -55,6 +59,14 @@ void request_play_status_from_backend();
 void reset_music_playing_cache();
 void reset_profile_connection_cache();
 void set_sdk_power_on(bool powered_on);
+void queue_user_confirm(const std::string &address);
+
+uint64_t platform_monotonic_ms()
+{
+    using namespace std::chrono;
+
+    return (uint64_t)duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
 
 void copy_string(char *dst, size_t dst_size, const std::string &src)
 {
@@ -363,26 +375,31 @@ public:
     {
         switch (message.what) {
         case GAP_POWERON_IND:
+            fprintf(stderr, "[bt-sdk] power on\n");
             set_sdk_power_on(true);
             post_bool_event(BT_EVENT_POWER_STATE, true);
-            post_current_local_info();
-            sync_bonded_devices_from_backend();
             break;
         case GAP_POWEROFF_IND:
+            fprintf(stderr, "[bt-sdk] power off\n");
             set_sdk_power_on(false);
             post_bool_event(BT_EVENT_POWER_STATE, false);
             break;
         case GAP_DISCOVERY_START_IND:
+            fprintf(stderr, "[bt-sdk] discovery started\n");
             post_bool_event(BT_EVENT_SCAN_STATE, true);
             break;
         case GAP_DISCOVERY_STOP_IND:
+            fprintf(stderr, "[bt-sdk] discovery stopped\n");
             post_bool_event(BT_EVENT_SCAN_STATE, false);
             break;
         case GAP_DISCOVERY_RESULT_IND:
-        case GAP_DISCOVERY_UPDATE_IND:
-            post_device_event(BT_EVENT_DEVICE_FOUND, message_address(message),
-                              message.getStringExtra(STRING_NAME, ""));
+        case GAP_DISCOVERY_UPDATE_IND: {
+            std::string address = message_address(message);
+            std::string name = message.getStringExtra(STRING_NAME, "");
+            fprintf(stderr, "[bt-sdk] device %s (%s)\n", address.c_str(), name.c_str());
+            post_device_event(BT_EVENT_DEVICE_FOUND, address, name);
             break;
+        }
         case GAP_BONDING_RESULT_IND:
             if (message.arg1 == 0) {
                 post_device_event(BT_EVENT_DEVICE_PAIRED, message_address(message),
@@ -395,15 +412,7 @@ public:
             post_device_event(BT_EVENT_DEVICE_REMOVED, message_address(message), "");
             break;
         case GAP_SECURITY_USER_CONFIRM_IND: {
-            BluetoothAddress address(message_address(message));
-            if (!address.isValid()) {
-                post_status("Bluetooth pairing address invalid");
-                break;
-            }
-            BluetoothRemoteDevice remote(address);
-            if (remote.secureUserConfirm(true) != BLUETOOTH_OK) {
-                post_status("Bluetooth pairing confirmation failed");
-            }
+            queue_user_confirm(message_address(message));
             break;
         }
         case GAP_LINK_STATE_IND: {
@@ -645,6 +654,12 @@ struct BtSdkBackend {
     int last_reported_position_sec = -1;
     int last_reported_duration_ms = -1;
     bool sdk_power_on = false;
+    std::atomic<bool> pending_power_on_sync{false};
+    std::atomic<bool> pending_power_state_retry{false};
+    uint64_t next_power_state_retry_ms = 0U;
+    int power_state_retry_count = 0;
+    std::mutex pending_confirm_mutex;
+    std::string pending_user_confirm_address;
     int last_pbap_path = PBMGR_UNKNOW;
     PbapRequestKind last_pbap_request = PBAP_REQUEST_NONE;
     std::string last_phone_address;
@@ -672,8 +687,11 @@ struct BtSdkBackend {
         a2dp_cb.reset(new A2dpCallback());
 
         fprintf(stderr, "[bt-sdk] register gap callback begin\n");
-        (void)client->registerCallBack(*gap_cb);
-        fprintf(stderr, "[bt-sdk] register gap callback done\n");
+        int gap_ret = client->registerCallBack(*gap_cb);
+        fprintf(stderr, "[bt-sdk] register gap callback ret=%d\n", gap_ret);
+        if (gap_ret != 0) {
+            post_status("Bluetooth callback registration failed");
+        }
         (void)client->getLocalDevice(&local_device);
         fprintf(stderr, "[bt-sdk] local_device=%p\n", (void *)local_device);
         init_profile(HANDSFREEPROFILENAME, &hfp);
@@ -746,38 +764,104 @@ struct BtSdkBackend {
 
     void poll()
     {
+        std::string confirm_address;
+
+        refresh_power_state_if_due();
+        if (pending_power_on_sync.exchange(false)) {
+            if (local_device != NULL) {
+                (void)local_device->setScanMode(SCAN_MODE_PAGE_ON_INQUIRY_ON_LOW);
+            }
+            post_current_local_info();
+            sync_bonded_devices();
+            sync_profile_state();
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(pending_confirm_mutex);
+            confirm_address.swap(pending_user_confirm_address);
+        }
+        if (!confirm_address.empty()) {
+            BluetoothAddress address(confirm_address);
+            if (!address.isValid()) {
+                post_status("Bluetooth pairing address invalid");
+            } else {
+                BluetoothRemoteDevice remote(address);
+                if (remote.secureUserConfirm(true) != BLUETOOTH_OK) {
+                    post_status("Bluetooth pairing confirmation failed");
+                }
+            }
+        }
     }
 
     int set_power(bool enabled)
     {
+        E_LOCAL_DEVICE_STATE state = GAP_STATE_INVALID;
+        int state_ret;
+        int ret;
+
         if (local_device == NULL) {
             return -1;
         }
-        return enabled ? local_device->open() : local_device->close();
+        state_ret = local_device->getBluetoothState(state);
+        fprintf(stderr, "[bt-sdk] set power state ret=%d state=%d\n", state_ret, (int)state);
+        if (state_ret < 0 || state == GAP_STATE_INVALID) {
+            schedule_power_state_retry();
+            post_status("Bluetooth service not ready");
+            return -1;
+        }
+        if (state == GAP_STATE_POWERSWTICHING) {
+            post_status("Bluetooth power transition in progress");
+            return -1;
+        }
+        if (enabled && (state == GAP_STATE_POWERON || state == GAP_STATE_DISCOVERYING)) {
+            return 0;
+        }
+        if (!enabled && state == GAP_STATE_POWEROFF) {
+            return 0;
+        }
+        ret = enabled ? local_device->open() : local_device->close();
+        fprintf(stderr, "[bt-sdk] set power %d ret=%d\n", enabled ? 1 : 0, ret);
+        if (ret == 0) {
+            schedule_power_state_retry();
+        } else {
+            post_status("Bluetooth power change failed");
+        }
+        return ret;
     }
 
     int scan()
     {
+        int ret;
+
         if (local_device == NULL) {
             return -1;
         }
-        return local_device->discovery(15);
+        ret = local_device->discovery(15);
+        fprintf(stderr, "[bt-sdk] discovery ret=%d\n", ret);
+        return ret;
     }
 
     int cancel_scan()
     {
+        int ret;
+
         if (local_device == NULL) {
             return -1;
         }
-        return local_device->cancelDiscovery();
+        ret = local_device->cancelDiscovery();
+        fprintf(stderr, "[bt-sdk] cancel discovery ret=%d\n", ret);
+        return ret;
     }
 
     int pair(const char *address)
     {
         std::unique_ptr<BluetoothRemoteDevice> remote = make_remote(address);
+        int ret;
 
         stop_scan();
-        return remote != NULL ? remote->bond() : -1;
+        ret = remote != NULL ? remote->bond() : -1;
+        fprintf(stderr, "[bt-sdk] bond %s ret=%d\n", address != NULL ? address : "", ret);
+        return ret;
     }
 
     int remove(const char *address)
@@ -843,15 +927,83 @@ private:
         }
 
         E_LOCAL_DEVICE_STATE power_state = GAP_STATE_INVALID;
-        if (local_device->getBluetoothState(power_state) >= 0) {
+        int state_ret = local_device->getBluetoothState(power_state);
+        if (state_ret >= 0) {
             sdk_power_on = power_state == GAP_STATE_POWERON || power_state == GAP_STATE_DISCOVERYING;
+            fprintf(stderr, "[bt-sdk] power state=%d\n", (int)power_state);
             post_bool_event(BT_EVENT_POWER_STATE,
                             sdk_power_on);
+            if (!sdk_power_on &&
+                (power_state == GAP_STATE_POWEROFF || power_state == GAP_STATE_INVALID)) {
+                schedule_power_state_retry();
+            }
+        } else {
+            fprintf(stderr, "[bt-sdk] getBluetoothState ret=%d\n", state_ret);
+            schedule_power_state_retry();
         }
         {
             post_current_local_info();
         }
         (void)local_device->setScanMode(SCAN_MODE_PAGE_ON_INQUIRY_ON_LOW);
+    }
+
+    void schedule_power_state_retry()
+    {
+        pending_power_state_retry.store(true);
+        next_power_state_retry_ms = 0U;
+        power_state_retry_count = 0;
+    }
+
+    void refresh_power_state_if_due()
+    {
+        E_LOCAL_DEVICE_STATE state = GAP_STATE_INVALID;
+        uint64_t now_ms;
+        int state_ret;
+
+        if (!pending_power_state_retry.load() || local_device == NULL) {
+            return;
+        }
+        now_ms = platform_monotonic_ms();
+        if (next_power_state_retry_ms == 0U) {
+            next_power_state_retry_ms = now_ms + 250U;
+            return;
+        }
+        if (now_ms < next_power_state_retry_ms) {
+            return;
+        }
+
+        state_ret = local_device->getBluetoothState(state);
+        if (state_ret >= 0 &&
+            (state == GAP_STATE_POWERON || state == GAP_STATE_DISCOVERYING)) {
+            fprintf(stderr, "[bt-sdk] power state retry=%d state=%d\n",
+                    power_state_retry_count, (int)state);
+            set_sdk_power_on(true);
+            post_bool_event(BT_EVENT_POWER_STATE, true);
+            pending_power_state_retry.store(false);
+            next_power_state_retry_ms = 0U;
+            power_state_retry_count = 0;
+            return;
+        }
+        if (state_ret >= 0 && state == GAP_STATE_POWEROFF) {
+            fprintf(stderr, "[bt-sdk] power state retry=%d state=%d\n",
+                    power_state_retry_count, (int)state);
+            post_bool_event(BT_EVENT_POWER_STATE, false);
+            pending_power_state_retry.store(false);
+            next_power_state_retry_ms = 0U;
+            power_state_retry_count = 0;
+            return;
+        }
+
+        ++power_state_retry_count;
+        fprintf(stderr, "[bt-sdk] power state retry=%d state=%d ret=%d\n",
+                power_state_retry_count, (int)state, state_ret);
+        if (power_state_retry_count >= 15) {
+            pending_power_state_retry.store(false);
+            next_power_state_retry_ms = 0U;
+            post_status("Bluetooth service not ready");
+            return;
+        }
+        next_power_state_retry_ms = now_ms + 1000U;
     }
 
     void stop_scan()
@@ -1188,9 +1340,21 @@ void set_sdk_power_on(bool powered_on)
     }
 
     backend()->sdk_power_on = powered_on;
-    if (!powered_on) {
+    if (powered_on) {
+        backend()->pending_power_on_sync.store(true);
+    } else {
         reset_profile_connection_cache();
     }
+}
+
+void queue_user_confirm(const std::string &address)
+{
+    if (backend() == NULL || address.empty()) {
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(backend()->pending_confirm_mutex);
+    backend()->pending_user_confirm_address = address;
 }
 
 BtAppCallState map_hfp_call_state(int state)

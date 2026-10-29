@@ -1343,7 +1343,7 @@ void ui_Bluetooth_screen_destroy(void)
         s_call_number_label = NULL;
     }
 
-    /* The video focus manager owns deleting the root screen and its children. */
+    /* displayfocusmanager owns deleting the root screen and its children. */
     ui_Bluetooth = NULL;
     s_status_label = NULL;
     s_content = NULL;

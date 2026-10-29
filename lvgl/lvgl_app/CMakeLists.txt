@@ -2,7 +2,7 @@
 #  lvgl_app — UI 静态库
 #
 #  组成：
-#   - ui.c 装配 + videofocusmanager/audiofocusmanager 导航与焦点框架
+#   - ui.c 装配 + displayfocusmanager/audiofocusmanager 导航与焦点框架
 #   - Home 屏 + components/fonts/images + audio_settings
 #   - HCN_APP_BT：ui_Bluetooth 屏 + bt_focus_adapter 焦点桥
 #   - full 模式：MVVM（emitter + dashboard_model + dashboard_vm）
@@ -38,7 +38,9 @@ SET(SOURCES
     frameworks/app_common.c
     frameworks/audiofocusmanager.c
     frameworks/audio_settings.c
-    frameworks/videofocusmanager.c
+    frameworks/displayfocusmanager.c
+    frameworks/ui_shared_apps.c
+    frameworks/ui_variant.c
 
     components/ui_comp.c
     components/ui_comp_hook.c
@@ -119,11 +121,32 @@ endif()
 
 add_library(lvgl_app STATIC ${SOURCES})
 
+get_filename_component(HCN_APPLICATION_LVGL_PARENT_DIR "${HCN_APPLICATION_LVGL_INC}" DIRECTORY)
+
 target_include_directories(lvgl_app PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/..
     ${CMAKE_CURRENT_SOURCE_DIR}
+    ${HCN_APPLICATION_LVGL_INC}
+    ${HCN_APPLICATION_LVGL_PARENT_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/frameworks
+    ${CMAKE_CURRENT_SOURCE_DIR}/screens
+    ${CMAKE_CURRENT_SOURCE_DIR}/components
     ${HCN_APP_SETTINGS_INC}
     )
+
+if(DEFINED HCN_APP_UI_VARIANT_MODE)
+    target_compile_definitions(lvgl_app PRIVATE
+        HCN_APP_UI_VARIANT_MODE=${HCN_APP_UI_VARIANT_MODE})
+else()
+    target_compile_definitions(lvgl_app PRIVATE HCN_APP_UI_VARIANT_MODE=0)
+endif()
+
+if(HCN_APP_BT)
+    target_compile_definitions(lvgl_app PUBLIC HCN_APP_HAVE_BT)
+endif()
+if(HCN_APP_CARPLAY)
+    target_compile_definitions(lvgl_app PUBLIC LVGL_BUILD_CARPLAY)
+endif()
 
 if(HCN_APP_MODE STREQUAL "full")
     # MVVM（UI 无关层）+ LVGL View
@@ -151,3 +174,89 @@ target_link_libraries(lvgl_app
     )
 
 install(TARGETS lvgl_app ARCHIVE DESTINATION lib)
+
+# ---- Template UI variant ------------------------------------------------
+set(HCN_UI_TEMPLATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ui_template")
+set(HCN_APP_UI_TEMPLATE_ASSETS "${CMAKE_INSTALL_PREFIX}/share/hcn_application/assets" CACHE PATH
+    "Template UI assets directory on target")
+
+if((HCN_APP_UI_VARIANT STREQUAL "auto" OR HCN_APP_UI_VARIANT STREQUAL "template") AND
+   EXISTS "${HCN_UI_TEMPLATE_DIR}/ui_template.c")
+    if(NOT EXISTS "${HCN_APPLICATION_LVGL_INC}/lvgl.h")
+        message(FATAL_ERROR
+            "lvgl.h not found in HCN_APPLICATION_LVGL_INC=${HCN_APPLICATION_LVGL_INC}\n"
+            "buildroot 构建需保证该目录指向 $(STAGING_DIR)/usr/include/lvgl")
+    endif()
+
+    file(GLOB_RECURSE HCN_UI_TEMPLATE_SOURCES "${HCN_UI_TEMPLATE_DIR}/*.c")
+    list(FILTER HCN_UI_TEMPLATE_SOURCES EXCLUDE REGEX "/port/hcn_application_entry\\.c$")
+
+    add_library(lvgl_ui_template STATIC ${HCN_UI_TEMPLATE_SOURCES})
+
+    target_include_directories(lvgl_ui_template PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/..
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${HCN_APPLICATION_LVGL_INC}
+        ${HCN_APPLICATION_LVGL_PARENT_DIR}
+        ${CMAKE_CURRENT_SOURCE_DIR}/frameworks
+        ${HCN_UI_TEMPLATE_DIR}
+        ${HCN_UI_TEMPLATE_DIR}/ui
+        ${HCN_UI_TEMPLATE_DIR}/ui/common
+        ${HCN_UI_TEMPLATE_DIR}/ui/custom
+        ${HCN_UI_TEMPLATE_DIR}/ui/font
+        ${HCN_UI_TEMPLATE_DIR}/ui/logic
+        ${HCN_UI_TEMPLATE_DIR}/ui/proxy
+        ${HCN_UI_TEMPLATE_DIR}/ui/view
+        ${HCN_UI_TEMPLATE_DIR}/ui/view/home_view
+        ${HCN_UI_TEMPLATE_DIR}/ui/view/setting_view
+        ${HCN_UI_TEMPLATE_DIR}/ui/view/phone_view
+        ${HCN_UI_TEMPLATE_DIR}/ui/view/ota_view
+        ${HCN_UI_TEMPLATE_DIR}/ui/view/radio_view
+        ${HCN_UI_TEMPLATE_DIR}/ui/view/dvr_view
+        ${HCN_UI_TEMPLATE_DIR}/port
+        ${HCN_UI_TEMPLATE_DIR}/platform/include
+        ${HCN_UI_TEMPLATE_DIR}/platform/device
+        ${HCN_APPLICATION_VS_INC}
+        ${HCN_APP_SETTINGS_INC}
+        )
+
+    target_compile_definitions(lvgl_ui_template PRIVATE
+        LV_CONF_INCLUDE_SIMPLE
+        LV_FONT_SOURCE_HAN_SANS_SC_16_CJK=1
+        HCN_APP_UI_TEMPLATE_ASSETS="${HCN_APP_UI_TEMPLATE_ASSETS}"
+        LVGL_DIR="A:${HCN_APP_UI_TEMPLATE_ASSETS}/"
+        dvr_page_create=hcn_ui_template_dvr_page_create
+        dvr_view_init=hcn_ui_template_dvr_view_init
+        )
+
+    if(HCN_APP_BT)
+        target_compile_definitions(lvgl_ui_template PRIVATE HCN_APP_HAVE_BT)
+    endif()
+    if(HCN_APP_CARPLAY)
+        target_compile_definitions(lvgl_ui_template PRIVATE LVGL_BUILD_CARPLAY)
+    endif()
+
+    if(MSVC)
+        target_compile_options(lvgl_ui_template PRIVATE /utf-8 /FIstring.h)
+    else()
+        target_compile_options(lvgl_ui_template PRIVATE -include string.h)
+    endif()
+
+    target_link_libraries(lvgl_ui_template
+        lvgl
+        settings_atc
+        m
+        pthread
+        )
+
+    target_compile_definitions(lvgl_app PRIVATE HCN_APP_HAVE_TEMPLATE_UI)
+    target_compile_definitions(lvgl_app PRIVATE
+        HCN_APP_UI_TEMPLATE_ASSETS="${HCN_APP_UI_TEMPLATE_ASSETS}")
+
+    install(TARGETS lvgl_ui_template ARCHIVE DESTINATION lib)
+    install(DIRECTORY "${HCN_UI_TEMPLATE_DIR}/ui/assets/"
+            DESTINATION share/hcn_application/assets)
+elseif(HCN_APP_UI_VARIANT STREQUAL "template")
+    message(FATAL_ERROR
+        "UI variant is template but ${HCN_UI_TEMPLATE_DIR}/ui_template.c is missing")
+endif()

@@ -20,6 +20,7 @@
 
 #define BT_APP_CONFIG_PATH_LEN 260U
 #define BT_APP_RETRY_INTERVAL_MS 5000U
+#define BT_APP_SCAN_POWER_TIMEOUT_MS 15000U
 
 typedef enum BtAppInitState {
     BT_APP_INIT_NOT_STARTED = 0,
@@ -34,6 +35,8 @@ static bool s_core_initialized = false;
 static char s_async_config_path[BT_APP_CONFIG_PATH_LEN];
 static BtAppConfig s_async_config;
 static uint64_t s_next_retry_ms;
+static bool s_scan_after_power_on = false;
+static uint64_t s_scan_after_power_on_deadline_ms = 0U;
 
 static uint64_t monotonic_time_ms(void)
 {
@@ -275,6 +278,21 @@ void bt_app_poll(void)
     }
 
     bt_platform_poll();
+    if (s_scan_after_power_on) {
+        BtAppSnapshot snapshot;
+
+        bt_app_get_snapshot(&snapshot);
+        if (snapshot.power_on) {
+            s_scan_after_power_on = false;
+            s_scan_after_power_on_deadline_ms = 0U;
+            bt_gap_start_scan();
+        } else if (s_scan_after_power_on_deadline_ms != 0U &&
+                   now_ms >= s_scan_after_power_on_deadline_ms) {
+            s_scan_after_power_on = false;
+            s_scan_after_power_on_deadline_ms = 0U;
+            bt_core_notify_status("Bluetooth power on timeout");
+        }
+    }
     if (bt_core_pending_auto_connect(auto_connect_address, sizeof(auto_connect_address))) {
         bt_hfp_connect_phone(auto_connect_address);
     }
@@ -310,7 +328,21 @@ void bt_app_set_power(bool enabled)
 
 void bt_app_start_scan(void)
 {
+    BtAppSnapshot snapshot;
+
     if (!bt_app_ready()) {
+        return;
+    }
+    if (s_scan_after_power_on) {
+        bt_core_notify_status("Bluetooth powering on; scan pending");
+        return;
+    }
+    bt_app_get_snapshot(&snapshot);
+    if (!snapshot.power_on) {
+        s_scan_after_power_on = true;
+        s_scan_after_power_on_deadline_ms = monotonic_time_ms() + BT_APP_SCAN_POWER_TIMEOUT_MS;
+        bt_core_notify_status("Bluetooth power off; powering on...");
+        bt_gap_set_power(true);
         return;
     }
     bt_gap_start_scan();
@@ -321,6 +353,8 @@ void bt_app_stop_scan(void)
     if (!bt_app_ready()) {
         return;
     }
+    s_scan_after_power_on = false;
+    s_scan_after_power_on_deadline_ms = 0U;
     bt_gap_stop_scan();
 }
 

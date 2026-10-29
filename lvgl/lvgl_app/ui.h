@@ -20,7 +20,9 @@ extern "C" {
 #include "ui_events.h"
 #include "fonts/ui_font_chinese_16.h"
 #include "frameworks/audiofocusmanager.h"
+#include "frameworks/displayfocusmanager.h"
 #include "frameworks/videofocusmanager.h"
+#include "frameworks/ui_variant.h"
 
 
 ///////////////////// SCREENS ////////////////////
@@ -44,8 +46,6 @@ extern "C" {
 
 // EVENTS
 
-extern lv_obj_t * ui____initial_actions0;
-
 // IMAGES AND IMAGE SETS
 LV_IMG_DECLARE(ui_img_carplaysettings_png);    // assets/carplaysettings.png
 LV_IMG_DECLARE(ui_img_carplayapp_png);    // assets/carplayapp.png
@@ -62,8 +62,8 @@ LV_IMG_DECLARE(ui_img_btcall_png);    // assets/btcall.png
 #include "images/dvr_images.h"
 
 // UI INIT
-void ui_init(void);
-void ui_destroy(void);
+int hcn_ui_fallback_init(void);
+void hcn_ui_fallback_deinit(void);
 
 #ifdef __cplusplus
 } /*extern "C"*/

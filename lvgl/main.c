@@ -4,7 +4,7 @@
  *
  * HCN LVGL application entry.
  *   - display: LVGL + GLFW/EGL texture
- *   - full mode: vs_init -> dashboard_bridge -> ui_init -> main loop
+ *   - full mode: vs_init -> dashboard_bridge -> hcn_ui_boot -> main loop
  *   - demo mode: LVGL UI only
  */
 
@@ -166,7 +166,7 @@ int main(int argc, char **argv)
 #ifdef HCN_APP_FULL
   /* 启动数据通路：vs_init 引导中间件并注册 vehicle_param 回调；
    * dashboard_bridge 订阅 vs_signal_e，由主循环把变更写回 dashboard_model。
-   * 置于 ui_init 之前，保证 UI 首帧即有初始快照（vs_init 幂等）。 */
+   * 置于 hcn_ui_boot 之前，保证 UI 首帧即有初始快照（vs_init 幂等）。 */
   writeBootProf("hcn_application before vs_init");
   if (vs_init() != 0) {
       syslog(LOG_ERR, "[hcn-app] vehicle services init failed, continue in UI-only mode");
@@ -175,9 +175,11 @@ int main(int argc, char **argv)
   }
 #endif
 
-  writeBootProf("hcn_application before ui_init");
+  writeBootProf("hcn_application before ui_boot");
 
-  ui_init();
+  if (hcn_ui_boot() != 0) {
+      syslog(LOG_ERR, "[hcn-app] UI boot failed");
+  }
   lv_evdev_discovery_start(hcn_app_evdev_discovered, NULL);
 
   writeBootProf("hcn_application done");
@@ -222,8 +224,9 @@ int main(int argc, char **argv)
   }
 
 #ifdef HCN_APP_HAVE_BT
-  bt_app_deinit();
+    bt_app_deinit();
 #endif
+  hcn_ui_shutdown();
 #ifdef HCN_APP_FULL
   dashboard_bridge_deinit();
   vs_deinit();

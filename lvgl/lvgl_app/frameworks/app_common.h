@@ -3,7 +3,7 @@
  * @brief Common APP base definitions shared across all modules
  *
  * Zero-dependency layer providing APP ID, priority, and return code enums
- * used by videofocusmanager, audiofocusmanager, and future modules.
+ * used by displayfocusmanager, audiofocusmanager, and future modules.
  */
 
 #ifndef APP_COMMON_H
@@ -34,6 +34,10 @@ typedef enum {
     APP_SETTINGS,             /**< Settings */
     APP_BLUETOOTH,            /**< Bluetooth */
     APP_PICTURE,              /**< Picture browser */
+    APP_DVR,                  /**< DVR */
+    APP_RADIO,                /**< Radio */
+    APP_PHONE,                /**< Phone / device information */
+    APP_OTA,                  /**< OTA */
     APP_CUSTOM_BASE = 100,    /**< Reserved for dynamic extensions */
 } app_id_t;
 
