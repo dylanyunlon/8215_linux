@@ -50,7 +50,7 @@ ifeq ($(HAL_MUSIC_HW),1)
 LDLIBS      += -latcmediaplayer
 endif
 
-.PHONY: all clean install check
+.PHONY: all clean install check probe
 all: $(TARGET)
 
 $(TARGET): $(OBJS)
@@ -64,6 +64,14 @@ $(BUILD)/engine/%.o: $(ENGINE_SRC)/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
+PROBE       := hcn_music_probe
+SYSROOT_DIR ?=
+
+probe: $(TARGET)
+	$(CC) -std=gnu11 -O2 -I$(HAL_INC) -o $(PROBE) $(HAL_DIR)/hcn_music_probe.c -L$(HAL_DIR) -l$(TARGET_NAME) $(if $(SYSROOT_DIR),--sysroot=$(SYSROOT_DIR) -Wl$(comma)-rpath-link$(comma)$(SYSROOT_DIR)/usr/lib) -Wl$(comma)-rpath$(comma)/usr/lib
+
+comma := ,
+
 check: $(TARGET)
 	@nm -D --defined-only $(TARGET) | awk '$$2 ~ /[TtWwDdBbRr]/ {print $$3}' | sort > $(BUILD)/exports.txt
 	@bad=$$(grep -v '^hal_music_' $(BUILD)/exports.txt || true); \
@@ -75,6 +83,6 @@ install: $(TARGET)
 	install -m 0644 -D $(HAL_INC)/hal_music.h $(DESTDIR)/usr/include/mw/hal_music.h
 
 clean:
-	rm -rf $(BUILD) $(TARGET)
+	rm -rf $(BUILD) $(TARGET) $(PROBE)
 
 -include $(shell find $(BUILD) -name '*.d' 2>/dev/null)
