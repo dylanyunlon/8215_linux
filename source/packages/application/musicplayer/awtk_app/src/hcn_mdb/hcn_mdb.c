@@ -177,12 +177,13 @@ static int healthy(sqlite3 *db)
 
 static int migrate(hcn_mdb_t *h, const char **why)
 {
-    int ver, v;
+    int ver, v, fresh;
     char sql[48];
 
     if (exec(h, k_schema_v1) != 0) { *why = sqlite3_errmsg(h->db); return -1; }
     ver = query_int(h, "PRAGMA user_version;", NULL, -1);
     if (ver < 0) { *why = "cannot read schema version"; return -1; }
+    fresh = (ver == 0);
     if (ver == 0) ver = 1;
     if (ver > HCN_MDB_SCHEMA_VERSION) { *why = "schema version is newer than this library"; return -1; }
 
@@ -197,8 +198,10 @@ static int migrate(hcn_mdb_t *h, const char **why)
         if (exec(h, "COMMIT;") != 0) { *why = sqlite3_errmsg(h->db); exec(h, "ROLLBACK;"); return -1; }
         ver = v;
     }
-    snprintf(sql, sizeof(sql), "PRAGMA user_version=%d;", ver);
-    exec(h, sql);
+    if (fresh) {
+        snprintf(sql, sizeof(sql), "PRAGMA user_version=%d;", ver);
+        exec(h, sql);
+    }
     return 0;
 }
 
