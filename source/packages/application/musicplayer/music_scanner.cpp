@@ -1,18 +1,12 @@
 /*
  * music_scanner.cpp - Local music file scanner with ID3v2 tag parsing
  *
- * C++ implementation. MusicList uses std::vector<MusicInfo> for automatic
- * memory management (replaces manual realloc). External API remains
- * extern "C" compatible.
+ * MusicList uses std::vector<MusicInfo>; the external API is extern "C".
  *
- * Architecture (GAP-1 回退 — raw SQL removed):
- *   scanner → hcn_mdb_add_song() → MPD Directory/Song tree
- *   MPD tree → DatabaseSaveSqlite.cxx → SQLite  (persistence)
- *   MPD tree → hcn_mdb_visit_all()     → MusicList (for UI/playlist)
- *
- * The scanner no longer owns any SQLite code. All database operations
- * are delegated to hcn_mdb_bridge.h (C API) backed by hcn_mdb_bridge.cxx
- * (C++ STL) and DatabaseSaveSqlite.cxx (SQLite persistence layer).
+ * Persistence:
+ *   default        music_db_save/load use the text cache file
+ *   USE_HCN_MDB    music_db_save/load, paging and queries use hcn_mdb
+ *                  (libhcn_music_db.so, SQLite)
  */
 
 #include "music_scanner.h"
@@ -807,22 +801,21 @@ int music_db_load_text(MusicList *list, const char *db_path)
 }
 
 /*============================================================================
- * MPD bridge: MusicList ←→ hcn_mdb_t
+ * Music database: MusicList <-> hcn_mdb_t
  *
- * Conditionally compiled: requires -DUSE_HCN_MDB, libhcn_mdb_bridge.so, libsqlite3.
- * Not used by the AWTK music player app (music_app.c uses scan-to-MusicList path).
+ * Built only with -DUSE_HCN_MDB; links libhcn_music_db.so and libsqlite3.
  *==========================================================================*/
 
 #ifdef USE_HCN_MDB
-#include "hcn_mdb/hcn_mdb_bridge.h"
+#include "hcn_mdb/hcn_mdb.h"
 
 /**
- * Feed one MusicInfo into the MPD database tree.
+ * Feed one MusicInfo into the database.
  * Maps MusicInfo fields to hcn_mdb_song_t tags:
- *   title    → MPD_TAG_TITLE
- *   artist   → MPD_TAG_ARTIST
- *   album    → MPD_TAG_ALBUM
- *   track_num → MPD_TAG_TRACK
+ *   title    → HCN_MDB_TAG_TITLE
+ *   artist   → HCN_MDB_TAG_ARTIST
+ *   album    → HCN_MDB_TAG_ALBUM
+ *   track_num → HCN_MDB_TAG_TRACK
  */
 static int feed_song_to_hcn_mdb(hcn_mdb_t *db, const MusicInfo *m)
 {
@@ -845,16 +838,16 @@ static int feed_song_to_hcn_mdb(hcn_mdb_t *db, const MusicInfo *m)
         track_str[0] = '\0';
     }
 
-    si.tags[MPD_TAG_TITLE]  = m->title;
-    si.tags[MPD_TAG_ARTIST] = m->artist;
-    si.tags[MPD_TAG_ALBUM]  = m->album;
-    si.tags[MPD_TAG_TRACK]  = track_str[0] ? track_str : NULL;
+    si.tags[HCN_MDB_TAG_TITLE]  = m->title;
+    si.tags[HCN_MDB_TAG_ARTIST] = m->artist;
+    si.tags[HCN_MDB_TAG_ALBUM]  = m->album;
+    si.tags[HCN_MDB_TAG_TRACK]  = track_str[0] ? track_str : NULL;
 
     return hcn_mdb_add_song(db, &si);
 }
 
 /**
- * Visitor callback: rebuild MusicList from MPD tree.
+ * Visitor callback: rebuild MusicList from the database.
  * Used by music_db_load() to populate the flat list that
  * music_app.c / music_player.cpp consume.
  */
@@ -893,26 +886,26 @@ static int hcn_mdb_to_musiclist_visitor(const hcn_mdb_song_t *song, void *user_d
     m->duration_ms = song->duration_ms;
     m->id3_parsed = song->id3_parsed;
 
-    if (song->tags[MPD_TAG_TITLE] && song->tags[MPD_TAG_TITLE][0])
-        strncpy(m->title, song->tags[MPD_TAG_TITLE], MUSIC_MAX_TAG_LEN - 1);
+    if (song->tags[HCN_MDB_TAG_TITLE] && song->tags[HCN_MDB_TAG_TITLE][0])
+        strncpy(m->title, song->tags[HCN_MDB_TAG_TITLE], MUSIC_MAX_TAG_LEN - 1);
     else {
         strncpy(m->title, m->filename, MUSIC_MAX_TAG_LEN - 1);
         char *dot = strrchr(m->title, '.');
         if (dot) *dot = '\0';
     }
 
-    if (song->tags[MPD_TAG_ARTIST] && song->tags[MPD_TAG_ARTIST][0])
-        strncpy(m->artist, song->tags[MPD_TAG_ARTIST], MUSIC_MAX_TAG_LEN - 1);
+    if (song->tags[HCN_MDB_TAG_ARTIST] && song->tags[HCN_MDB_TAG_ARTIST][0])
+        strncpy(m->artist, song->tags[HCN_MDB_TAG_ARTIST], MUSIC_MAX_TAG_LEN - 1);
     else
         strncpy(m->artist, "Unknown", MUSIC_MAX_TAG_LEN - 1);
 
-    if (song->tags[MPD_TAG_ALBUM] && song->tags[MPD_TAG_ALBUM][0])
-        strncpy(m->album, song->tags[MPD_TAG_ALBUM], MUSIC_MAX_TAG_LEN - 1);
+    if (song->tags[HCN_MDB_TAG_ALBUM] && song->tags[HCN_MDB_TAG_ALBUM][0])
+        strncpy(m->album, song->tags[HCN_MDB_TAG_ALBUM], MUSIC_MAX_TAG_LEN - 1);
     else
         strncpy(m->album, "Unknown", MUSIC_MAX_TAG_LEN - 1);
 
-    if (song->tags[MPD_TAG_TRACK] && song->tags[MPD_TAG_TRACK][0])
-        m->track_num = atoi(song->tags[MPD_TAG_TRACK]);
+    if (song->tags[HCN_MDB_TAG_TRACK] && song->tags[HCN_MDB_TAG_TRACK][0])
+        m->track_num = atoi(song->tags[HCN_MDB_TAG_TRACK]);
 
     /* file_size stays 0 if device is not mounted — that's fine,
      * UI shows "未识别到" when no device is present. */
@@ -922,12 +915,12 @@ static int hcn_mdb_to_musiclist_visitor(const hcn_mdb_song_t *song, void *user_d
 }
 
 /*------------------------------------------------------------------------
- * Public API: music_db_save (via hcn_mdb_bridge)
+ * Public API: music_db_save (via hcn_mdb)
  *
  * 1. Open (or create) an hcn_mdb
  * 2. Clear existing data
- * 3. Feed every MusicInfo into the MPD tree via hcn_mdb_add_song()
- * 4. hcn_mdb_save() → triggers DatabaseSaveSqlite → SQLite
+ * 3. Feed every MusicInfo into the database via hcn_mdb_add_song()
+ * 4. hcn_mdb_save() commits the transaction
  * 5. Close
  *----------------------------------------------------------------------*/
 
@@ -943,6 +936,10 @@ int music_db_save(const MusicList *list, const char *db_path)
     if (sl) {
         *sl = '\0';
         mkdir(dir, 0755);
+    }
+
+    if (access(db_path, F_OK) == 0 && !hcn_mdb_is_db_file(db_path)) {
+        unlink(db_path);
     }
 
     hcn_mdb_t *db = hcn_mdb_open(db_path);
@@ -970,17 +967,17 @@ int music_db_save(const MusicList *list, const char *db_path)
         return -1;
     }
 
-    printf("[MusicScanner] MPD DB saved: %d records -> %s (%d errors)\n",
+    printf("[MusicScanner] DB saved: %d records -> %s (%d errors)\n",
            list->count, db_path, errors);
     return 0;
 }
 
 /*------------------------------------------------------------------------
- * Public API: music_db_load (via hcn_mdb_bridge)
+ * Public API: music_db_load (via hcn_mdb)
  *
- * 1. Try to open as MPD/SQLite DB
+ * 1. Try to open as SQLite DB
  * 2. If not a valid DB, fall back to text parser (seamless migration)
- * 3. Visit all songs in MPD tree → populate MusicList
+ * 3. Visit all songs → populate MusicList
  *----------------------------------------------------------------------*/
 
 int music_db_load(MusicList *list, const char *db_path)
@@ -1022,15 +1019,15 @@ int music_db_load(MusicList *list, const char *db_path)
     }
 
     list->state = SCAN_DONE;
-    printf("[MusicScanner] MPD DB loaded: %d records from %s\n",
+    printf("[MusicScanner] DB loaded: %d records from %s\n",
            list->count, db_path);
     return list->count;
 }
 
 /*------------------------------------------------------------------------
- * Query APIs — direct SQLite queries against DatabaseSaveSqlite's songs table
+ * Query APIs — direct SQLite queries against the hcn_mdb songs table
  *
- * The songs table schema (from DatabaseSaveSqlite.cxx):
+ * The songs table schema (see hcn_mdb.c):
  *   uri, dir_path, filename, mtime, added, duration_ms,
  *   tag_artist, tag_album, tag_title, tag_track, tag_genre,
  *   tag_date, tag_composer, tag_disc, tag_comment, tag_album_artist
@@ -1091,6 +1088,19 @@ static void query_row_to_musicinfo(sqlite3_stmt *stmt, MusicInfo *m)
         m->folder_path[0] = '\0';
 }
 
+static void like_pattern(char *out, size_t cap, const char *term)
+{
+    size_t j = 0;
+    if (cap < 3) { if (cap) out[0] = '\0'; return; }
+    out[j++] = '%';
+    for (const char *s = term ? term : ""; *s && j + 3 < cap; s++) {
+        if (*s == '%' || *s == '_' || *s == '\\') out[j++] = '\\';
+        out[j++] = *s;
+    }
+    out[j++] = '%';
+    out[j] = '\0';
+}
+
 static int _sqlite_query(const char *db_path, const char *sql,
                          const char *param, MusicList *list)
 {
@@ -1102,6 +1112,7 @@ static int _sqlite_query(const char *db_path, const char *sql,
         if (db) sqlite3_close(db);
         return -1;
     }
+    sqlite3_busy_timeout(db, 3000);
 
     sqlite3_stmt *stmt = NULL;
     rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
@@ -1115,7 +1126,7 @@ static int _sqlite_query(const char *db_path, const char *sql,
 
     list->vec.clear();
     list->sync_view();
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
+    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
         if (music_list_ensure_capacity(list) != 0)
             break;
         MusicInfo *m = music_list_append(list);
@@ -1128,6 +1139,11 @@ static int _sqlite_query(const char *db_path, const char *sql,
 
     sqlite3_finalize(stmt);
     sqlite3_close(db);
+    if (rc != SQLITE_ROW && rc != SQLITE_DONE) {
+        list->vec.clear();
+        list->sync_view();
+        return -1;
+    }
     return list->count;
 }
 
@@ -1137,10 +1153,12 @@ int music_db_query_by_device(const char *db_path, const char *device_name,
     /* Device = URI prefix match (mount point is the path prefix) */
     static const char *sql =
         "SELECT uri, filename, duration_ms, id3_parsed, tag_title, tag_artist, tag_album, tag_track "
-        "FROM songs WHERE uri LIKE ? ORDER BY uri";
-    char pattern[MUSIC_MAX_PATH_LEN + 4];
-    snprintf(pattern, sizeof(pattern), "%s%%", device_name ? device_name : "");
-    return _sqlite_query(db_path, sql, pattern, list);
+        "FROM songs WHERE uri = ?1 OR substr(uri, 1, length(?1) + 1) = ?1 || '/' ORDER BY uri";
+    char prefix[MUSIC_MAX_PATH_LEN];
+    snprintf(prefix, sizeof(prefix), "%s", device_name ? device_name : "");
+    size_t n = strlen(prefix);
+    while (n > 1 && prefix[n - 1] == '/') prefix[--n] = '\0';
+    return _sqlite_query(db_path, sql, prefix, list);
 }
 
 int music_db_query_by_title(const char *db_path, const char *title,
@@ -1148,9 +1166,9 @@ int music_db_query_by_title(const char *db_path, const char *title,
 {
     static const char *sql =
         "SELECT uri, filename, duration_ms, id3_parsed, tag_title, tag_artist, tag_album, tag_track "
-        "FROM songs WHERE tag_title LIKE ? ORDER BY uri";
-    char pattern[MUSIC_MAX_TAG_LEN + 4];
-    snprintf(pattern, sizeof(pattern), "%%%s%%", title ? title : "");
+        "FROM songs WHERE tag_title LIKE ? ESCAPE '\\' ORDER BY uri";
+    char pattern[MUSIC_MAX_TAG_LEN * 2 + 4];
+    like_pattern(pattern, sizeof(pattern), title);
     return _sqlite_query(db_path, sql, pattern, list);
 }
 
@@ -1159,9 +1177,9 @@ int music_db_query_by_artist(const char *db_path, const char *artist,
 {
     static const char *sql =
         "SELECT uri, filename, duration_ms, id3_parsed, tag_title, tag_artist, tag_album, tag_track "
-        "FROM songs WHERE tag_artist LIKE ? ORDER BY uri";
-    char pattern[MUSIC_MAX_TAG_LEN + 4];
-    snprintf(pattern, sizeof(pattern), "%%%s%%", artist ? artist : "");
+        "FROM songs WHERE tag_artist LIKE ? ESCAPE '\\' ORDER BY uri";
+    char pattern[MUSIC_MAX_TAG_LEN * 2 + 4];
+    like_pattern(pattern, sizeof(pattern), artist);
     return _sqlite_query(db_path, sql, pattern, list);
 }
 
@@ -1170,9 +1188,9 @@ int music_db_query_by_album(const char *db_path, const char *album,
 {
     static const char *sql =
         "SELECT uri, filename, duration_ms, id3_parsed, tag_title, tag_artist, tag_album, tag_track "
-        "FROM songs WHERE tag_album LIKE ? ORDER BY uri";
-    char pattern[MUSIC_MAX_TAG_LEN + 4];
-    snprintf(pattern, sizeof(pattern), "%%%s%%", album ? album : "");
+        "FROM songs WHERE tag_album LIKE ? ESCAPE '\\' ORDER BY uri";
+    char pattern[MUSIC_MAX_TAG_LEN * 2 + 4];
+    like_pattern(pattern, sizeof(pattern), album);
     return _sqlite_query(db_path, sql, pattern, list);
 }
 
@@ -1185,11 +1203,10 @@ int music_db_query_by_filepath(const char *db_path, const char *filepath,
     return _sqlite_query(db_path, sql, filepath, list);
 }
 /*============================================================================
- * Direct scan → MPD tree (requirement #1: no MusicList intermediate)
+ * Direct scan into the database (no MusicList intermediate)
  *
  * Each discovered audio file is parsed for ID3 tags and immediately
- * fed to hcn_mdb_add_song(). No malloc/realloc of a flat MusicInfo array.
- * MPD's C++ STL (std::unique_ptr<Song>, IntrusiveList) manages all memory.
+ * fed to hcn_mdb_add_song(). Nothing is kept in memory per song.
  *==========================================================================*/
 
 struct scan_to_hcn_mdb_ctx {
@@ -1273,7 +1290,7 @@ static int scan_dir_to_hcn_mdb_recursive(struct scan_to_hcn_mdb_ctx *ctx,
             if (info.album[0] == '\0')
                 strncpy(info.album, "Unknown", MUSIC_MAX_TAG_LEN - 1);
 
-            /* Feed directly to MPD tree — no MusicList intermediate */
+            /* Feed directly to the database */
             hcn_mdb_song_t si;
             memset(&si, 0, sizeof(si));
             si.uri = info.filepath;
@@ -1284,11 +1301,11 @@ static int scan_dir_to_hcn_mdb_recursive(struct scan_to_hcn_mdb_ctx *ctx,
             char track_str[16];
             if (info.track_num > 0) {
                 snprintf(track_str, sizeof(track_str), "%d", info.track_num);
-                si.tags[MPD_TAG_TRACK] = track_str;
+                si.tags[HCN_MDB_TAG_TRACK] = track_str;
             }
-            si.tags[MPD_TAG_TITLE]  = info.title;
-            si.tags[MPD_TAG_ARTIST] = info.artist;
-            si.tags[MPD_TAG_ALBUM]  = info.album;
+            si.tags[HCN_MDB_TAG_TITLE]  = info.title;
+            si.tags[HCN_MDB_TAG_ARTIST] = info.artist;
+            si.tags[HCN_MDB_TAG_ALBUM]  = info.album;
 
             if (hcn_mdb_add_song(ctx->db, &si) == 0) {
                 ctx->count++;
@@ -1309,7 +1326,7 @@ int music_scan_to_hcn_mdb(hcn_mdb_t *db, const char *dir_path)
 {
     if (!db || !dir_path) return -1;
 
-    printf("[MusicScanner] Direct scan → MPD tree: %s\n", dir_path);
+    printf("[MusicScanner] Direct scan -> DB: %s\n", dir_path);
 
     struct scan_to_hcn_mdb_ctx ctx;
     ctx.db = db;
@@ -1434,11 +1451,11 @@ static int scan_dir_to_hcn_mdb_cancellable_recursive(
             char track_str[16];
             if (info.track_num > 0) {
                 snprintf(track_str, sizeof(track_str), "%d", info.track_num);
-                si.tags[MPD_TAG_TRACK] = track_str;
+                si.tags[HCN_MDB_TAG_TRACK] = track_str;
             }
-            si.tags[MPD_TAG_TITLE]  = info.title;
-            si.tags[MPD_TAG_ARTIST] = info.artist;
-            si.tags[MPD_TAG_ALBUM]  = info.album;
+            si.tags[HCN_MDB_TAG_TITLE]  = info.title;
+            si.tags[HCN_MDB_TAG_ARTIST] = info.artist;
+            si.tags[HCN_MDB_TAG_ALBUM]  = info.album;
 
             if (hcn_mdb_add_song(ctx->db, &si) == 0)
                 ctx->count++;
@@ -1461,7 +1478,7 @@ int music_scan_to_hcn_mdb_cancellable(
 {
     if (!db || !dir_path) return -1;
 
-    printf("[MusicScanner] Direct cancellable scan → MPD tree: %s (gen=%d)\n",
+    printf("[MusicScanner] Direct cancellable scan -> DB: %s (gen=%d)\n",
            dir_path, expected_gen);
 
     struct scan_to_hcn_mdb_ctx ctx;
@@ -1486,11 +1503,11 @@ int music_scan_to_hcn_mdb_cancellable(
 }
 
 /*============================================================================
- * Page-based loading: MPD tree → MusicList (one page at a time)
+ * Page-based loading: database -> MusicList (one page at a time)
  *
  * 翻页设计:
  *   - UI 请求第 N 页 → music_db_load_page(db, N, 20, list)
- *   - MPD 树内部 skip 前 N*20 首, 取 20 首通过 visitor 回调
+ *   - 数据库按 LIMIT/OFFSET 取第 N 页的 20 首, 通过 visitor 回调
  *   - MusicList 只持有当前页的 20 首 (capacity=page_size)
  *   - 翻到下一页时, list->count 重置为 0, 复用同一个 MusicList
  *
@@ -1528,26 +1545,26 @@ static int page_visitor(const hcn_mdb_song_t *song, void *user_data)
     m->duration_ms = song->duration_ms;
     m->id3_parsed = song->id3_parsed;
 
-    if (song->tags[MPD_TAG_TITLE] && song->tags[MPD_TAG_TITLE][0])
-        strncpy(m->title, song->tags[MPD_TAG_TITLE], MUSIC_MAX_TAG_LEN - 1);
+    if (song->tags[HCN_MDB_TAG_TITLE] && song->tags[HCN_MDB_TAG_TITLE][0])
+        strncpy(m->title, song->tags[HCN_MDB_TAG_TITLE], MUSIC_MAX_TAG_LEN - 1);
     else {
         strncpy(m->title, m->filename, MUSIC_MAX_TAG_LEN - 1);
         char *dot = strrchr(m->title, '.');
         if (dot) *dot = '\0';
     }
 
-    if (song->tags[MPD_TAG_ARTIST] && song->tags[MPD_TAG_ARTIST][0])
-        strncpy(m->artist, song->tags[MPD_TAG_ARTIST], MUSIC_MAX_TAG_LEN - 1);
+    if (song->tags[HCN_MDB_TAG_ARTIST] && song->tags[HCN_MDB_TAG_ARTIST][0])
+        strncpy(m->artist, song->tags[HCN_MDB_TAG_ARTIST], MUSIC_MAX_TAG_LEN - 1);
     else
         strncpy(m->artist, "Unknown", MUSIC_MAX_TAG_LEN - 1);
 
-    if (song->tags[MPD_TAG_ALBUM] && song->tags[MPD_TAG_ALBUM][0])
-        strncpy(m->album, song->tags[MPD_TAG_ALBUM], MUSIC_MAX_TAG_LEN - 1);
+    if (song->tags[HCN_MDB_TAG_ALBUM] && song->tags[HCN_MDB_TAG_ALBUM][0])
+        strncpy(m->album, song->tags[HCN_MDB_TAG_ALBUM], MUSIC_MAX_TAG_LEN - 1);
     else
         strncpy(m->album, "Unknown", MUSIC_MAX_TAG_LEN - 1);
 
-    if (song->tags[MPD_TAG_TRACK] && song->tags[MPD_TAG_TRACK][0])
-        m->track_num = atoi(song->tags[MPD_TAG_TRACK]);
+    if (song->tags[HCN_MDB_TAG_TRACK] && song->tags[HCN_MDB_TAG_TRACK][0])
+        m->track_num = atoi(song->tags[HCN_MDB_TAG_TRACK]);
 
     /* count updated by music_list_append/sync_view */
     return 0;
@@ -1581,10 +1598,10 @@ int music_db_get_total_count(hcn_mdb_t *db)
  * Fallback stubs when USE_HCN_MDB is NOT defined.
  *
  * The header unconditionally declares music_db_save() / music_db_load(),
- * so we must provide an implementation even without the MPD bridge.
+ * so we must provide an implementation even without the database.
  * These simply delegate to the legacy text-file functions.
  *==========================================================================*/
-#if !defined(USE_HCN_MDB) && !defined(USE_HCN_SQLITE)
+#ifndef USE_HCN_MDB
 
 int music_db_save(const MusicList *list, const char *db_path)
 {

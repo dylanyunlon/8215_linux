@@ -1,0 +1,4 @@
+{
+  global: hcn_mdb_*;
+  local: *;
+};
