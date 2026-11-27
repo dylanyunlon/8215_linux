@@ -1584,7 +1584,7 @@ int music_db_get_total_count(hcn_mdb_t *db)
  * so we must provide an implementation even without the MPD bridge.
  * These simply delegate to the legacy text-file functions.
  *==========================================================================*/
-#ifndef USE_HCN_MDB
+#if !defined(USE_HCN_MDB) && !defined(USE_HCN_SQLITE)
 
 int music_db_save(const MusicList *list, const char *db_path)
 {
@@ -1596,4 +1596,4 @@ int music_db_load(MusicList *list, const char *db_path)
     return music_db_load_text(list, db_path);
 }
 
-#endif /* !USE_HCN_MDB */
+#endif

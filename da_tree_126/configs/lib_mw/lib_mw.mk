@@ -55,6 +55,7 @@ endef
 define LIB_MW_INSTALL_STAGING_CMDS
 	$(INSTALL) -m 0644 -D $(@D)/lib_mw.a $(STAGING_DIR)/usr/lib
 	$(INSTALL) -m 0644 -D $(@D)/lib_mw_vendor_hal.a $(STAGING_DIR)/usr/lib
+	$(INSTALL) -m 0755 -D $(@D)/prebuilt/lib/libhcn_music_hal.so $(STAGING_DIR)/usr/lib/libhcn_music_hal.so
 	# 对外公共头（显式列表）装到 staging/usr/include/mw/，供上层 #include <mw/xxx.h>
 	@for h in $(LIB_MW_PUBLIC_HEADERS); do \
 		$(INSTALL) -m 0644 -D $(@D)/$$h $(STAGING_DIR)/usr/include/mw/$$(basename $$h); \
@@ -73,6 +74,7 @@ define LIB_MW_INSTALL_TARGET_CMDS
 		$(TARGET_DIR)/usr/share/hcn/set_param/setparam_8215E_v001.json
 	$(INSTALL) -m 0755 -D $(@D)/module/set_param/set_param_init.sh \
 		$(TARGET_DIR)/etc/init.d/S00setparam
+	$(INSTALL) -m 0755 -D $(@D)/prebuilt/lib/libhcn_music_hal.so $(TARGET_DIR)/usr/lib/libhcn_music_hal.so
 endef
 
 $(eval $(generic-package))

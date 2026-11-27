@@ -19,6 +19,11 @@ TARGET      = libmusicplayer.so
 # Source files (both are now C++)
 CPP_SRCS    = music_scanner.cpp music_player.cpp
 
+HCN_SQLITE ?= 0
+ifeq ($(HCN_SQLITE),1)
+CPP_SRCS    += music_db_sqlite.cpp
+endif
+
 # musikcube audio engine sources (GaplessTransport + Player/Stream/Buffer + FFmpeg + ALSA)
 SOFT_CPP_SRCS = $(HCN_AUDIO_SRC)/audio/GaplessTransport.cpp \
                 $(HCN_AUDIO_SRC)/audio/Player.cpp \
@@ -45,6 +50,9 @@ OBJS        = $(CPP_OBJS) $(SOFT_OBJS) $(HCN_TAG_OBJS)
 CFLAGS      = -Wall -Wextra -Wno-unused-parameter -fPIC -O2
 CFLAGS     += -DUSE_HCN_TAG
 CFLAGS     += -DUSE_SOFT_PLAYER
+ifeq ($(HCN_SQLITE),1)
+CFLAGS     += -DUSE_HCN_SQLITE
+endif
 CFLAGS     += -I.
 CFLAGS     += -I$(AWTK_APP_SRC)
 CFLAGS     += -I$(AWTK_APP_SRC)/hcn_tag
@@ -72,6 +80,9 @@ LDFLAGS    += -latcmediaplayer
 LDFLAGS    += -lavformat -lavcodec -lavutil -lswresample
 LDFLAGS    += -lasound
 LDFLAGS    += -lpthread -lm -ldl -lz -latomic
+ifeq ($(HCN_SQLITE),1)
+LDFLAGS    += -lsqlite3
+endif
 
 HCN_MUSIC_HAL_BUILD ?= 0
 HCN_MUSIC_HAL_SO    = hcn_music_hal/libhcn_music_hal.so
