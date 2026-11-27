@@ -12,7 +12,7 @@ CC_C        ?= $(TOPDIR)/out/host/bin/arm-buildroot-linux-gnueabi-gcc
 SYSROOT_DIR ?= $(TOPDIR)/out/host/arm-buildroot-linux-gnueabi/sysroot
 
 AWTK_APP_SRC = $(TOPDIR)/source/packages/application/musicplayer/awtk_app/src
-MUSIKCUBE_SRC = $(AWTK_APP_SRC)/musikcube
+HCN_AUDIO_SRC = $(AWTK_APP_SRC)/hcn_audio
 
 TARGET      = libmusicplayer.so
 
@@ -20,16 +20,16 @@ TARGET      = libmusicplayer.so
 CPP_SRCS    = music_scanner.cpp music_player.cpp
 
 # musikcube audio engine sources (GaplessTransport + Player/Stream/Buffer + FFmpeg + ALSA)
-SOFT_CPP_SRCS = $(MUSIKCUBE_SRC)/audio/GaplessTransport.cpp \
-                $(MUSIKCUBE_SRC)/audio/Player.cpp \
-                $(MUSIKCUBE_SRC)/audio/Stream.cpp \
-                $(MUSIKCUBE_SRC)/audio/Streams.cpp \
-                $(MUSIKCUBE_SRC)/audio/Outputs.cpp \
-                $(MUSIKCUBE_SRC)/audio/Buffer.cpp \
-                $(MUSIKCUBE_SRC)/io/DataStreamFactory.cpp \
-                $(MUSIKCUBE_SRC)/io/LocalFileStream.cpp \
-                $(MUSIKCUBE_SRC)/plugins/ffmpegdecoder/FfmpegDecoder.cpp \
-                $(MUSIKCUBE_SRC)/plugins/alsaout/AlsaOut.cpp \
+SOFT_CPP_SRCS = $(HCN_AUDIO_SRC)/audio/GaplessTransport.cpp \
+                $(HCN_AUDIO_SRC)/audio/Player.cpp \
+                $(HCN_AUDIO_SRC)/audio/Stream.cpp \
+                $(HCN_AUDIO_SRC)/audio/Streams.cpp \
+                $(HCN_AUDIO_SRC)/audio/Outputs.cpp \
+                $(HCN_AUDIO_SRC)/audio/Buffer.cpp \
+                $(HCN_AUDIO_SRC)/io/DataStreamFactory.cpp \
+                $(HCN_AUDIO_SRC)/io/LocalFileStream.cpp \
+                $(HCN_AUDIO_SRC)/plugins/ffmpegdecoder/FfmpegDecoder.cpp \
+                $(HCN_AUDIO_SRC)/plugins/alsaout/AlsaOut.cpp \
                 $(AWTK_APP_SRC)/img_blur.cpp
 
 # cmus ID3/CUE parser sources (proper UTF-16/GBK support)
@@ -48,8 +48,8 @@ CFLAGS     += -DUSE_SOFT_PLAYER
 CFLAGS     += -I.
 CFLAGS     += -I$(AWTK_APP_SRC)
 CFLAGS     += -I$(AWTK_APP_SRC)/cmus
-CFLAGS     += -I$(MUSIKCUBE_SRC)
-CFLAGS     += -I$(MUSIKCUBE_SRC)/sdk
+CFLAGS     += -I$(HCN_AUDIO_SRC)
+CFLAGS     += -I$(HCN_AUDIO_SRC)/sdk
 CFLAGS     += -I$(TOPDIR)/prebuild/multimedia/mediaplayerserver/include
 CFLAGS     += -I$(TOPDIR)/prebuild/multimedia/libatcmultimedia/include
 CFLAGS     += -I$(TOPDIR)/prebuild/multimedia/mmisc/include
@@ -84,19 +84,19 @@ $(TARGET): $(OBJS)
 	$(CC) $(CXXFLAGS) -c $< -o $@
 
 # musikcube C++ sources from various subdirectories — compile to flat .o in build dir
-%.o: $(MUSIKCUBE_SRC)/%.cpp
+%.o: $(HCN_AUDIO_SRC)/%.cpp
 	$(CC) $(CXXFLAGS) -c $< -o $@
 
-%.o: $(MUSIKCUBE_SRC)/audio/%.cpp
+%.o: $(HCN_AUDIO_SRC)/audio/%.cpp
 	$(CC) $(CXXFLAGS) -c $< -o $@
 
-%.o: $(MUSIKCUBE_SRC)/io/%.cpp
+%.o: $(HCN_AUDIO_SRC)/io/%.cpp
 	$(CC) $(CXXFLAGS) -c $< -o $@
 
-%.o: $(MUSIKCUBE_SRC)/plugins/ffmpegdecoder/%.cpp
+%.o: $(HCN_AUDIO_SRC)/plugins/ffmpegdecoder/%.cpp
 	$(CC) $(CXXFLAGS) -c $< -o $@
 
-%.o: $(MUSIKCUBE_SRC)/plugins/alsaout/%.cpp
+%.o: $(HCN_AUDIO_SRC)/plugins/alsaout/%.cpp
 	$(CC) $(CXXFLAGS) -c $< -o $@
 
 # cmus C sources live in awtk_app/src/cmus/ — must use gcc (not g++)

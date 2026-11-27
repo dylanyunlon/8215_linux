@@ -58,16 +58,16 @@ LIB_C_SRCS    =
 LIB_CPP_SRCS  = music_scanner.cpp music_player.cpp
 
 # musikcube audio engine sources (GaplessTransport + Player/Stream/Buffer + FFmpeg + ALSA)
-SOFT_CPP_SRCS = awtk_app/src/musikcube/audio/GaplessTransport.cpp \
-                awtk_app/src/musikcube/audio/Player.cpp \
-                awtk_app/src/musikcube/audio/Stream.cpp \
-                awtk_app/src/musikcube/audio/Streams.cpp \
-                awtk_app/src/musikcube/audio/Outputs.cpp \
-                awtk_app/src/musikcube/audio/Buffer.cpp \
-                awtk_app/src/musikcube/io/DataStreamFactory.cpp \
-                awtk_app/src/musikcube/io/LocalFileStream.cpp \
-                awtk_app/src/musikcube/plugins/ffmpegdecoder/FfmpegDecoder.cpp \
-                awtk_app/src/musikcube/plugins/alsaout/AlsaOut.cpp
+SOFT_CPP_SRCS = awtk_app/src/hcn_audio/audio/GaplessTransport.cpp \
+                awtk_app/src/hcn_audio/audio/Player.cpp \
+                awtk_app/src/hcn_audio/audio/Stream.cpp \
+                awtk_app/src/hcn_audio/audio/Streams.cpp \
+                awtk_app/src/hcn_audio/audio/Outputs.cpp \
+                awtk_app/src/hcn_audio/audio/Buffer.cpp \
+                awtk_app/src/hcn_audio/io/DataStreamFactory.cpp \
+                awtk_app/src/hcn_audio/io/LocalFileStream.cpp \
+                awtk_app/src/hcn_audio/plugins/ffmpegdecoder/FfmpegDecoder.cpp \
+                awtk_app/src/hcn_audio/plugins/alsaout/AlsaOut.cpp
 
 # All sources
 C_SRCS        = $(CLI_SRC) $(APP_C_SRCS) $(CMUS_C_SRCS) $(LIB_C_SRCS)
@@ -88,8 +88,8 @@ COMMON_FLAGS += -DUSE_SOFT_PLAYER
 COMMON_FLAGS += -D_GNU_SOURCE
 
 INC_FLAGS     = -I. -Iawtk_app/src -Iawtk_app/src/cmus
-INC_FLAGS    += -Iawtk_app/src/musikcube
-INC_FLAGS    += -Iawtk_app/src/musikcube/sdk
+INC_FLAGS    += -Iawtk_app/src/hcn_audio
+INC_FLAGS    += -Iawtk_app/src/hcn_audio/sdk
 INC_FLAGS    += --sysroot=$(SYSROOT_DIR)
 INC_FLAGS    += -I$(TOPDIR)/prebuild/multimedia/mediaplayerserver/include
 INC_FLAGS    += -I$(TOPDIR)/prebuild/multimedia/libatcmultimedia/include

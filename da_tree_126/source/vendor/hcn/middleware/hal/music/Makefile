@@ -8,7 +8,7 @@ CC          ?= gcc
 HAL_DIR     := $(CURDIR)
 HAL_INC     ?= $(HAL_DIR)/../include
 APP_SRC     ?= $(CURDIR)/../../../../../../../source/packages/application/musicplayer/awtk_app/src
-ENGINE_SRC  ?= $(APP_SRC)/musikcube
+ENGINE_SRC  ?= $(APP_SRC)/hcn_audio
 BUILD       ?= build
 
 HAL_MUSIC_HW ?= 0
@@ -37,7 +37,11 @@ CXXFLAGS    += -DHAL_MUSIC_HW=$(HAL_MUSIC_HW)
 CXXFLAGS    += -I$(HAL_DIR) -I$(HAL_INC) -I$(ENGINE_SRC) -I$(ENGINE_SRC)/sdk
 CXXFLAGS    += $(EXTRA_INCFLAGS)
 
+STRIP_ALL   ?= 1
 LDFLAGS     += -shared -fPIC -Wl,-soname,$(SONAME) -Wl,--exclude-libs,ALL
+ifeq ($(STRIP_ALL),1)
+LDFLAGS     += -Wl,--strip-all
+endif
 LDFLAGS     += -Wl,--version-script=$(HAL_DIR)/hcn_music.map
 LDLIBS      += -lavformat -lavcodec -lavutil -lswresample -lasound
 LDLIBS      += -lpthread -lm -ldl -lz -latomic

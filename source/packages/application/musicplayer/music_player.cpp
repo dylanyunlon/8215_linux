@@ -13,11 +13,11 @@
 #include "atcmediaplayer.h"
 
 #ifdef USE_SOFT_PLAYER
-#include "musikcube/audio/GaplessTransport.h"
-#include "musikcube/sdk/constants.h"
-using GaplessTransport = musik::core::audio::GaplessTransport;
-using PlaybackState    = musik::core::sdk::PlaybackState;
-using StreamState      = musik::core::sdk::StreamState;
+#include "hcn_audio/audio/GaplessTransport.h"
+#include "hcn_audio/sdk/constants.h"
+using GaplessTransport = hcnau::core::audio::GaplessTransport;
+using PlaybackState    = hcnau::core::sdk::PlaybackState;
+using StreamState      = hcnau::core::sdk::StreamState;
 #endif
 
 #include <cstdio>
@@ -381,7 +381,7 @@ MusicPlayerContext *music_player_create(void)
 
         ctx->use_soft = true;
         ctx->player_ready = true;
-        printf("[MusicPlayer] Created with GaplessTransport (musikcube + FFmpeg + ALSA)\n");
+        printf("[MusicPlayer] Created with soft decoder\n");
 #else
         ctx->use_soft = false;
         ctx->player_ready = false;
@@ -701,7 +701,7 @@ int music_player_prev(MusicPlayerContext *ctx)
     if (!ctx || ctx->playlist.empty()) return -1;
 
     /* Grace period removed — car infotainment: prev always goes to previous track.
-     * Original musikcube/Spotify behavior was: if playing > 2s, restart current. */
+     * Original hcn_audio/Spotify behavior was: if playing > 2s, restart current. */
 
     int prev;
     {
