@@ -1,0 +1,5 @@
+config BR2_PACKAGE_LIB_MW
+	bool "lib_mw"
+	select BR2_PACKAGE_DIRECTRENDER
+	help
+	  HCN middleware: lib_mw.a (C core) + lib_mw_vendor_hal.a (vendor C++ HAL).

@@ -1,0 +1,92 @@
+# HCN 中间件 (lib_mw)
+
+纯 C 核心静态库 `lib_mw.a`，供 UI（hcn_application，lvgl 仪表）进程链入使用；亦可编译成独立进程做调试（不依赖 UI）。
+
+> 链入方式注意：应用侧 CMake 用 `-l:lib_mw.a`（GNU ld 精确文件名语法）链接，
+> 不能写 `mw`（会展开成 `-lmw` 找 `libmw.so/libmw.a`，报 `cannot find -lmw`，
+> 因为本库产物名带下划线）。详见 `application/编译使用.md` §6。
+
+> 工具链：SDK 自带 buildroot 内部工具链 `arm-buildroot-linux-musleabihf-`
+> （对应 defconfig：`BR2_ARM_EABIHF=y` + `BR2_TOOLCHAIN_BUILDROOT_MUSL=y`），
+> 位于 `out/host/usr/bin/`。独立编译前需先在根目录 `make` 出 out/host 工具链。
+
+## 1. 编译成静态库（链入工程）
+
+走 buildroot 包 `lib_mw`（包定义见
+`source/vendor/autochips/proprietary/build/configs/package/lib_mw/lib_mw.mk`）。
+
+在**根目录**下执行。2026-09-20 起统一走 allmake.sh 透传模式（进程内自动
+source ./setup，环境与全量构建一致；main.mk 有环境护栏，空环境裸 make 会被
+`$(error)` 拦截）：
+
+```
+./allmake.sh -a nor-64-ddr-256 -d userdebug -m false lib_mw-rebuild
+```
+
+若需分两步先清后建，同样走透传（target 原样传给 make）：
+
+```
+./allmake.sh -a nor-64-ddr-256 -d userdebug -m false lib_mw-dirclean    # 彻底清理 lib_mw 构建目录
+./allmake.sh -a nor-64-ddr-256 -d userdebug -m false lib_mw-rebuild     # 重新编译
+```
+
+> ⚠一次性前提：`out/` 必须先做过 defconfig（生成 `.br2-external.mk` 并在
+> `.config` 选中 `BR2_PACKAGE_LIB_MW=y`）。新拉代码或 `out/.config` 旧时，
+> 先跑一次（之后日常 rebuild 不用再跑）：
+> ```
+> ./allmake.sh -a nor-64-ddr-256 -d userdebug -m false defconfig
+> ```
+> 或直接跑一次全量 `./allmake.sh -a nor-64-ddr-256 -d userdebug -m false`。
+> 跑完即可正常 `lib_mw-rebuild`；此时即使直接
+> `make -C buildroot O=$(pwd)/out lib_mw-rebuild` 也不再需要
+> `BR2_EXTERNAL=`（外部树已登记进 `out/`；此直连形式不经过 main.mk 护栏）。
+
+编译成功后会生成 `lib_mw.a` 并安装到 `out/staging/usr/lib/`，
+公共头安装到 `out/staging/usr/include/mw/`。
+编译信息中可见：
+
+```
+✅[hcn_mw] hcn middleware build success  ->  lib_mw.a
+```
+
+## 2. 编译成独立调试进程
+
+在**中间件目录**下执行（不打包进工程，仅用于本地调试）：
+
+```
+cd source/vendor/hcn/middleware
+make clean          # 清除旧产物（切换 MW_BUILD 前必须先 clean，避免 build/*.o 混链）
+make MW_BUILD=exe   # 编出独立进程 mw_app
+```
+
+编译成功后当前目录生成可执行程序 `mw_app`，编译信息中可见：
+
+```
+✅[hcn_mw] hcn middleware build success  ->  mw_app
+```
+
+`make MW_BUILD=exe` 默认使用 `out/host` 下的 SDK 工具链；若工具链不在默认路径，
+可显式覆盖：`make MW_BUILD=exe CC=/path/to/arm-buildroot-linux-musleabihf-gcc AR=...ar`。
+
+在当前目录打开 cmd 或 PowerShell，通过 adb 推送运行：
+
+```
+# 1. 推送文件到设备
+adb push mw_app /tmp/
+
+# 2. 添加可执行权限
+adb shell chmod +x /tmp/mw_app
+
+# 3. 运行
+adb shell /tmp/mw_app
+```
+
+## 3. 产物形态（MW_BUILD）
+
+| MW_BUILD | 产物            | 说明                                   |
+|----------|-----------------|----------------------------------------|
+| lib      | lib_mw.a        | 默认；仅静态库，buildroot 走此路径      |
+| exe      | mw_app          | 仅独立调试进程                         |
+| all      | lib_mw.a mw_app  | 两者都编                               |
+
+切换 `MW_BUILD` 前务必先 `make clean`：`build/*.o` 不感知选项变化，否则会混链。
