@@ -759,12 +759,20 @@ static void* scan_thread_func(void* arg) {
     progress_ctx.dev_idx = dev_idx;
     progress_ctx.first_batch_sent = false;
 
+    {
+        char cache_path[MUSIC_MAX_PATH_LEN];
+        get_cache_db_path(task_uuid, cache_path, sizeof(cache_path));
+        music_scan_set_cache(cache_path);
+    }
+
     int scan_ret = music_scan_directory_cancellable(
         list, path,
         &dev->scan_generation,  /* cancel_flag: 指向 scan_generation */
         my_generation,          /* expected value */
         cache_was_loaded ? NULL : scan_progress_cb,  /* no incremental push when cache loaded */
         cache_was_loaded ? NULL : &progress_ctx);
+
+    music_scan_set_cache(NULL);
 
     /* 检查扫描是否被取消（拔U盘或新扫描覆盖） */
     if (scan_ret == -2) {

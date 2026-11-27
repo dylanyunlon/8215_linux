@@ -9,7 +9,7 @@ OBJS     = $(SRCS:.c=.o)
 
 CFLAGS  += -std=gnu99 -Wall -Wextra -O2 -fPIC
 LDFLAGS += -shared -Wl,--version-script=exports.map -Wl,-soname,$(TARGET)
-LDLIBS  += -lsqlite3
+LDLIBS  += -lsqlite3 -lpthread
 
 ifneq ($(SYSROOT_DIR),)
 CFLAGS  += --sysroot=$(SYSROOT_DIR)

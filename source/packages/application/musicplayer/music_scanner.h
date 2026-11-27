@@ -141,6 +141,8 @@ int music_db_query_by_album(const char *db_path, const char *album,
 int music_db_query_by_filepath(const char *db_path, const char *filepath,
                                MusicList *list);
 
+int music_scan_set_cache(const char *db_path);
+
 int music_scan_to_hcn_mdb(hcn_mdb_t *db, const char *dir_path);
 
 int music_scan_to_hcn_mdb_cancellable(

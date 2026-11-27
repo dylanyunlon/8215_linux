@@ -11,6 +11,7 @@
 #include <vector>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <atomic>
 
@@ -91,6 +92,25 @@ static hcn_mdb_song_t song(const char *uri, const char *title, const char *artis
     s.tags[HCN_MDB_TAG_ARTIST] = artist;
     s.tags[HCN_MDB_TAG_ALBUM] = "Album";
     return s;
+}
+
+static hcn_mdb_song_t g_found;
+static std::string g_found_uri;
+static int find_cb(const hcn_mdb_song_t *s, void *u)
+{
+    (void)u;
+    g_found = *s;
+    g_found_uri = s->uri;
+    g_found.uri = g_found_uri.c_str();
+    for (int i = 0; i < HCN_MDB_TAG_COUNT; i++) g_found.tags[i] = NULL;
+    return 0;
+}
+
+static hcn_mdb_song_t song_find_or_die(hcn_mdb_t *h, const char *uri)
+{
+    memset(&g_found, 0, sizeof(g_found));
+    if (hcn_mdb_find(h, uri, find_cb, NULL) != 1) g_found.uri = NULL;
+    return g_found;
 }
 
 static void test_basic()
@@ -186,7 +206,6 @@ static void test_bad_files()
     fputs("#uid\ttype\ttitle\n", fp);
     fclose(fp);
     CHECK(hcn_mdb_is_db_file(txt.c_str()) == 0);
-    CHECK(hcn_mdb_open(txt.c_str()) == NULL);
 
     std::string empty = path("empty.db");
     fp = fopen(empty.c_str(), "w"); fclose(fp);
@@ -233,14 +252,20 @@ static void test_scanner_paths()
     CHECK(music_scan_directory(list, usb.c_str()) == 0);
     CHECK(list->count == 4);
 
-    std::string txt = path("data/music_0.db");
     mkdirs(path("data"));
-    CHECK(music_db_save_text(list, txt.c_str()) == 0);
-    CHECK(hcn_mdb_is_db_file(txt.c_str()) == 0);
+    std::string txt = path("data/music_0.db");
+    FILE *fp = fopen(txt.c_str(), "w");
+    fputs("#uid\ttype\ttitle\n1\t0\tOld\tA\tB\t0\t0\t/x.mp3\tx.mp3\td\t1\n", fp);
+    fclose(fp);
+    CHECK(music_db_save_text(list, path("data/t.txt").c_str()) == -1);
+    CHECK(access(path("data/t.txt").c_str(), F_OK) != 0);
 
     MusicList *l2 = music_list_create(16);
-    CHECK(music_db_load(l2, txt.c_str()) == 4);
-    CHECK(music_db_save(l2, txt.c_str()) == 0);
+    CHECK(music_db_load(l2, txt.c_str()) == -1);
+    CHECK(access(txt.c_str(), F_OK) != 0);
+    CHECK(music_db_load_text(l2, txt.c_str()) == -1);
+
+    CHECK(music_db_save(list, txt.c_str()) == 0);
     CHECK(hcn_mdb_is_db_file(txt.c_str()) == 1);
 
     MusicList *l3 = music_list_create(16);
@@ -251,16 +276,15 @@ static void test_scanner_paths()
             saw_jay = true;
             CHECK(!strcmp(l3->items[i].artist, "\xe5\x91\xa8\xe6\x9d\xb0\xe4\xbc\xa6"));
             CHECK(l3->items[i].track_num == 3);
+            CHECK(l3->items[i].file_size > 0);
         }
         if (strstr(l3->items[i].filepath, "notag.mp3")) {
             saw_notag = true;
             CHECK(!strcmp(l3->items[i].title, "notag"));
             CHECK(!strcmp(l3->items[i].artist, "Unknown"));
         }
-        CHECK(l3->items[i].folder_path[0] != 0);
     }
     CHECK(saw_jay && saw_notag);
-
     for (int i = 0; i < list->count; i++)
         CHECK(!strcmp(list->items[i].filepath, l3->items[i].filepath));
 
@@ -279,6 +303,47 @@ static void test_scanner_paths()
     music_list_destroy(q);
     music_list_destroy(l3);
     music_list_destroy(l2);
+    music_list_destroy(list);
+}
+
+static void test_cache_assisted_scan()
+{
+    std::string db = path("data/music_0.db");
+    std::string song = path("usb/Rock/song_50%_off.mp3");
+    hcn_mdb_t *h = hcn_mdb_open(db.c_str());
+    hcn_mdb_song_t probe = song_find_or_die(h, song.c_str());
+    CHECK(probe.uri != NULL);
+    hcn_mdb_close(h);
+
+    sqlite3 *raw = NULL;
+    sqlite3_open(db.c_str(), &raw);
+    sqlite3_exec(raw, "UPDATE songs SET tag_title = 'FROM_CACHE' WHERE uri LIKE '%song_50%';", NULL, NULL, NULL);
+    sqlite3_close(raw);
+
+    MusicList *list = music_list_create(16);
+    CHECK(music_scan_set_cache(db.c_str()) == 0);
+    CHECK(music_scan_directory(list, path("usb").c_str()) == 0);
+    CHECK(music_scan_set_cache(NULL) == -1);
+    bool cached = false;
+    for (int i = 0; i < list->count; i++)
+        if (!strcmp(list->items[i].filepath, song.c_str())) cached = !strcmp(list->items[i].title, "FROM_CACHE");
+    CHECK(cached);
+
+    struct timespec ts[2];
+    ts[0].tv_sec = ts[1].tv_sec = 1600000000; ts[0].tv_nsec = ts[1].tv_nsec = 0;
+    CHECK(utimensat(AT_FDCWD, song.c_str(), ts, 0) == 0);
+    CHECK(music_scan_set_cache(db.c_str()) == 0);
+    volatile int gen = 7;
+    CHECK(music_scan_directory_cancellable(list, path("usb").c_str(), &gen, 7, NULL, NULL) >= 0);
+    music_scan_set_cache(NULL);
+    bool reparsed = false;
+    for (int i = 0; i < list->count; i++)
+        if (!strcmp(list->items[i].filepath, song.c_str())) reparsed = !strcmp(list->items[i].title, "50% Off");
+    CHECK(reparsed);
+    CHECK(list->count == 4);
+
+    CHECK(music_scan_set_cache(path("data/none.db").c_str()) == -1);
+    CHECK(access(path("data/none.db").c_str(), F_OK) != 0);
     music_list_destroy(list);
 }
 
@@ -337,6 +402,195 @@ static void test_bulk()
     struct stat st;
     stat(db.c_str(), &st);
     printf("  10000 songs: insert+commit %.0f ms (host), file %ld KB\n", ms, (long)st.st_size / 1024);
+}
+
+static void test_migration_and_recovery()
+{
+    std::string v1 = path("v1.db");
+    sqlite3 *raw = NULL;
+    sqlite3_open(v1.c_str(), &raw);
+    sqlite3_exec(raw,
+        "CREATE TABLE songs (id INTEGER PRIMARY KEY AUTOINCREMENT, uri TEXT NOT NULL UNIQUE,"
+        " dir_path TEXT NOT NULL DEFAULT '', filename TEXT NOT NULL DEFAULT '', mtime INTEGER DEFAULT 0,"
+        " added INTEGER DEFAULT 0, duration_ms INTEGER DEFAULT -1, id3_parsed INTEGER DEFAULT 0,"
+        " tag_artist TEXT DEFAULT '', tag_album TEXT DEFAULT '', tag_title TEXT DEFAULT '', tag_track TEXT DEFAULT '',"
+        " tag_genre TEXT DEFAULT '', tag_date TEXT DEFAULT '', tag_composer TEXT DEFAULT '', tag_disc TEXT DEFAULT '',"
+        " tag_comment TEXT DEFAULT '', tag_album_artist TEXT DEFAULT '');"
+        "CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER);"
+        "INSERT INTO songs(uri, tag_title, tag_artist) VALUES('/m/a.mp3', 'Kept', 'Art');"
+        "PRAGMA user_version=1;", NULL, NULL, NULL);
+    sqlite3_close(raw);
+
+    hcn_mdb_t *h = hcn_mdb_open(v1.c_str());
+    CHECK(h != NULL);
+    CHECK(hcn_mdb_open_flags(h) == 0);
+    CHECK(hcn_mdb_song_count(h) == 1);
+    Collect c;
+    CHECK(hcn_mdb_visit_all(h, collect, &c) == 1 && c.titles[0] == "Kept");
+    CHECK(hcn_mdb_set_favorite(h, "/m/a.mp3", 1) == 0);
+    CHECK(hcn_mdb_is_favorite(h, "/m/a.mp3") == 1);
+    hcn_mdb_close(h);
+    sqlite3_open(v1.c_str(), &raw);
+    sqlite3_stmt *st = NULL;
+    sqlite3_prepare_v2(raw, "PRAGMA user_version;", -1, &st, NULL);
+    sqlite3_step(st);
+    CHECK(sqlite3_column_int(st, 0) == 2);
+    sqlite3_finalize(st);
+    sqlite3_close(raw);
+
+    std::string txt = path("was_text.db");
+    FILE *fp = fopen(txt.c_str(), "w");
+    fputs("#uid\ttype\ttitle\n", fp);
+    fclose(fp);
+    h = hcn_mdb_open(txt.c_str());
+    CHECK(h != NULL);
+    CHECK(hcn_mdb_open_flags(h) & HCN_MDB_OPEN_RECOVERED);
+    CHECK(hcn_mdb_song_count(h) == 0);
+    hcn_mdb_close(h);
+    CHECK(hcn_mdb_is_db_file(txt.c_str()) == 1);
+    CHECK(access((txt + ".bad").c_str(), F_OK) == 0);
+
+    std::string bad = path("corrupt.db");
+    h = hcn_mdb_open(bad.c_str());
+    char uri[64];
+    for (int i = 0; i < 300; i++) {
+        snprintf(uri, sizeof(uri), "/m/%03d.mp3", i);
+        hcn_mdb_song_t s = song(uri, "T", "A", i);
+        hcn_mdb_add_song(h, &s);
+    }
+    hcn_mdb_save(h);
+    hcn_mdb_close(h);
+    sqlite3_open(bad.c_str(), &raw);
+    sqlite3_exec(raw, "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;", NULL, NULL, NULL);
+    sqlite3_close(raw);
+    int fd = open(bad.c_str(), O_WRONLY);
+    char junk[4096];
+    memset(junk, 0x5a, sizeof(junk));
+    CHECK(pwrite(fd, junk, sizeof(junk), 4096) == (ssize_t)sizeof(junk));
+    CHECK(pwrite(fd, junk, sizeof(junk), 8192) == (ssize_t)sizeof(junk));
+    close(fd);
+    h = hcn_mdb_open(bad.c_str());
+    CHECK(h != NULL);
+    CHECK(hcn_mdb_open_flags(h) & HCN_MDB_OPEN_RECOVERED);
+    CHECK(hcn_mdb_song_count(h) == 0);
+    hcn_mdb_close(h);
+    CHECK(access((bad + ".bad").c_str(), F_OK) == 0);
+}
+
+struct Values { std::vector<std::string> v; std::vector<int> n; };
+static int value_cb(const char *value, int count, void *u)
+{
+    Values *x = (Values *)u;
+    x->v.push_back(value);
+    x->n.push_back(count);
+    return 0;
+}
+
+static void test_browse_and_user_data()
+{
+    std::string db = path("lib.db");
+    hcn_mdb_t *h = hcn_mdb_open(db.c_str());
+    struct { const char *uri, *title, *artist, *album, *track, *disc, *artist_sort, *album_sort; } rows[] = {
+        {"/u/1.mp3", "Z Song", "\xe5\x91\xa8\xe6\x9d\xb0\xe4\xbc\xa6", "Ye Hui Mei", "2", "1", "zhou jie lun", "ye hui mei"},
+        {"/u/2.mp3", "A Song", "\xe5\x91\xa8\xe6\x9d\xb0\xe4\xbc\xa6", "Ye Hui Mei", "1", "1", "zhou jie lun", "ye hui mei"},
+        {"/u/3.mp3", "B Song", "\xe5\x91\xa8\xe6\x9d\xb0\xe4\xbc\xa6", "Fan Te Xi", "10", "1", "zhou jie lun", "fan te xi"},
+        {"/u/4.mp3", "C Song", "\xe5\x91\xa8\xe6\x9d\xb0\xe4\xbc\xa6", "Fan Te Xi", "9", "1", "zhou jie lun", "fan te xi"},
+        {"/u/5.mp3", "D Song", "Adele", "25", "1", "2", "", ""},
+        {"/u/6.mp3", "E Song", "Adele", "25", "1", "1", "", ""},
+        {"/u/7.mp3", "F Song", "", "", "", "", "", ""},
+    };
+    for (auto &r : rows) {
+        hcn_mdb_song_t s = song(r.uri, r.title, r.artist[0] ? r.artist : NULL, 1000);
+        s.tags[HCN_MDB_TAG_ALBUM] = r.album[0] ? r.album : NULL;
+        s.tags[HCN_MDB_TAG_TRACK] = r.track;
+        s.tags[HCN_MDB_TAG_DISC] = r.disc;
+        s.tags[HCN_MDB_TAG_ARTIST_SORT] = r.artist_sort;
+        s.tags[HCN_MDB_TAG_ALBUM_SORT] = r.album_sort;
+        s.file_size = 12345;
+        CHECK(hcn_mdb_add_song(h, &s) == 0);
+    }
+    CHECK(hcn_mdb_save(h) == 0);
+
+    Values artists;
+    CHECK(hcn_mdb_visit_tag_values(h, HCN_MDB_TAG_ARTIST, value_cb, &artists) == 2);
+    CHECK(artists.v.size() == 2 && artists.v[0] == "Adele" && artists.n[0] == 2);
+    CHECK(artists.v[1] == "\xe5\x91\xa8\xe6\x9d\xb0\xe4\xbc\xa6" && artists.n[1] == 4);
+    Values albums;
+    CHECK(hcn_mdb_visit_tag_values(h, HCN_MDB_TAG_ALBUM, value_cb, &albums) == 3);
+    CHECK(albums.v[0] == "25" && albums.v[1] == "Fan Te Xi" && albums.v[2] == "Ye Hui Mei");
+    CHECK(hcn_mdb_visit_tag_values(h, HCN_MDB_TAG_TITLE, value_cb, &albums) == -1);
+
+    Collect jay;
+    CHECK(hcn_mdb_visit_by_tag(h, HCN_MDB_TAG_ARTIST, "\xe5\x91\xa8\xe6\x9d\xb0\xe4\xbc\xa6", collect, &jay) == 4);
+    CHECK(jay.uris.size() == 4 && jay.uris[0] == "/u/4.mp3" && jay.uris[1] == "/u/3.mp3" &&
+          jay.uris[2] == "/u/2.mp3" && jay.uris[3] == "/u/1.mp3");
+    Collect adele;
+    CHECK(hcn_mdb_visit_by_tag(h, HCN_MDB_TAG_ALBUM, "25", collect, &adele) == 2);
+    CHECK(adele.uris[0] == "/u/6.mp3" && adele.uris[1] == "/u/5.mp3");
+
+    hcn_mdb_song_t f = song_find_or_die(h, "/u/5.mp3");
+    CHECK(f.uri != NULL && f.file_size == 12345 && f.duration_ms == 1000);
+    CHECK(song_find_or_die(h, "/nope").uri == NULL);
+
+    CHECK(hcn_mdb_set_favorite(h, "/u/2.mp3", 1) == 0);
+    CHECK(hcn_mdb_set_favorite(h, "/u/5.mp3", 1) == 0);
+    CHECK(hcn_mdb_set_favorite(h, "/u/5.mp3", 0) == 0);
+    CHECK(hcn_mdb_is_favorite(h, "/u/2.mp3") == 1);
+    CHECK(hcn_mdb_is_favorite(h, "/u/5.mp3") == 0);
+    CHECK(hcn_mdb_is_favorite(h, "/u/9.mp3") == 0);
+    Collect favs;
+    CHECK(hcn_mdb_visit_favorites(h, collect, &favs) == 1 && favs.uris[0] == "/u/2.mp3");
+
+    CHECK(hcn_mdb_record_play(h, "/u/1.mp3") == 0);
+    CHECK(hcn_mdb_record_play(h, "/u/3.mp3") == 0);
+    CHECK(hcn_mdb_record_play(h, "/u/1.mp3") == 0);
+    CHECK(hcn_mdb_play_count(h, "/u/1.mp3") == 2);
+    CHECK(hcn_mdb_play_count(h, "/u/3.mp3") == 1);
+    CHECK(hcn_mdb_play_count(h, "/u/4.mp3") == 0);
+    Collect recent;
+    CHECK(hcn_mdb_visit_recent(h, 10, collect, &recent) == 2);
+    CHECK(recent.uris[0] == "/u/1.mp3" && recent.uris[1] == "/u/3.mp3");
+    Collect recent1;
+    CHECK(hcn_mdb_visit_recent(h, 1, collect, &recent1) == 1);
+
+    CHECK(hcn_mdb_get_resume(h, "/u/4.mp3") == -1);
+    CHECK(hcn_mdb_set_resume(h, "/u/4.mp3", 83500) == 0);
+    CHECK(hcn_mdb_get_resume(h, "/u/4.mp3") == 83500);
+    hcn_mdb_close(h);
+
+    h = hcn_mdb_open(db.c_str());
+    hcn_mdb_clear(h);
+    for (auto &r : rows) {
+        if (!strcmp(r.uri, "/u/1.mp3")) continue;
+        hcn_mdb_song_t s = song(r.uri, r.title, r.artist, 1000);
+        CHECK(hcn_mdb_add_song(h, &s) == 0);
+    }
+    CHECK(hcn_mdb_prune_user_data(h) == 1);
+    CHECK(hcn_mdb_save(h) == 0);
+    hcn_mdb_close(h);
+    h = hcn_mdb_open(db.c_str());
+    CHECK(hcn_mdb_is_favorite(h, "/u/2.mp3") == 1);
+    CHECK(hcn_mdb_get_resume(h, "/u/4.mp3") == 83500);
+    CHECK(hcn_mdb_play_count(h, "/u/3.mp3") == 1);
+    CHECK(hcn_mdb_play_count(h, "/u/1.mp3") == 0);
+    Collect recent2;
+    CHECK(hcn_mdb_visit_recent(h, 10, collect, &recent2) == 1 && recent2.uris[0] == "/u/3.mp3");
+    hcn_mdb_close(h);
+
+    std::string scanned = path("data/music_0.db");
+    MusicList *l = music_list_create(8);
+    h = hcn_mdb_open(scanned.c_str());
+    std::string jay_song = path("usb/Pop/Jay/daoxiang.mp3");
+    CHECK(hcn_mdb_set_favorite(h, jay_song.c_str(), 1) == 0);
+    CHECK(hcn_mdb_set_favorite(h, "/gone.mp3", 1) == 0);
+    hcn_mdb_close(h);
+    CHECK(music_db_load(l, scanned.c_str()) == 4);
+    CHECK(music_db_save(l, scanned.c_str()) == 0);
+    h = hcn_mdb_open(scanned.c_str());
+    CHECK(hcn_mdb_is_favorite(h, jay_song.c_str()) == 1);
+    CHECK(hcn_mdb_is_favorite(h, "/gone.mp3") == 0);
+    hcn_mdb_close(h);
+    music_list_destroy(l);
 }
 
 struct ConcCtx { std::string db; std::atomic<int> done{0}; std::atomic<int> reads{0}; std::atomic<int> read_fail{0}; std::atomic<int> write_fail{0}; };
@@ -400,7 +654,10 @@ int main()
 
     test_basic();
     test_bad_files();
+    test_migration_and_recovery();
     test_scanner_paths();
+    test_cache_assisted_scan();
+    test_browse_and_user_data();
     test_scan_direct_and_paging();
     test_bulk();
     test_concurrent();

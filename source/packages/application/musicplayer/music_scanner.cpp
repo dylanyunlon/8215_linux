@@ -298,6 +298,85 @@ static MusicInfo *music_list_append(MusicList *list)
 /* Per-list UID counter — avoids global static which is not thread-safe
  * if two scans run on different MusicLists concurrently. */
 
+#ifdef USE_HCN_MDB
+#include "hcn_mdb/hcn_mdb.h"
+#include <pthread.h>
+
+static pthread_mutex_t g_scan_cache_mtx = PTHREAD_MUTEX_INITIALIZER;
+static hcn_mdb_t *g_scan_cache = NULL;
+
+struct scan_cache_ctx {
+    MusicInfo *info;
+    const struct stat *st;
+    bool hit;
+};
+
+static void copy_tag(char *dst, const char *src)
+{
+    if (src) {
+        strncpy(dst, src, MUSIC_MAX_TAG_LEN - 1);
+        dst[MUSIC_MAX_TAG_LEN - 1] = '\0';
+    }
+}
+
+static int scan_cache_visitor(const hcn_mdb_song_t *s, void *user_data)
+{
+    struct scan_cache_ctx *c = (struct scan_cache_ctx *)user_data;
+    MusicInfo *m = c->info;
+
+    if (s->mtime != c->st->st_mtime || s->file_size != (int64_t)c->st->st_size)
+        return 1;
+    copy_tag(m->title, s->tags[HCN_MDB_TAG_TITLE]);
+    copy_tag(m->artist, s->tags[HCN_MDB_TAG_ARTIST]);
+    copy_tag(m->album, s->tags[HCN_MDB_TAG_ALBUM]);
+    if (s->tags[HCN_MDB_TAG_TRACK]) m->track_num = atoi(s->tags[HCN_MDB_TAG_TRACK]);
+    m->duration_ms = s->duration_ms > 0 ? s->duration_ms : 0;
+    m->id3_parsed = s->id3_parsed;
+    if (m->title[0] == '\0') {
+        copy_tag(m->title, m->filename);
+        char *dot = strrchr(m->title, '.');
+        if (dot) *dot = '\0';
+    }
+    if (m->artist[0] == '\0') copy_tag(m->artist, "Unknown");
+    if (m->album[0] == '\0') copy_tag(m->album, "Unknown");
+    c->hit = true;
+    return 1;
+}
+#endif
+
+static bool scan_cache_fill(MusicInfo *info, const struct stat *st)
+{
+#ifdef USE_HCN_MDB
+    struct scan_cache_ctx c = { info, st, false };
+    pthread_mutex_lock(&g_scan_cache_mtx);
+    if (g_scan_cache)
+        hcn_mdb_find(g_scan_cache, info->filepath, scan_cache_visitor, &c);
+    pthread_mutex_unlock(&g_scan_cache_mtx);
+    return c.hit;
+#else
+    (void)info;
+    (void)st;
+    return false;
+#endif
+}
+
+int music_scan_set_cache(const char *db_path)
+{
+#ifdef USE_HCN_MDB
+    pthread_mutex_lock(&g_scan_cache_mtx);
+    if (g_scan_cache) hcn_mdb_close(g_scan_cache);
+    g_scan_cache = NULL;
+    if (db_path && db_path[0] && hcn_mdb_is_db_file(db_path))
+        g_scan_cache = hcn_mdb_open(db_path);
+    int ret = g_scan_cache ? 0 : -1;
+    pthread_mutex_unlock(&g_scan_cache_mtx);
+    return ret;
+#else
+    (void)db_path;
+    return -1;
+#endif
+}
+
 static int scan_dir_recursive(MusicList *list, const char *dir_path,
                               const char *device_name, int depth)
 {
@@ -379,6 +458,7 @@ static int scan_dir_recursive(MusicList *list, const char *dir_path,
             strncpy(info->filepath, fullpath, MUSIC_MAX_PATH_LEN - 1);
             strncpy(info->filename, entry->d_name, MUSIC_MAX_TAG_LEN - 1);
             strncpy(info->device_name, device_name, MUSIC_MAX_PATH_LEN - 1);
+            if (scan_cache_fill(info, &st)) continue;
 
             /* Try to parse ID3v2 tags (MP3 only for now) */
             char ext[16];
@@ -623,6 +703,7 @@ static int scan_dir_recursive_cancellable(
             strncpy(info->filepath, fullpath, MUSIC_MAX_PATH_LEN - 1);
             strncpy(info->filename, entry->d_name, MUSIC_MAX_TAG_LEN - 1);
             strncpy(info->device_name, device_name, MUSIC_MAX_PATH_LEN - 1);
+            if (scan_cache_fill(info, &st)) continue;
 
             /* ID3 parse */
             char ext[16];
@@ -709,6 +790,9 @@ int music_scan_directory_cancellable(
 int music_db_save_text(const MusicList *list, const char *db_path)
 {
     if (!list || !db_path) return -1;
+#ifdef USE_HCN_MDB
+    return -1;
+#endif
 
     /* Ensure directory exists */
     char dir[MUSIC_MAX_PATH_LEN];
@@ -746,6 +830,9 @@ int music_db_save_text(const MusicList *list, const char *db_path)
 int music_db_load_text(MusicList *list, const char *db_path)
 {
     if (!list || !db_path) return -1;
+#ifdef USE_HCN_MDB
+    return -1;
+#endif
 
     FILE *fp = fopen(db_path, "r");
     if (!fp) return -1;
@@ -807,7 +894,6 @@ int music_db_load_text(MusicList *list, const char *db_path)
  *==========================================================================*/
 
 #ifdef USE_HCN_MDB
-#include "hcn_mdb/hcn_mdb.h"
 
 /**
  * Feed one MusicInfo into the database.
@@ -825,8 +911,10 @@ static int feed_song_to_hcn_mdb(hcn_mdb_t *db, const MusicInfo *m)
     si.uri = m->filepath;
 
     struct stat st;
-    if (stat(m->filepath, &st) == 0)
+    if (stat(m->filepath, &st) == 0) {
         si.mtime = st.st_mtime;
+        si.file_size = (int64_t)st.st_size;
+    }
 
     si.duration_ms = m->duration_ms;
     si.id3_parsed = m->id3_parsed;
@@ -883,8 +971,9 @@ static int hcn_mdb_to_musiclist_visitor(const hcn_mdb_song_t *song, void *user_d
     else
         m->folder_path[0] = '\0';
 
-    m->duration_ms = song->duration_ms;
+    m->duration_ms = song->duration_ms > 0 ? song->duration_ms : 0;
     m->id3_parsed = song->id3_parsed;
+    m->file_size = (uint32_t)song->file_size;
 
     if (song->tags[HCN_MDB_TAG_TITLE] && song->tags[HCN_MDB_TAG_TITLE][0])
         strncpy(m->title, song->tags[HCN_MDB_TAG_TITLE], MUSIC_MAX_TAG_LEN - 1);
@@ -959,6 +1048,7 @@ int music_db_save(const MusicList *list, const char *db_path)
         }
     }
 
+    hcn_mdb_prune_user_data(db);
     int ret = hcn_mdb_save(db);
     hcn_mdb_close(db);
 
@@ -992,9 +1082,9 @@ int music_db_load(MusicList *list, const char *db_path)
     size_t n = fread(magic, 1, 16, fp);
     fclose(fp);
     if (n < 16 || memcmp(magic, "SQLite format 3\000", 16) != 0) {
-        printf("[MusicScanner] Not a SQLite file, falling back to text: %s\n",
-               db_path);
-        return music_db_load_text(list, db_path);
+        printf("[MusicScanner] Not a database, removed: %s\n", db_path);
+        unlink(db_path);
+        return -1;
     }
 
     hcn_mdb_t *db = hcn_mdb_open(db_path);
@@ -1295,6 +1385,7 @@ static int scan_dir_to_hcn_mdb_recursive(struct scan_to_hcn_mdb_ctx *ctx,
             memset(&si, 0, sizeof(si));
             si.uri = info.filepath;
             si.mtime = st.st_mtime;
+            si.file_size = (int64_t)st.st_size;
             si.duration_ms = info.duration_ms;
             si.id3_parsed = info.id3_parsed;
 
@@ -1445,6 +1536,7 @@ static int scan_dir_to_hcn_mdb_cancellable_recursive(
             memset(&si, 0, sizeof(si));
             si.uri = info.filepath;
             si.mtime = st.st_mtime;
+            si.file_size = (int64_t)st.st_size;
             si.duration_ms = info.duration_ms;
             si.id3_parsed = info.id3_parsed;
 
@@ -1542,8 +1634,9 @@ static int page_visitor(const hcn_mdb_song_t *song, void *user_data)
     if (last_slash) *last_slash = '\0';
     else m->folder_path[0] = '\0';
 
-    m->duration_ms = song->duration_ms;
+    m->duration_ms = song->duration_ms > 0 ? song->duration_ms : 0;
     m->id3_parsed = song->id3_parsed;
+    m->file_size = (uint32_t)song->file_size;
 
     if (song->tags[HCN_MDB_TAG_TITLE] && song->tags[HCN_MDB_TAG_TITLE][0])
         strncpy(m->title, song->tags[HCN_MDB_TAG_TITLE], MUSIC_MAX_TAG_LEN - 1);
