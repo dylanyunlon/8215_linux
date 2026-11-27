@@ -1,7 +1,7 @@
 # Makefile for musicplayer library
 #
 # Build: libmusicplayer.so
-# Dependencies: libatcmediaplayer.so (prebuild), libmpd_db_bridge.so
+# Dependencies: libatcmediaplayer.so (prebuild), libhcn_mdb_bridge.so
 #
 # Follows the same build pattern as other AC8317 packages.
 
@@ -33,21 +33,21 @@ SOFT_CPP_SRCS = $(HCN_AUDIO_SRC)/audio/GaplessTransport.cpp \
                 $(AWTK_APP_SRC)/img_blur.cpp
 
 # cmus ID3/CUE parser sources (proper UTF-16/GBK support)
-CMUS_C_SRCS = $(AWTK_APP_SRC)/cmus_bridge.c \
-              $(filter-out $(AWTK_APP_SRC)/cmus/test_cmus_port.c, $(wildcard $(AWTK_APP_SRC)/cmus/*.c))
+HCN_TAG_C_SRCS = $(AWTK_APP_SRC)/hcn_tag_bridge.c \
+              $(filter-out $(AWTK_APP_SRC)/hcn_tag/test_hcn_tag_port.c, $(wildcard $(AWTK_APP_SRC)/hcn_tag/*.c))
 
 CPP_OBJS    = $(CPP_SRCS:.cpp=.o)
 SOFT_OBJS   = $(notdir $(SOFT_CPP_SRCS:.cpp=.o))
-CMUS_OBJS   = $(notdir $(CMUS_C_SRCS:.c=.o))
-OBJS        = $(CPP_OBJS) $(SOFT_OBJS) $(CMUS_OBJS)
+HCN_TAG_OBJS   = $(notdir $(HCN_TAG_C_SRCS:.c=.o))
+OBJS        = $(CPP_OBJS) $(SOFT_OBJS) $(HCN_TAG_OBJS)
 
 # Compiler flags
 CFLAGS      = -Wall -Wextra -Wno-unused-parameter -fPIC -O2
-CFLAGS     += -DUSE_CMUS_ID3
+CFLAGS     += -DUSE_HCN_TAG
 CFLAGS     += -DUSE_SOFT_PLAYER
 CFLAGS     += -I.
 CFLAGS     += -I$(AWTK_APP_SRC)
-CFLAGS     += -I$(AWTK_APP_SRC)/cmus
+CFLAGS     += -I$(AWTK_APP_SRC)/hcn_tag
 CFLAGS     += -I$(HCN_AUDIO_SRC)
 CFLAGS     += -I$(HCN_AUDIO_SRC)/sdk
 CFLAGS     += -I$(TOPDIR)/prebuild/multimedia/mediaplayerserver/include
@@ -99,9 +99,9 @@ $(TARGET): $(OBJS)
 %.o: $(HCN_AUDIO_SRC)/plugins/alsaout/%.cpp
 	$(CC) $(CXXFLAGS) -c $< -o $@
 
-# cmus C sources live in awtk_app/src/cmus/ — must use gcc (not g++)
-# because cmus_bridge.c uses GCC nested functions (auto void flush_track)
-%.o: $(AWTK_APP_SRC)/cmus/%.c
+# cmus C sources live in awtk_app/src/hcn_tag/ — must use gcc (not g++)
+# because hcn_tag_bridge.c uses GCC nested functions (auto void flush_track)
+%.o: $(AWTK_APP_SRC)/hcn_tag/%.c
 	$(CC_C) $(CFLAGS) -std=c11 -c $< -o $@
 
 %.o: $(AWTK_APP_SRC)/%.c

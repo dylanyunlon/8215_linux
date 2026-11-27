@@ -46,15 +46,15 @@ APP_C_SRCS  = src/main.c \
               src/cover_flow.c \
               src/usb_monitor.c \
               src/favorite_manager.c \
-              src/cmus_bridge.c
+              src/hcn_tag_bridge.c
 
 # cmus ported modules (id3/cue/charset — excludes test file)
-CMUS_C_SRCS = $(filter-out src/cmus/test_cmus_port.c, $(wildcard src/cmus/*.c))
+HCN_TAG_C_SRCS = $(filter-out src/hcn_tag/test_hcn_tag_port.c, $(wildcard src/hcn_tag/*.c))
 
 # music_scanner.c and music_player.cpp are compiled into libmusicplayer.so
 # by the musicplayer package. We link against it, not compile them again.
 
-C_SRCS      = $(APP_C_SRCS) $(CMUS_C_SRCS)
+C_SRCS      = $(APP_C_SRCS) $(HCN_TAG_C_SRCS)
 
 # C++ sources: none — C++ 业务逻辑已下沉到 middleware/module/mediaplayer/
 # music_player.cpp 由 libmusicplayer.so (musicplayer/Makefile) 编译
@@ -69,7 +69,7 @@ OBJS        = $(C_OBJS)
 COMMON_FLAGS = -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -O2 -fPIC
 COMMON_FLAGS += -DAWTK_LINUX_FB
 COMMON_FLAGS += -DWITH_FS_RES  # Load assets from filesystem, not compiled-in
-COMMON_FLAGS += -DUSE_CMUS_ID3 # Enable cmus id3/cue parser via cmus_bridge
+COMMON_FLAGS += -DUSE_HCN_TAG # Enable cmus id3/cue parser via hcn_tag_bridge
 
 # Include paths
 INC_FLAGS    = -Isrc

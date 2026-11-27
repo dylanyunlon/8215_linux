@@ -6,12 +6,12 @@
  * extern "C" compatible.
  *
  * Architecture (GAP-1 回退 — raw SQL removed):
- *   scanner → mpd_db_add_song() → MPD Directory/Song tree
+ *   scanner → hcn_mdb_add_song() → MPD Directory/Song tree
  *   MPD tree → DatabaseSaveSqlite.cxx → SQLite  (persistence)
- *   MPD tree → mpd_db_visit_all()     → MusicList (for UI/playlist)
+ *   MPD tree → hcn_mdb_visit_all()     → MusicList (for UI/playlist)
  *
  * The scanner no longer owns any SQLite code. All database operations
- * are delegated to mpd_db_bridge.h (C API) backed by mpd_db_bridge.cxx
+ * are delegated to hcn_mdb_bridge.h (C API) backed by hcn_mdb_bridge.cxx
  * (C++ STL) and DatabaseSaveSqlite.cxx (SQLite persistence layer).
  */
 
@@ -28,14 +28,14 @@
 #include <unistd.h>
 
 /*
- * Issue #67: When USE_CMUS_ID3 is defined, the ID3 parser delegates to
- * cmus_bridge_parse_tags() for proper UTF-16→UTF-8 decoding.
+ * Issue #67: When USE_HCN_TAG is defined, the ID3 parser delegates to
+ * hcn_tag_bridge_parse_tags() for proper UTF-16→UTF-8 decoding.
  * Issue #68: CUE sheet files are detected and expanded into track entries.
  *
- * To enable: add -DUSE_CMUS_ID3 to CFLAGS and link cmus_bridge.c + cmus/*.c
+ * To enable: add -DUSE_HCN_TAG to CFLAGS and link hcn_tag_bridge.c + hcn_tag/*.c
  */
-#ifdef USE_CMUS_ID3
-#include "cmus_bridge.h"
+#ifdef USE_HCN_TAG
+#include "hcn_tag_bridge.h"
 #endif
 
 /* ---------- Utility helpers ---------- */
@@ -170,9 +170,9 @@ static void extract_text_frame(const uint8_t *data, uint32_t size,
 
 int music_parse_id3v2(const char *filepath, MusicInfo *info)
 {
-#ifdef USE_CMUS_ID3
+#ifdef USE_HCN_TAG
     /* Delegate to cmus full ID3 parser — supports UTF-16, ID3v1 fallback, genre table */
-    return cmus_bridge_parse_tags(filepath, info);
+    return hcn_tag_bridge_parse_tags(filepath, info);
 #else
     FILE *fp = fopen(filepath, "rb");
     if (!fp) return -1;
@@ -257,7 +257,7 @@ int music_parse_id3v2(const char *filepath, MusicInfo *info)
 
     free(tag_data);
     return 0;
-#endif /* USE_CMUS_ID3 */
+#endif /* USE_HCN_TAG */
 }
 
 /* ---------- Directory scanner ---------- */
@@ -359,10 +359,10 @@ static int scan_dir_recursive(MusicList *list, const char *dir_path,
             /* Recurse into subdirectory */
             scan_dir_recursive(list, fullpath, device_name, depth + 1);
         } else if (S_ISREG(st.st_mode)) {
-#ifdef USE_CMUS_ID3
+#ifdef USE_HCN_TAG
             /* Issue #68: CUE sheet detection — expand .cue files into track entries */
-            if (cmus_bridge_is_cue(entry->d_name)) {
-                int added = cmus_bridge_scan_cue(fullpath, dir_path, list);
+            if (hcn_tag_bridge_is_cue(entry->d_name)) {
+                int added = hcn_tag_bridge_scan_cue(fullpath, dir_path, list);
                 if (added > 0)
                     printf("[MusicScanner] CUE: %d tracks from %s\n", added, entry->d_name);
                 continue;
@@ -392,7 +392,7 @@ static int scan_dir_recursive(MusicList *list, const char *dir_path,
 
             if (strcmp(ext, MUSIC_EXT_MP3) == 0) {
                 if (music_parse_id3v2(fullpath, info) == 0) {
-#ifdef USE_CMUS_ID3
+#ifdef USE_HCN_TAG
                     info->id3_parsed = 2; /* cmus parser (full charset) */
 #else
                     info->id3_parsed = 1; /* built-in ID3v2 parser */
@@ -603,9 +603,9 @@ static int scan_dir_recursive_cancellable(
                 return -2;  /* propagate cancellation up */
             }
         } else if (S_ISREG(st.st_mode)) {
-#ifdef USE_CMUS_ID3
-            if (cmus_bridge_is_cue(entry->d_name)) {
-                int added = cmus_bridge_scan_cue(fullpath, dir_path, list);
+#ifdef USE_HCN_TAG
+            if (hcn_tag_bridge_is_cue(entry->d_name)) {
+                int added = hcn_tag_bridge_scan_cue(fullpath, dir_path, list);
                 if (added > 0)
                     printf("[MusicScanner] CUE: %d tracks from %s\n", added, entry->d_name);
                 continue;
@@ -636,7 +636,7 @@ static int scan_dir_recursive_cancellable(
 
             if (strcmp(ext, MUSIC_EXT_MP3) == 0) {
                 if (music_parse_id3v2(fullpath, info) == 0) {
-#ifdef USE_CMUS_ID3
+#ifdef USE_HCN_TAG
                     info->id3_parsed = 2; /* cmus parser (full charset) */
 #else
                     info->id3_parsed = 1; /* built-in ID3v2 parser */
@@ -807,26 +807,26 @@ int music_db_load_text(MusicList *list, const char *db_path)
 }
 
 /*============================================================================
- * MPD bridge: MusicList ←→ mpd_db_t
+ * MPD bridge: MusicList ←→ hcn_mdb_t
  *
- * Conditionally compiled: requires -DUSE_MPD_DB, libmpd_db_bridge.so, libsqlite3.
+ * Conditionally compiled: requires -DUSE_HCN_MDB, libhcn_mdb_bridge.so, libsqlite3.
  * Not used by the AWTK music player app (music_app.c uses scan-to-MusicList path).
  *==========================================================================*/
 
-#ifdef USE_MPD_DB
-#include "mpd_db/mpd_db_bridge.h"
+#ifdef USE_HCN_MDB
+#include "hcn_mdb/hcn_mdb_bridge.h"
 
 /**
  * Feed one MusicInfo into the MPD database tree.
- * Maps MusicInfo fields to mpd_song_info_t tags:
+ * Maps MusicInfo fields to hcn_mdb_song_t tags:
  *   title    → MPD_TAG_TITLE
  *   artist   → MPD_TAG_ARTIST
  *   album    → MPD_TAG_ALBUM
  *   track_num → MPD_TAG_TRACK
  */
-static int feed_song_to_mpd(mpd_db_t *db, const MusicInfo *m)
+static int feed_song_to_hcn_mdb(hcn_mdb_t *db, const MusicInfo *m)
 {
-    mpd_song_info_t si;
+    hcn_mdb_song_t si;
     memset(&si, 0, sizeof(si));
 
     si.uri = m->filepath;
@@ -850,7 +850,7 @@ static int feed_song_to_mpd(mpd_db_t *db, const MusicInfo *m)
     si.tags[MPD_TAG_ALBUM]  = m->album;
     si.tags[MPD_TAG_TRACK]  = track_str[0] ? track_str : NULL;
 
-    return mpd_db_add_song(db, &si);
+    return hcn_mdb_add_song(db, &si);
 }
 
 /**
@@ -862,7 +862,7 @@ struct load_ctx {
     MusicList *list;
 };
 
-static int mpd_to_musiclist_visitor(const mpd_song_info_t *song, void *user_data)
+static int hcn_mdb_to_musiclist_visitor(const hcn_mdb_song_t *song, void *user_data)
 {
     struct load_ctx *ctx = (struct load_ctx *)user_data;
     MusicList *list = ctx->list;
@@ -922,12 +922,12 @@ static int mpd_to_musiclist_visitor(const mpd_song_info_t *song, void *user_data
 }
 
 /*------------------------------------------------------------------------
- * Public API: music_db_save (via mpd_db_bridge)
+ * Public API: music_db_save (via hcn_mdb_bridge)
  *
- * 1. Open (or create) an mpd_db
+ * 1. Open (or create) an hcn_mdb
  * 2. Clear existing data
- * 3. Feed every MusicInfo into the MPD tree via mpd_db_add_song()
- * 4. mpd_db_save() → triggers DatabaseSaveSqlite → SQLite
+ * 3. Feed every MusicInfo into the MPD tree via hcn_mdb_add_song()
+ * 4. hcn_mdb_save() → triggers DatabaseSaveSqlite → SQLite
  * 5. Close
  *----------------------------------------------------------------------*/
 
@@ -945,28 +945,28 @@ int music_db_save(const MusicList *list, const char *db_path)
         mkdir(dir, 0755);
     }
 
-    mpd_db_t *db = mpd_db_open(db_path);
+    hcn_mdb_t *db = hcn_mdb_open(db_path);
     if (!db) {
-        fprintf(stderr, "[MusicScanner] mpd_db_open failed: %s\n", db_path);
+        fprintf(stderr, "[MusicScanner] hcn_mdb_open failed: %s\n", db_path);
         return -1;
     }
 
-    mpd_db_clear(db);
+    hcn_mdb_clear(db);
 
     int errors = 0;
     for (int i = 0; i < list->count; i++) {
-        if (feed_song_to_mpd(db, &list->items[i]) != 0) {
+        if (feed_song_to_hcn_mdb(db, &list->items[i]) != 0) {
             errors++;
-            fprintf(stderr, "[MusicScanner] mpd_db_add_song failed for: %s\n",
+            fprintf(stderr, "[MusicScanner] hcn_mdb_add_song failed for: %s\n",
                     list->items[i].filepath);
         }
     }
 
-    int ret = mpd_db_save(db);
-    mpd_db_close(db);
+    int ret = hcn_mdb_save(db);
+    hcn_mdb_close(db);
 
     if (ret != 0) {
-        fprintf(stderr, "[MusicScanner] mpd_db_save failed: %s\n", db_path);
+        fprintf(stderr, "[MusicScanner] hcn_mdb_save failed: %s\n", db_path);
         return -1;
     }
 
@@ -976,7 +976,7 @@ int music_db_save(const MusicList *list, const char *db_path)
 }
 
 /*------------------------------------------------------------------------
- * Public API: music_db_load (via mpd_db_bridge)
+ * Public API: music_db_load (via hcn_mdb_bridge)
  *
  * 1. Try to open as MPD/SQLite DB
  * 2. If not a valid DB, fall back to text parser (seamless migration)
@@ -1000,9 +1000,9 @@ int music_db_load(MusicList *list, const char *db_path)
         return music_db_load_text(list, db_path);
     }
 
-    mpd_db_t *db = mpd_db_open(db_path);
+    hcn_mdb_t *db = hcn_mdb_open(db_path);
     if (!db) {
-        fprintf(stderr, "[MusicScanner] mpd_db_open failed for load: %s\n",
+        fprintf(stderr, "[MusicScanner] hcn_mdb_open failed for load: %s\n",
                 db_path);
         return -1;
     }
@@ -1013,11 +1013,11 @@ int music_db_load(MusicList *list, const char *db_path)
     struct load_ctx ctx;
     ctx.list = list;
 
-    int count = mpd_db_visit_all(db, mpd_to_musiclist_visitor, &ctx);
-    mpd_db_close(db);
+    int count = hcn_mdb_visit_all(db, hcn_mdb_to_musiclist_visitor, &ctx);
+    hcn_mdb_close(db);
 
     if (count < 0) {
-        fprintf(stderr, "[MusicScanner] mpd_db_visit_all failed\n");
+        fprintf(stderr, "[MusicScanner] hcn_mdb_visit_all failed\n");
         return -1;
     }
 
@@ -1188,18 +1188,18 @@ int music_db_query_by_filepath(const char *db_path, const char *filepath,
  * Direct scan → MPD tree (requirement #1: no MusicList intermediate)
  *
  * Each discovered audio file is parsed for ID3 tags and immediately
- * fed to mpd_db_add_song(). No malloc/realloc of a flat MusicInfo array.
+ * fed to hcn_mdb_add_song(). No malloc/realloc of a flat MusicInfo array.
  * MPD's C++ STL (std::unique_ptr<Song>, IntrusiveList) manages all memory.
  *==========================================================================*/
 
-struct scan_to_mpd_ctx {
-    mpd_db_t *db;
+struct scan_to_hcn_mdb_ctx {
+    hcn_mdb_t *db;
     const char *device_name;
     int count;
     int errors;
 };
 
-static int scan_dir_to_mpd_recursive(struct scan_to_mpd_ctx *ctx,
+static int scan_dir_to_hcn_mdb_recursive(struct scan_to_hcn_mdb_ctx *ctx,
                                       const char *dir_path, int depth)
 {
     if (depth > MAX_SCAN_DEPTH) return 0;
@@ -1231,7 +1231,7 @@ static int scan_dir_to_mpd_recursive(struct scan_to_mpd_ctx *ctx,
             struct stat nm_st;
             if (stat(nomedia, &nm_st) == 0) continue;
 
-            scan_dir_to_mpd_recursive(ctx, fullpath, depth + 1);
+            scan_dir_to_hcn_mdb_recursive(ctx, fullpath, depth + 1);
         } else if (S_ISREG(st.st_mode)) {
             if (!music_is_audio_file(entry->d_name)) continue;
 
@@ -1247,7 +1247,7 @@ static int scan_dir_to_mpd_recursive(struct scan_to_mpd_ctx *ctx,
 
             if (strcmp(ext, MUSIC_EXT_MP3) == 0) {
                 if (music_parse_id3v2(fullpath, &info) == 0) {
-#ifdef USE_CMUS_ID3
+#ifdef USE_HCN_TAG
                     info.id3_parsed = 2;
 #else
                     info.id3_parsed = 1;
@@ -1274,7 +1274,7 @@ static int scan_dir_to_mpd_recursive(struct scan_to_mpd_ctx *ctx,
                 strncpy(info.album, "Unknown", MUSIC_MAX_TAG_LEN - 1);
 
             /* Feed directly to MPD tree — no MusicList intermediate */
-            mpd_song_info_t si;
+            hcn_mdb_song_t si;
             memset(&si, 0, sizeof(si));
             si.uri = info.filepath;
             si.mtime = st.st_mtime;
@@ -1290,7 +1290,7 @@ static int scan_dir_to_mpd_recursive(struct scan_to_mpd_ctx *ctx,
             si.tags[MPD_TAG_ARTIST] = info.artist;
             si.tags[MPD_TAG_ALBUM]  = info.album;
 
-            if (mpd_db_add_song(ctx->db, &si) == 0) {
+            if (hcn_mdb_add_song(ctx->db, &si) == 0) {
                 ctx->count++;
                 printf("[MusicScanner] [%d] %s - %s (%s) id3=%d\n",
                        ctx->count, info.artist, info.title, info.filepath,
@@ -1305,19 +1305,19 @@ static int scan_dir_to_mpd_recursive(struct scan_to_mpd_ctx *ctx,
     return 0;
 }
 
-int music_scan_to_mpd_db(mpd_db_t *db, const char *dir_path)
+int music_scan_to_hcn_mdb(hcn_mdb_t *db, const char *dir_path)
 {
     if (!db || !dir_path) return -1;
 
     printf("[MusicScanner] Direct scan → MPD tree: %s\n", dir_path);
 
-    struct scan_to_mpd_ctx ctx;
+    struct scan_to_hcn_mdb_ctx ctx;
     ctx.db = db;
     ctx.device_name = dir_path;
     ctx.count = 0;
     ctx.errors = 0;
 
-    int ret = scan_dir_to_mpd_recursive(&ctx, dir_path, 0);
+    int ret = scan_dir_to_hcn_mdb_recursive(&ctx, dir_path, 0);
     if (ret != 0) return -1;
 
     printf("[MusicScanner] Scan complete: %d songs added, %d errors\n",
@@ -1327,8 +1327,8 @@ int music_scan_to_mpd_db(mpd_db_t *db, const char *dir_path)
 
 /*--- Cancellable version ---*/
 
-static int scan_dir_to_mpd_cancellable_recursive(
-        struct scan_to_mpd_ctx *ctx,
+static int scan_dir_to_hcn_mdb_cancellable_recursive(
+        struct scan_to_hcn_mdb_ctx *ctx,
         const char *dir_path, int depth,
         const char *mount_root,
         const volatile int *cancel_flag,
@@ -1382,7 +1382,7 @@ static int scan_dir_to_mpd_cancellable_recursive(
             struct stat nm_st;
             if (stat(nomedia, &nm_st) == 0) continue;
 
-            int ret = scan_dir_to_mpd_cancellable_recursive(
+            int ret = scan_dir_to_hcn_mdb_cancellable_recursive(
                 ctx, fullpath, depth + 1,
                 mount_root, cancel_flag, expected_gen,
                 progress_cb, cb_ctx);
@@ -1401,7 +1401,7 @@ static int scan_dir_to_mpd_cancellable_recursive(
 
             if (strcmp(ext, MUSIC_EXT_MP3) == 0) {
                 if (music_parse_id3v2(fullpath, &info) == 0) {
-#ifdef USE_CMUS_ID3
+#ifdef USE_HCN_TAG
                     info.id3_parsed = 2;
 #else
                     info.id3_parsed = 1;
@@ -1424,7 +1424,7 @@ static int scan_dir_to_mpd_cancellable_recursive(
             if (info.album[0] == '\0')
                 strncpy(info.album, "Unknown", MUSIC_MAX_TAG_LEN - 1);
 
-            mpd_song_info_t si;
+            hcn_mdb_song_t si;
             memset(&si, 0, sizeof(si));
             si.uri = info.filepath;
             si.mtime = st.st_mtime;
@@ -1440,7 +1440,7 @@ static int scan_dir_to_mpd_cancellable_recursive(
             si.tags[MPD_TAG_ARTIST] = info.artist;
             si.tags[MPD_TAG_ALBUM]  = info.album;
 
-            if (mpd_db_add_song(ctx->db, &si) == 0)
+            if (hcn_mdb_add_song(ctx->db, &si) == 0)
                 ctx->count++;
             else
                 ctx->errors++;
@@ -1451,8 +1451,8 @@ static int scan_dir_to_mpd_cancellable_recursive(
     return 0;
 }
 
-int music_scan_to_mpd_db_cancellable(
-        mpd_db_t *db,
+int music_scan_to_hcn_mdb_cancellable(
+        hcn_mdb_t *db,
         const char *dir_path,
         const volatile int *cancel_flag,
         int expected_gen,
@@ -1464,13 +1464,13 @@ int music_scan_to_mpd_db_cancellable(
     printf("[MusicScanner] Direct cancellable scan → MPD tree: %s (gen=%d)\n",
            dir_path, expected_gen);
 
-    struct scan_to_mpd_ctx ctx;
+    struct scan_to_hcn_mdb_ctx ctx;
     ctx.db = db;
     ctx.device_name = dir_path;
     ctx.count = 0;
     ctx.errors = 0;
 
-    int ret = scan_dir_to_mpd_cancellable_recursive(
+    int ret = scan_dir_to_hcn_mdb_cancellable_recursive(
         &ctx, dir_path, 0,
         dir_path, cancel_flag, expected_gen,
         progress_cb, cb_ctx);
@@ -1497,7 +1497,7 @@ int music_scan_to_mpd_db_cancellable(
  * 内存占用: 20 * sizeof(MusicInfo) ≈ 50KB, 而非 10000 * 2.5KB = 25MB
  *==========================================================================*/
 
-static int page_visitor(const mpd_song_info_t *song, void *user_data)
+static int page_visitor(const hcn_mdb_song_t *song, void *user_data)
 {
     MusicList *list = (MusicList *)user_data;
 
@@ -1553,7 +1553,7 @@ static int page_visitor(const mpd_song_info_t *song, void *user_data)
     return 0;
 }
 
-int music_db_load_page(mpd_db_t *db, int page, int page_size, MusicList *list)
+int music_db_load_page(hcn_mdb_t *db, int page, int page_size, MusicList *list)
 {
     if (!db || !list || page < 0 || page_size <= 0) return -1;
 
@@ -1561,7 +1561,7 @@ int music_db_load_page(mpd_db_t *db, int page, int page_size, MusicList *list)
     list->vec.clear();
     list->sync_view();
 
-    int visited = mpd_db_visit_page(db, page, page_size, page_visitor, list);
+    int visited = hcn_mdb_visit_page(db, page, page_size, page_visitor, list);
 
     list->state = SCAN_DONE;
     printf("[MusicScanner] Page %d loaded: %d songs (page_size=%d)\n",
@@ -1569,22 +1569,22 @@ int music_db_load_page(mpd_db_t *db, int page, int page_size, MusicList *list)
     return visited;
 }
 
-int music_db_get_total_count(mpd_db_t *db)
+int music_db_get_total_count(hcn_mdb_t *db)
 {
     if (!db) return 0;
-    return mpd_db_song_count(db);
+    return hcn_mdb_song_count(db);
 }
 
-#endif /* USE_MPD_DB */
+#endif /* USE_HCN_MDB */
 
 /*============================================================================
- * Fallback stubs when USE_MPD_DB is NOT defined.
+ * Fallback stubs when USE_HCN_MDB is NOT defined.
  *
  * The header unconditionally declares music_db_save() / music_db_load(),
  * so we must provide an implementation even without the MPD bridge.
  * These simply delegate to the legacy text-file functions.
  *==========================================================================*/
-#ifndef USE_MPD_DB
+#ifndef USE_HCN_MDB
 
 int music_db_save(const MusicList *list, const char *db_path)
 {
@@ -1596,4 +1596,4 @@ int music_db_load(MusicList *list, const char *db_path)
     return music_db_load_text(list, db_path);
 }
 
-#endif /* !USE_MPD_DB */
+#endif /* !USE_HCN_MDB */

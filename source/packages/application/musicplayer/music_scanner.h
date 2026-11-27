@@ -19,10 +19,10 @@
 extern "C" {
 #endif
 
-/* Forward declaration — full definition in mpd_db_bridge.h */
-#ifndef MPD_DB_TYPE_DEFINED
-#define MPD_DB_TYPE_DEFINED
-typedef struct mpd_db mpd_db_t;
+/* Forward declaration — full definition in hcn_mdb_bridge.h */
+#ifndef HCN_MDB_TYPE_DEFINED
+#define HCN_MDB_TYPE_DEFINED
+typedef struct hcn_mdb hcn_mdb_t;
 #endif
 
 /* Maximum counts */
@@ -216,8 +216,8 @@ int music_db_load_text(MusicList *list, const char *db_path);
 /**
  * Save music list to database via MPD bridge.
  *
- * Data path: MusicList → mpd_db_add_song() → MPD tree
- *                      → mpd_db_save() → DatabaseSaveSqlite → SQLite
+ * Data path: MusicList → hcn_mdb_add_song() → MPD tree
+ *                      → hcn_mdb_save() → DatabaseSaveSqlite → SQLite
  *
  * - Single transaction for atomicity (10000 songs ~200ms)
  * - WAL journal mode for crash safety
@@ -290,20 +290,20 @@ int music_db_query_by_filepath(const char *db_path, const char *filepath,
 /**
  * Scan directory and feed results directly into MPD database tree.
  * No MusicList intermediate array — each discovered song is immediately
- * passed to mpd_db_add_song(). Memory is managed by MPD's C++ STL internals.
+ * passed to hcn_mdb_add_song(). Memory is managed by MPD's C++ STL internals.
  *
- * @param db           MPD database handle (from mpd_db_open)
+ * @param db           MPD database handle (from hcn_mdb_open)
  * @param dir_path     Root scan path (e.g. "/mnt/usb0")
  * @return Number of songs added, -1 on error
  */
-int music_scan_to_mpd_db(mpd_db_t *db, const char *dir_path);
+int music_scan_to_hcn_mdb(hcn_mdb_t *db, const char *dir_path);
 
 /**
- * Cancellable version of music_scan_to_mpd_db.
+ * Cancellable version of music_scan_to_hcn_mdb.
  * Same semantics as music_scan_directory_cancellable but feeds MPD tree directly.
  */
-int music_scan_to_mpd_db_cancellable(
-        mpd_db_t *db,
+int music_scan_to_hcn_mdb_cancellable(
+        hcn_mdb_t *db,
         const char *dir_path,
         const volatile int *cancel_flag,
         int expected_gen,
@@ -326,12 +326,12 @@ int music_scan_to_mpd_db_cancellable(
  * @param list       Output list (count will be set to actual songs on this page)
  * @return songs on this page (0 = past end), -1 on error
  */
-int music_db_load_page(mpd_db_t *db, int page, int page_size, MusicList *list);
+int music_db_load_page(hcn_mdb_t *db, int page, int page_size, MusicList *list);
 
 /**
  * Get total song count in database (for calculating total pages).
  */
-int music_db_get_total_count(mpd_db_t *db);
+int music_db_get_total_count(hcn_mdb_t *db);
 
 #ifdef __cplusplus
 }

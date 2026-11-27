@@ -36,8 +36,8 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 
 Other third-party components in this package tree
-  cmus (awtk_app/src/cmus)       GPL-2.0 / GPL-2.0-or-later   linked into libmusicplayer.so
-  MPD  (awtk_app/src/mpd_db)     GPL-2.0-or-later, BSD-2, LGPL-2.1, ISC   built only with -DUSE_MPD_DB
+  cmus (awtk_app/src/hcn_tag, was cmus)   GPL-2.0 / GPL-2.0-or-later   linked into libmusicplayer.so
+  MPD  (awtk_app/src/hcn_mdb, was mpd_db) GPL-2.0-or-later, BSD-2, LGPL-2.1, ISC   built only with -DUSE_HCN_MDB
   SQLite (awtk_app/src/sqlite3)  public domain
   stb_image / stb_image_write    public domain
   FFmpeg, ALSA                   system libraries, linked dynamically

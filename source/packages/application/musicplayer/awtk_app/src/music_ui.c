@@ -15,7 +15,7 @@
  *   #56  Search UI tab + input
  *   #57  Album art display from ID3 APIC
  *   #60  Multi-line lyrics (5 lines with highlight)
- *   #67  cmus_bridge ID3 integration (via music_scanner.c USE_CMUS_ID3)
+ *   #67  hcn_tag_bridge ID3 integration (via music_scanner.c USE_HCN_TAG)
  *
  * Copyright (C) AutoChips Inc. All rights reserved.
  */
