@@ -1,0 +1,6 @@
+{
+    global:
+        hal_music_*;
+    local:
+        *;
+};

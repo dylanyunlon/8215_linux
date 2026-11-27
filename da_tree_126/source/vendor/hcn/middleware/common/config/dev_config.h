@@ -116,6 +116,9 @@ extern "C" {
 #ifndef MW_MSG_MANAGE_ENABLE
 #define MW_MSG_MANAGE_ENABLE 1
 #endif
+#ifndef MW_MUSIC_ENABLE
+#define MW_MUSIC_ENABLE 0
+#endif
 #ifndef MW_MSG_POLL_MS
 #define MW_MSG_POLL_MS 500
 #endif

@@ -22,6 +22,9 @@
 #if MW_MSG_MANAGE_ENABLE
 #include "msg_manage.h"
 #endif
+#if MW_MUSIC_ENABLE
+#include "music_mw.h"
+#endif
 #if MW_MILEAGE_MAINTENCE_ENABLE
 #include "mw_mileage_maintence.h"
 #endif
@@ -76,6 +79,11 @@ int mw_init(void) {
 #if MW_MSG_MANAGE_ENABLE
     if (msg_manage_init() != 0) {
         mw_log_error("msg_manage_init failed!\n");
+    }
+#endif
+#if MW_MUSIC_ENABLE
+    if (music_mw_init() != 0) {
+        mw_log_error("music_mw_init failed!\n");
     }
 #endif
 #if MW_MILEAGE_MAINTENCE_ENABLE

@@ -43,6 +43,8 @@ LIB_MW_PUBLIC_HEADERS += module/dualarm/dualarm.h
 # DVR / radio 业务门面公共头；HAL 头只在 middleware 内部使用
 LIB_MW_PUBLIC_HEADERS += module/dvr/dvr_mw.h
 LIB_MW_PUBLIC_HEADERS += module/radio/radio_mw.h
+LIB_MW_PUBLIC_HEADERS += hal/include/hal_music.h
+LIB_MW_PUBLIC_HEADERS += module/music/music_mw.h
 
 define LIB_MW_BUILD_CMDS
 	# 同轮编出纯 C 库与厂商 C++ HAL 库；DIRECTRENDER_INC 只给后者使用

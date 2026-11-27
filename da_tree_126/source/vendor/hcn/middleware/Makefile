@@ -125,6 +125,7 @@ SRCS := \
     hal/dualarm/hal_dualarm_linux.c \
     module/dvr/dvr_mw.c \
     module/radio/radio_mw.c \
+    module/music/music_mw.c \
     hal/dvr/hal_dvr_sw.c \
 #   mcu_comm/mcu_comm.c \
 #   mcu_comm/protocol.c \

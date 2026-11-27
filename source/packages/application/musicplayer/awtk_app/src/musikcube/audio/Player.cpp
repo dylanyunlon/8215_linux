@@ -8,6 +8,7 @@
 #include "Player.h"
 
 #include <algorithm>
+#include <stdexcept>
 #include <cmath>
 
 #define MAX_PREBUFFER_QUEUE_COUNT 8

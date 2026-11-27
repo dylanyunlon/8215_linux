@@ -55,9 +55,10 @@ public:
         cv.notify_all();
     }
 
-    void WaitUntilDrained() {
+    bool WaitUntilDrained(const std::atomic<bool>& quit, int timeoutMs) {
         std::unique_lock<std::mutex> lock(mtx);
-        cv.wait(lock, [this]{ return pending <= 0; });
+        return cv.wait_for(lock, std::chrono::milliseconds(timeoutMs),
+                           [this, &quit]{ return pending <= 0 || quit.load(); });
     }
 
     void Submitted() {
@@ -88,6 +89,8 @@ struct SoftPlayerContext {
     std::condition_variable pauseCv;
 
     std::string currentPath;
+    SimpleBufferProvider provider;
+    Buffer buffer;
 };
 
 static void notify_state(SoftPlayerContext* ctx, SoftPlayerState s) {
@@ -121,13 +124,18 @@ static void playback_thread(SoftPlayerContext* ctx, std::string filepath) {
     printf("[SoftPlayer] Duration: %.1f sec\n", ctx->duration.load());
 
     /* 3. Decode + output loop */
-    Buffer buffer;
+    Buffer& buffer = ctx->buffer;
     buffer.SetSampleRate(44100);
     buffer.SetChannels(2);
     buffer.SetSamples(4096);
 
-    SimpleBufferProvider provider;
+    SimpleBufferProvider& provider = ctx->provider;
+    {
+        std::lock_guard<std::mutex> plock(provider.mtx);
+        provider.pending = 0;
+    }
     bool started = false;
+    bool failed = false;
 
     notify_state(ctx, SOFT_STATE_PLAYING);
 
@@ -179,6 +187,7 @@ static void playback_thread(SoftPlayerContext* ctx, std::string filepath) {
 
             if (result == OutputState::FormatError) {
                 fprintf(stderr, "[SoftPlayer] ALSA format error\n");
+                failed = true;
                 notify_state(ctx, SOFT_STATE_ERROR);
                 break;
             }
@@ -198,18 +207,23 @@ static void playback_thread(SoftPlayerContext* ctx, std::string filepath) {
              * decoding the next one.  Without this the decode loop runs
              * at CPU speed (270s file decoded in 15s) and overwhelms the
              * output queue, causing XRUN and silence. */
-            provider.WaitUntilDrained();
+            if (!provider.WaitUntilDrained(ctx->quit, 3000)) {
+                fprintf(stderr, "[SoftPlayer] audio device stalled\n");
+                failed = true;
+                notify_state(ctx, SOFT_STATE_ERROR);
+                break;
+            }
         }
     }
 
     /* Drain remaining audio */
-    if (!ctx->quit.load() && ctx->output) {
-        provider.WaitUntilDrained();
+    if (!failed && !ctx->quit.load() && ctx->output) {
+        provider.WaitUntilDrained(ctx->quit, 3000);
         ctx->output->Drain();
     }
 
     /* Final state */
-    if (!ctx->quit.load()) {
+    if (!failed && !ctx->quit.load()) {
         notify_state(ctx, SOFT_STATE_STOPPED);
     }
 
