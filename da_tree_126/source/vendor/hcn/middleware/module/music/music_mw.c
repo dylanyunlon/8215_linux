@@ -315,7 +315,7 @@ int music_mw_init(void)
     memset(&cfg, 0, sizeof(cfg));
     cfg.size = sizeof(cfg);
     cfg.backend = HAL_MUSIC_BACKEND_AUTO;
-    cfg.alsa_dev = NULL;
+    cfg.audio_dev = NULL;
     cfg.cb = on_hal_event;
     cfg.cb_user = NULL;
     g.hal = hal_music_open(&cfg, &err);

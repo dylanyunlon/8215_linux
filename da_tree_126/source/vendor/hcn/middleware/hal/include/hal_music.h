@@ -56,7 +56,7 @@ typedef struct hal_music hal_music_t;
 typedef struct {
     uint32_t             size;
     hal_music_backend_t  backend;
-    const char*          alsa_dev;
+    const char*          audio_dev;
     hal_music_event_cb_t cb;
     void*                cb_user;
 } hal_music_cfg_t;
