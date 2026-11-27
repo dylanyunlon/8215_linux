@@ -73,8 +73,21 @@ LDFLAGS    += -lavformat -lavcodec -lavutil -lswresample
 LDFLAGS    += -lasound
 LDFLAGS    += -lpthread -lm -ldl -lz -latomic
 
+HCN_MUSIC_HAL_BUILD ?= 0
+HCN_MUSIC_HAL_SO    = hcn_music_hal/libhcn_music_hal.so
+
 # Rules
+ifeq ($(HCN_MUSIC_HAL_BUILD),1)
+all: $(TARGET) $(HCN_MUSIC_HAL_SO)
+else
 all: $(TARGET)
+endif
+
+$(HCN_MUSIC_HAL_SO): FORCE
+	CXXFLAGS="--sysroot=$(SYSROOT_DIR)" LDFLAGS="--sysroot=$(SYSROOT_DIR) -L$(SYSROOT_DIR)/usr/lib" \
+		$(MAKE) -C hcn_music_hal CXX="$(CC)" TOPDIR="$(TOPDIR)" HAL_MUSIC_HW=0
+
+FORCE:
 
 $(TARGET): $(OBJS)
 	$(CC) $(OBJS) -o $@ $(LDFLAGS)
@@ -113,10 +126,11 @@ $(TARGET): $(OBJS)
 
 clean:
 	rm -f $(OBJS) $(TARGET)
+	-$(MAKE) -C hcn_music_hal clean
 
 install: $(TARGET)
 	install -m 0755 -D $(TARGET) $(STAGING_DIR)/usr/lib/$(TARGET)
 	install -m 0644 -D music_scanner.h $(STAGING_DIR)/usr/include/music_scanner.h
 	install -m 0644 -D music_player.h $(STAGING_DIR)/usr/include/music_player.h
 
-.PHONY: all clean install
+.PHONY: all clean install FORCE
