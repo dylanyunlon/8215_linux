@@ -52,7 +52,7 @@ typedef enum {
     MW_MOD_SOUND,        ///< 场景音效引擎(事件→音效映射+优先级, 占位)
     MW_MOD_NOTIFY,       ///< 消息通知服务(消息队列+优先级+5s, 占位)
     MW_MOD_FAULT,        ///< 故障管理(故障码登记/分级/清除, 占位)
-    MW_MOD_MUSIC,        ///< 本地音乐(hal_music + 播放列表/模式/回退)
+    MW_MOD_MUSIC,
     MW_MOD_ID_MAX
 } mw_module_id_e;
 

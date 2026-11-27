@@ -7,7 +7,8 @@ CC          ?= gcc
 
 HAL_DIR     := $(CURDIR)
 HAL_INC     ?= $(HAL_DIR)/../include
-APP_SRC     ?= $(CURDIR)/../../../../../../../source/packages/application/musicplayer/awtk_app/src
+TOPDIR      ?= $(abspath $(CURDIR)/../../../../../..)
+APP_SRC     ?= $(TOPDIR)/source/packages/application/musicplayer/awtk_app/src
 ENGINE_SRC  ?= $(APP_SRC)/hcn_audio
 BUILD       ?= build
 
