@@ -128,6 +128,36 @@ static void fill_track(hcn_music_track_t *t, const MusicInfo *m, int32_t device_
     snprintf(t->album, sizeof(t->album), "%s", m->album);
 }
 
+static const MusicInfo *validated_current(const music_app_state_t *st)
+{
+    const MusicInfo *ci;
+    const storage_device_state_t *dv;
+    const MusicList *list;
+    const MusicInfo *items;
+    int cnt;
+    uintptr_t a, lo, hi;
+
+    if (!st)
+        return NULL;
+    ci = *(const MusicInfo *volatile *)&st->current_info;
+    if (!ci)
+        return NULL;
+    dv = music_app_get_device(st->current_device_idx);
+    list = dv ? dv->music_list : NULL;
+    if (!list)
+        return NULL;
+    items = *(const MusicInfo *volatile *)&list->items;
+    cnt = *(volatile const int *)&list->count;
+    if (!items || cnt <= 0)
+        return NULL;
+    a = (uintptr_t)ci;
+    lo = (uintptr_t)items;
+    hi = lo + (uintptr_t)cnt * sizeof(MusicInfo);
+    if (a < lo || a >= hi)
+        return NULL;
+    return ci;
+}
+
 int hcn_music_abi_check(int header_version)
 {
     return header_version == HCN_MUSIC_ABI_VERSION ? HCN_MUSIC_OK : HCN_MUSIC_EINVAL;
@@ -359,6 +389,7 @@ int hcn_music_set_mode(hcn_music_t *h, hcn_music_mode_t mode)
 int hcn_music_get_status(hcn_music_t *h, hcn_music_status_t *out)
 {
     const music_app_state_t *st;
+    const MusicInfo *cur;
     if (!is_handle(h) || !out || out->size != sizeof(*out))
         return HCN_MUSIC_EINVAL;
     st = music_app_get_state();
@@ -376,9 +407,10 @@ int hcn_music_get_status(hcn_music_t *h, hcn_music_status_t *out)
     out->backend = HCN_MUSIC_BACKEND_NONE;
     out->queue_kind = (int32_t)st->playlist_type;
     out->device_id = st->current_device_idx;
-    if (st->current_info) {
-        fill_track(&out->track, st->current_info, st->current_device_idx);
-        if (music_app_is_favorite())
+    cur = validated_current(st);
+    if (cur) {
+        fill_track(&out->track, cur, out->device_id);
+        if (favorite_contains(out->track.path))
             out->track.flags |= HCN_MUSIC_TRK_FAVORITE;
     }
     return HCN_MUSIC_OK;
@@ -580,8 +612,9 @@ int hcn_music_query_count(const hcn_music_query_t *q)
 static int query_fill(hcn_music_query_t *q, int index, hcn_music_track_t *out)
 {
     const MusicInfo *m;
+    const MusicInfo *items;
     MusicList *list;
-    int rc = HCN_MUSIC_OK, dev = -1, i;
+    int rc = HCN_MUSIC_OK, dev = -1, i, cnt;
 
     if (q->scope == HCN_MUSIC_SCOPE_FAVORITES) {
         if (index < 0 || index >= q->count)
@@ -603,10 +636,12 @@ static int query_fill(hcn_music_query_t *q, int index, hcn_music_track_t *out)
     list = device_list(q->device_id, &dev, &rc);
     if (!list)
         return rc;
+    items = *(const MusicInfo *volatile *)&list->items;
+    cnt = *(volatile const int *)&list->count;
     i = q->idx ? q->idx[index] : index;
-    if (i < 0 || i >= list->count)
+    if (!items || i < 0 || i >= cnt)
         return HCN_MUSIC_ENOENT;
-    fill_from_info(out, &list->items[i], dev, q->flags);
+    fill_from_info(out, &items[i], dev, q->flags);
     return HCN_MUSIC_OK;
 }
 
@@ -873,7 +908,7 @@ int hcn_music_toggle_favorite(hcn_music_t *h)
 {
     if (!is_handle(h))
         return HCN_MUSIC_EINVAL;
-    if (!music_app_get_state()->current_info)
+    if (!validated_current(music_app_get_state()))
         return HCN_MUSIC_ENOENT;
     return music_app_toggle_favorite() ? 1 : 0;
 }
@@ -919,6 +954,7 @@ static const char *sniff_mime(const uint8_t *d, size_t n)
 int hcn_music_get_art(const char *path, uint8_t **data, size_t *size, const char **mime)
 {
     const music_app_state_t *st;
+    const MusicInfo *cur_info;
     uint8_t *buf = NULL;
     int sz = 0;
 
@@ -930,7 +966,8 @@ int hcn_music_get_art(const char *path, uint8_t **data, size_t *size, const char
         *mime = NULL;
 
     st = music_app_get_state();
-    if (st && st->current_info && strcmp(st->current_info->filepath, path) == 0) {
+    cur_info = validated_current(st);
+    if (cur_info && strcmp(cur_info->filepath, path) == 0) {
         const uint8_t *cur = NULL;
         int cs = 0;
         if (music_app_get_album_art(&cur, &cs) != 0 || !cur || cs <= 0)
@@ -984,11 +1021,11 @@ struct hcn_music_lyrics {
 
 hcn_music_lyrics_t *hcn_music_lyrics_open(const char *track_path)
 {
-    const music_app_state_t *st = music_app_get_state();
+    const MusicInfo *cur_info = validated_current(music_app_get_state());
     const lrc_data_t *src;
     hcn_music_lyrics_t *l;
 
-    if (!track_path || !st || !st->current_info || strcmp(st->current_info->filepath, track_path) != 0)
+    if (!track_path || !cur_info || strcmp(cur_info->filepath, track_path) != 0)
         return NULL;
     src = music_app_get_lyrics();
     if (!src || src->count <= 0 || !src->lines)

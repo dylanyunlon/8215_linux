@@ -21,5 +21,7 @@ void fake_set_state(PlayerState s);
 void fake_set_device(int mounted, int scanning, int scan_done, int count);
 void fake_set_queue_kind(int kind);
 void fake_set_device_type(int type);
+void fake_set_current_ptr(const MusicInfo *p);
+void fake_set_list_items(int use_items);
 
 #endif

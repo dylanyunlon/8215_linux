@@ -12,7 +12,7 @@ fake_counters_t fake;
 
 static music_app_ui_callback_t g_cb;
 static music_app_state_t g_state;
-static MusicInfo g_info;
+static MusicInfo g_items[4];
 static MusicList g_ml;
 static storage_device_state_t g_dev;
 
@@ -42,7 +42,7 @@ void fake_reset(void)
 {
     memset(&fake, 0, sizeof(fake));
     memset(&g_state, 0, sizeof(g_state));
-    memset(&g_info, 0, sizeof(g_info));
+    memset(g_items, 0, sizeof(g_items));
     memset(&g_ml, 0, sizeof(g_ml));
     memset(&g_dev, 0, sizeof(g_dev));
     g_cb = NULL;
@@ -51,24 +51,32 @@ void fake_reset(void)
 
 void fake_set_playing(int index, int pos, int dur)
 {
+    MusicInfo *m = &g_items[0];
     g_state.player_state = PLAYER_STATE_PLAYING;
     g_state.current_position_ms = pos;
     g_state.current_duration_ms = dur;
     g_state.play_mode = PLAY_MODE_REPEAT_ALL;
     g_state.current_device_idx = 0;
-    g_info.uid = 77;
-    g_info.duration_ms = dur;
-    g_info.track_num = 5;
-    g_info.file_size = 4096;
-    g_info.id3_parsed = 1;
-    strcpy(g_info.title, "Title");
-    strcpy(g_info.artist, "Artist");
-    strcpy(g_info.album, "Album");
-    strcpy(g_info.filepath, "/mnt/usb/a/b.mp3");
-    strcpy(g_info.folder_path, "/mnt/usb/a");
-    g_state.current_info = &g_info;
+    m->uid = 77;
+    m->duration_ms = dur;
+    m->track_num = 5;
+    m->file_size = 4096;
+    m->id3_parsed = 1;
+    strcpy(m->title, "Title");
+    strcpy(m->artist, "Artist");
+    strcpy(m->album, "Album");
+    strcpy(m->filepath, "/mnt/usb/a/b.mp3");
+    strcpy(m->folder_path, "/mnt/usb/a");
+    g_state.current_info = m;
+    g_ml.items = g_items;
+    if (g_ml.count < 4)
+        g_ml.count = 4;
+    g_dev.music_list = &g_ml;
     fake.cur_idx = index;
 }
+
+void fake_set_current_ptr(const MusicInfo *p) { g_state.current_info = p; }
+void fake_set_list_items(int use_items) { g_ml.items = use_items ? g_items : NULL; }
 
 void fake_set_state(PlayerState s)
 {
@@ -83,6 +91,7 @@ void fake_set_device(int mounted, int scanning, int scan_done, int count)
     strcpy(g_dev.mount_point, "/mnt/usb");
     strcpy(g_dev.volume_uuid, "UUID-1");
     g_ml.count = count;
+    g_ml.items = g_items;
     g_dev.music_list = &g_ml;
 }
 
@@ -148,7 +157,7 @@ void music_app_play_group(const music_group_t *g, int index) { (void)g; (void)in
 const lrc_data_t *music_app_get_lyrics(void) { return NULL; }
 int music_app_get_album_art(const uint8_t **d, int *s) { (void)d; (void)s; return -1; }
 int music_app_extract_art(const char *p, uint8_t **d, int *s) { (void)p; (void)d; (void)s; fake.extract_calls++; return -1; }
-bool favorite_contains(const char *p) { (void)p; return false; }
+bool favorite_contains(const char *p) { (void)p; return fake.is_fav != 0; }
 bool favorite_add(const MusicInfo *m) { (void)m; return false; }
 bool favorite_remove(const char *p) { (void)p; return false; }
 void favorite_save(void) {}

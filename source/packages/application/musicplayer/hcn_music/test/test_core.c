@@ -5,6 +5,7 @@
 #include "fake_music_app.h"
 
 #include <pthread.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -355,6 +356,61 @@ static void test_status_kinds_and_actions(void)
     hcn_music_close(h);
 }
 
+static void test_current_validation(void)
+{
+    int err;
+    hcn_music_t *h;
+    hcn_music_status_t st;
+    hcn_music_lyrics_t *l;
+    uint8_t *data = (uint8_t *)1;
+    size_t sz = 5;
+    MusicInfo outside;
+
+    fake_reset();
+    h = open_default(&err);
+    CHECK(h != NULL);
+    memset(&outside, 0, sizeof(outside));
+    strcpy(outside.filepath, "/mnt/usb/a/b.mp3");
+
+    fake_set_playing(0, 1000, 5000);
+    st.size = sizeof(st);
+    CHECK(hcn_music_get_status(h, &st) == 0 && strcmp(st.track.title, "Title") == 0);
+
+    fake_set_current_ptr(NULL);
+    st.size = sizeof(st);
+    CHECK(hcn_music_get_status(h, &st) == 0 && st.track.path[0] == '\0' && st.state == HCN_MUSIC_ST_PLAYING);
+    CHECK(hcn_music_toggle_favorite(h) == HCN_MUSIC_ENOENT);
+
+    fake_set_current_ptr((const MusicInfo *)(uintptr_t)0x10);
+    st.size = sizeof(st);
+    CHECK(hcn_music_get_status(h, &st) == 0 && st.track.path[0] == '\0');
+    CHECK(hcn_music_toggle_favorite(h) == HCN_MUSIC_ENOENT);
+    CHECK(hcn_music_lyrics_open("/mnt/usb/a/b.mp3") == NULL);
+    CHECK(hcn_music_get_art("/mnt/usb/a/b.mp3", &data, &sz, NULL) == HCN_MUSIC_ENOENT && data == NULL);
+
+    fake_set_current_ptr(&outside);
+    st.size = sizeof(st);
+    CHECK(hcn_music_get_status(h, &st) == 0 && st.track.path[0] == '\0');
+    l = hcn_music_lyrics_open("/mnt/usb/a/b.mp3");
+    CHECK(l == NULL);
+
+    fake_set_playing(0, 1000, 5000);
+    fake_set_list_items(0);
+    st.size = sizeof(st);
+    CHECK(hcn_music_get_status(h, &st) == 0 && st.track.path[0] == '\0');
+    fake_set_list_items(1);
+    st.size = sizeof(st);
+    CHECK(hcn_music_get_status(h, &st) == 0 && strcmp(st.track.title, "Title") == 0);
+
+    fake.is_fav = 1;
+    st.size = sizeof(st);
+    CHECK(hcn_music_get_status(h, &st) == 0 && (st.track.flags & HCN_MUSIC_TRK_FAVORITE));
+    fake.is_fav = 0;
+    st.size = sizeof(st);
+    CHECK(hcn_music_get_status(h, &st) == 0 && !(st.track.flags & HCN_MUSIC_TRK_FAVORITE));
+    hcn_music_close(h);
+}
+
 static void test_manual_poll(void)
 {
     hcn_music_cfg_t cfg;
@@ -495,6 +551,7 @@ int main(void)
     test_status();
     test_status_kinds_and_actions();
     test_manual_poll();
+    test_current_validation();
     test_close_from_callback();
     test_unsupported_and_edges();
     printf("hcn_music core: %d checks, %d failed\n", g_checks, g_fail);

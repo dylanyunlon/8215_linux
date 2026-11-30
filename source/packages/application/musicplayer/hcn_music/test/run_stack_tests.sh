@@ -13,7 +13,8 @@ grep -q music_list_append "$MP/music_scanner.h" && DEFS="$DEFS -DHCN_HAVE_MUSIC_
 case $MODE in
     plain) SAN="" ;;
     asan) SAN="-fsanitize=address,undefined -fsanitize-recover=address -fno-sanitize-recover=undefined" ;;
-    *) echo "mode: plain|asan"; exit 2 ;;
+    tsan) SAN="-fsanitize=thread" ;;
+    *) echo "mode: plain|asan|tsan"; exit 2 ;;
 esac
 CSRC="$HERE/../hcn_music_core.c $ADAPTER/src/music_adapter.c $ADAPTER/src/music_mainloop.c \
       $APP/music_app.c $APP/favorite_manager.c $APP/hcn_tag_bridge.c \
@@ -47,6 +48,19 @@ for m in re.finditer(r"ERROR: AddressSanitizer: (\S+)(.*?)\n\n", log, re.S):
     else:
         unexpected += 1
         print("UNEXPECTED ASan:", m.group(1))
+if mode == "tsan":
+    shell = other = 0
+    for m in re.finditer(r"WARNING: ThreadSanitizer: data race.*?\n=+\n", log, re.S):
+        if "hcn_music_core.c" in m.group(0):
+            shell += 1
+            if shell <= 3:
+                print("TSAN race involving the shell:")
+                for ln in m.group(0).splitlines()[:14]:
+                    print("   " + ln[:150])
+        else:
+            other += 1
+    print("tsan: races involving hcn_music_core.c: %d, races inside music_app/scanner only: %d" % (shell, other))
+    sys.exit(1 if shell else 0)
 ub = re.findall(r"runtime error: .*", log)
 leaks = re.findall(r"(?:Direct|Indirect) leak of \d+ byte\(s\).*?\n((?:\s+#\d+.*\n)+)", log)
 unexpected_leaks = [l for l in leaks if "post_ui_event" not in l]

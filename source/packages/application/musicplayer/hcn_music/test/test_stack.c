@@ -549,6 +549,85 @@ static void test_transport(void)
     CHECK(hcn_music_get_status(H, &st) == 0 && st.state == HCN_MUSIC_ST_STOPPED);
 }
 
+static void *status_hammer(void *arg)
+{
+    volatile int *stop = (volatile int *)arg;
+    hcn_music_status_t st;
+    hcn_music_track_t tr;
+    hcn_music_query_t *qq = NULL;
+    int n = 0;
+
+    hcn_music_query_open(H, HCN_MUSIC_SCOPE_QUEUE, NULL, HCN_MUSIC_DEVICE_ANY, 0, &qq);
+    while (!*stop) {
+        st.size = sizeof(st);
+        hcn_music_get_status(H, &st);
+        if (qq)
+            hcn_music_query_get(qq, n++ % 5, &tr);
+    }
+    hcn_music_query_close(qq);
+    return NULL;
+}
+
+static void gui_iteration(hcn_music_query_t *qq, int *n)
+{
+    hcn_music_status_t st;
+    hcn_music_track_t tr;
+    uint8_t *data;
+    size_t sz;
+    int k;
+
+    for (k = 0; k < 8; k++) {
+        hcn_music_poll(H);
+        st.size = sizeof(st);
+        if (hcn_music_get_status(H, &st) == 0 && st.track.path[0]) {
+            hcn_music_lyrics_close(hcn_music_lyrics_open(st.track.path));
+            if (hcn_music_get_art(st.track.path, &data, &sz, NULL) == 0)
+                hcn_music_free(data);
+        }
+        if (qq)
+            hcn_music_query_get(qq, (*n)++ % 5, &tr);
+    }
+}
+
+static void test_status_race(void)
+{
+    pthread_t th;
+    volatile int stop = 0;
+    hcn_music_status_t st;
+    hcn_music_query_t *qq = NULL;
+    int i, n = 0;
+
+    if (g_manual) {
+        __atomic_store_n(&g_pump_run, 0, __ATOMIC_RELEASE);
+        pthread_join(g_pump, NULL);
+        hcn_music_query_open(H, HCN_MUSIC_SCOPE_QUEUE, NULL, HCN_MUSIC_DEVICE_ANY, 0, &qq);
+        for (i = 0; i < 4000; i++) {
+            hcn_music_play(H, i % 5);
+            gui_iteration(qq, &n);
+            if (i % 50 == 0)
+                usleep(2000);
+        }
+        hcn_music_query_close(qq);
+        __atomic_store_n(&g_pump_run, 1, __ATOMIC_RELEASE);
+        pthread_create(&g_pump, NULL, pump_loop, NULL);
+    } else {
+        pthread_create(&th, NULL, status_hammer, (void *)&stop);
+        for (i = 0; i < 4000; i++) {
+            hcn_music_play(H, i % 5);
+            if (i % 50 == 0)
+                usleep(2000);
+        }
+        stop = 1;
+        pthread_join(th, NULL);
+    }
+    usleep(300000);
+    pthread_mutex_lock(&g_mu);
+    g_nrec = 0;
+    pthread_mutex_unlock(&g_mu);
+    st.size = sizeof(st);
+    CHECK(hcn_music_get_status(H, &st) == 0);
+}
+
 static void test_toggle_light_and_long_paths(void)
 {
     hcn_music_query_t *all, *lite;
@@ -685,6 +764,7 @@ int main(void)
     test_folder_group_search_queue_play();
     test_lyrics_art_tags();
     test_transport();
+    test_status_race();
     test_toggle_light_and_long_paths();
     test_cue_second_device();
     test_device_select_and_unplug();
