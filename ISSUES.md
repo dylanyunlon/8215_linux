@@ -262,3 +262,24 @@ StrPtrArray_push(&s_app.folder_paths, (const char**)&dup);
 | #61 | **P2** | usb_monitor失败无处理 | 小(5行) |
 | #62 | **P1** | 部署流程文档 | 文档 |
 | #63 | **P2** | music_player.cpp线程安全 | 中(30行) |
+
+---
+
+## #64 [P1] 扫描期间点击播放，hcn_application 崩溃（libhcn_music.so，fill_track）
+
+**状态**: 已记录，暂不处理。扫描完成后播放完全正常。
+
+**现象**: 新插入、缓存为空的 U 盘处于"正在扫描"时点击播放，应用 SIGSEGV 退出，界面看起来像卡死。
+
+**证据**:
+- aee 回溯：`#00 pc 0xb6870350 /usr/lib/libhcn_music.so+0x2350`，符号化落在 `fill_track`，是 `memset` 之后第一条读取源指针 `m` 的指令（`ldr ip,[r5,#776]`，776 = `MusicInfo` 内偏移 0x308）。
+- 崩溃时进程同时打开两个 mp3 和 `/dev/snd/pcmC0D0p`，即正在播放。
+- 同一时间系统自带 `mediascannerserver` 在报 `FAT-fs (sda1): fat_get_cluster: invalid cluster chain`，该 U 盘文件系统本身有错误。
+
+**推断（未证实）**: "当前曲目"指针指向设备曲目 `std::vector` 内部。首次扫描时边追加边播放，数组重新分配，较大的旧缓冲区被 `munmap`，旧指针悬空；或者 `on_player_track` 把指针置空与读取发生竞争。该模式在原来的界面里同样存在，只是新界面读得更频繁。
+
+**已做**: 外壳每次读取当前曲目只读一次指针，并确认它落在当前设备曲目数组范围内才解引用（commit `b322687b1`）。**未在板上验证。**
+
+**未做**: 根因是扫描线程追加与界面读取之间没有同步，属于 `music_scanner` / `music_app` 既有设计，不在外壳内。
+
+**复现条件**: 空缓存的 U 盘，扫描进行中点击播放；换一个文件系统正常的 U 盘做对照尚未做。
