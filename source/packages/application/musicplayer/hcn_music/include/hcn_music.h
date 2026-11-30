@@ -174,6 +174,7 @@ HCN_MUSIC_API int hcn_music_device_count(hcn_music_t* h);
 HCN_MUSIC_API int hcn_music_device_get(hcn_music_t* h, int index, hcn_music_device_t* out);
 HCN_MUSIC_API int hcn_music_scan(hcn_music_t* h, int32_t device_id, uint32_t flags);
 HCN_MUSIC_API int hcn_music_scan_cancel(hcn_music_t* h, int32_t device_id);
+HCN_MUSIC_API int hcn_music_device_select(hcn_music_t* h, int32_t device_id);
 
 HCN_MUSIC_API int hcn_music_query_open(hcn_music_t* h, hcn_music_scope_t scope, const char* key,
                                        int32_t device_id, uint32_t flags,
@@ -191,6 +192,7 @@ HCN_MUSIC_API int hcn_music_group_range(hcn_music_t* h, hcn_music_group_kind_t k
                                         hcn_music_group_t* out);
 
 HCN_MUSIC_API int hcn_music_set_queue(hcn_music_t* h, const hcn_music_query_t* q);
+HCN_MUSIC_API int hcn_music_queue_restore(hcn_music_t* h);
 HCN_MUSIC_API int hcn_music_play_query(hcn_music_t* h, const hcn_music_query_t* q, int index);
 HCN_MUSIC_API int hcn_music_play(hcn_music_t* h, int index);
 HCN_MUSIC_API int hcn_music_pause(hcn_music_t* h);
@@ -200,6 +202,7 @@ HCN_MUSIC_API int hcn_music_stop(hcn_music_t* h);
 HCN_MUSIC_API int hcn_music_next(hcn_music_t* h);
 HCN_MUSIC_API int hcn_music_prev(hcn_music_t* h);
 HCN_MUSIC_API int hcn_music_seek(hcn_music_t* h, int32_t position_ms);
+HCN_MUSIC_API int hcn_music_seek_by(hcn_music_t* h, int32_t delta_ms);
 HCN_MUSIC_API int hcn_music_set_mode(hcn_music_t* h, hcn_music_mode_t mode);
 HCN_MUSIC_API int hcn_music_get_status(hcn_music_t* h, hcn_music_status_t* out);
 HCN_MUSIC_API int hcn_music_restore_last(hcn_music_t* h, int autoplay);

@@ -61,6 +61,8 @@ check: $(TARGET)
 
 test:
 	ADAPTER_DIR=$(ADAPTER_DIR) $(HERE)/test/run_tests.sh
+	ADAPTER_DIR=$(ADAPTER_DIR) $(HERE)/test/run_stack_tests.sh plain
+	ADAPTER_DIR=$(ADAPTER_DIR) $(HERE)/test/run_stack_tests.sh asan
 
 install: $(TARGET)
 	install -m 0755 -D $(TARGET) $(DESTDIR)/usr/lib/$(TARGET)
