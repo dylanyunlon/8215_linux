@@ -1327,9 +1327,11 @@ static void build_folder_cache(void) {
         qsort(all_dirs, dir_count, sizeof(char*), str_ptr_cmp);
     }
 
+    const char* last_kept = NULL;
     for (i = 0; i < dir_count; i++) {
-        if (i == 0 || strcmp(all_dirs[i], all_dirs[i - 1]) != 0) {
+        if (last_kept == NULL || strcmp(all_dirs[i], last_kept) != 0) {
             StrPtrArray_push(&s_app.folder_paths, (const char**)&all_dirs[i]);
+            last_kept = all_dirs[i];
         } else {
             free(all_dirs[i]);
         }
@@ -1370,10 +1372,7 @@ void music_app_play_folder(const char* folder_path) {
             && src->items[i].filepath[folder_len] == '/') {
             const char* rest = src->items[i].filepath + folder_len + 1;
             if (strchr(rest, '/') == NULL) {
-                if (folder_list->count < folder_list->capacity) {
-                    folder_list->items[folder_list->count] = src->items[i];
-                    folder_list->count++;
-                }
+                music_list_append(folder_list, &src->items[i]);
             }
         }
     }
@@ -1541,9 +1540,8 @@ void music_app_play_group(const music_group_t* group, int index) {
 
     int i;
     for (i = 0; i < group->items.count; i++) {
-        if (group->items.items[i] && group_list->count < group_list->capacity) {
-            group_list->items[group_list->count] = *(group->items.items[i]);
-            group_list->count++;
+        if (group->items.items[i]) {
+            music_list_append(group_list, group->items.items[i]);
         }
     }
 

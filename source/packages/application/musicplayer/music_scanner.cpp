@@ -449,6 +449,18 @@ void music_list_destroy(MusicList *list)
     delete list;
 }
 
+int music_list_append(MusicList *list, const MusicInfo *info)
+{
+    if (!list || !info) return -1;
+    try {
+        list->vec.push_back(*info);
+    } catch (const std::bad_alloc &) {
+        return -1;
+    }
+    list->sync_view();
+    return 0;
+}
+
 void music_list_swap_contents(MusicList *dst, MusicList *src)
 {
     if (!dst || !src) return;

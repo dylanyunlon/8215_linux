@@ -160,9 +160,10 @@ int hcn_tag_bridge_scan_cue(const char *cue_path, const char *dir_path,
     auto void flush_track(void);
     void flush_track(void) {
         if (track_num <= 0 || audio_file[0] == '\0') return;
-        if (list->count >= list->capacity) return;
+        if (list->count >= MUSIC_MAX_FILES) return;
 
-        MusicInfo *info = &list->items[list->count];
+        MusicInfo local_info;
+        MusicInfo *info = &local_info;
         memset(info, 0, sizeof(MusicInfo));
 
         info->uid = list->count + 1;
@@ -200,7 +201,7 @@ int hcn_tag_bridge_scan_cue(const char *cue_path, const char *dir_path,
 
         info->folder_index = -(track_offset_ms + 1);
 
-        list->count++;
+        if (music_list_append(list, info) != 0) return;
         tracks_added++;
 
         printf("[hcn_tag_bridge] CUE track %d: '%s' - '%s' [%s] offset=%dms\n",

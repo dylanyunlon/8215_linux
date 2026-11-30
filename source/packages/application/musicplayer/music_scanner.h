@@ -100,6 +100,8 @@ void music_list_destroy(MusicList *list);
 
 void music_list_swap_contents(MusicList *dst, MusicList *src);
 
+int music_list_append(MusicList *list, const MusicInfo *info);
+
 int music_scan_directory(MusicList *list, const char *dir_path);
 
 #define SCAN_PROGRESS_INTERVAL  8

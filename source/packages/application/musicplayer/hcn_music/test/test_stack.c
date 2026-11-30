@@ -110,6 +110,20 @@ static int wait_track(const char *title, int ms)
     return 0;
 }
 
+static int wait_folder(const char *needle, int ms)
+{
+    hcn_music_status_t st;
+    int waited = 0;
+    while (waited <= ms) {
+        st.size = sizeof(st);
+        if (hcn_music_get_status(H, &st) == 0 && strstr(st.track.folder, needle) != NULL)
+            return 1;
+        usleep(10000);
+        waited += 10;
+    }
+    return 0;
+}
+
 static int status_count(void)
 {
     hcn_music_status_t st;
@@ -374,8 +388,7 @@ static void test_folder_group_search_queue_play(void)
     if (GROUP_PLAY_WORKS) {
         CHECK(hcn_music_play_query(H, q, 0) == 0);
         CHECK(wait_count(2, 3000));
-        st.size = sizeof(st);
-        CHECK(hcn_music_get_status(H, &st) == 0 && strstr(st.track.folder, "AlbumX") != NULL);
+        CHECK(wait_folder("AlbumX", 3000));
         qq = open_q(HCN_MUSIC_SCOPE_QUEUE, NULL);
         CHECK(qq != NULL && hcn_music_query_count(qq) == 2);
         CHECK(hcn_music_query_get(qq, 0, &t) == 0 && strstr(t.path, "AlbumX") != NULL);
