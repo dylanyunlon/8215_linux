@@ -8,6 +8,7 @@
 #include "compat/awtk.h"
 #include <assert.h>
 #include <stdio.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 #define W 1024
@@ -229,9 +230,14 @@ int main(void) {
     fake_set_current(3, 83000); ev(APP_EVENT_TRACK_CHANGED, 3); run(100);                                  /* (scenario E started another track) */
     tap_text_real(scr, "封面流"); run(900);
     CHECK(music_cf_is_visible()); CHECK(visible_text(scr, "4 / 48")); CHECK(visible_text(scr, "正在播放"));
-    { bool known = false;
+    { bool known = false; int tries, k; char pth[64];
+      for (k = 0; k <= 8; k++) {
+          snprintf(pth, sizeof pth, "/mnt/usb0/m%02d.mp3", k);
+          for (tries = 0; tries < 400 && !(music_art_get(pth, 160, 16, &known) != NULL && known); tries++) { usleep(5000); run(20); }
+      }
       CHECK(music_art_get("/mnt/usb0/m03.mp3", 160, 16, &known) != NULL && known);             /* centre card art loaded off-thread */
       CHECK(music_art_get("/mnt/usb0/m04.mp3", 160, 16, &known) != NULL && known); }          /* and its neighbours */
+    run(200);
     save("22_coverflow");
     drag_y(815, 380, 380 - 172, 8); run(500);                                                    /* 2 cards up = browse forward */
     CHECK(fabsf(music_cf_get_position() - 5.0f) < 0.01f); CHECK(visible_text(scr, "6 / 48")); CHECK(!visible_text(scr, "正在播放"));
