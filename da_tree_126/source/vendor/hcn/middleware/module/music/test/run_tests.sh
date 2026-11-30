@@ -2,7 +2,6 @@
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 MW=$(cd "$HERE/../../.." && pwd)
-MP=${MUSICPLAYER_SRC:-$(cd "$MW/../../../../../source/packages/application/musicplayer" && pwd)}
 OUT=${OUT:-/tmp/hcn_music_mw_test}
 mkdir -p "$OUT"
 INC="-I$MW -I$MW/common/config -I$MW/common/log -I$MW/common/lock -I$MW/hal/include -I$MW/module/music -I$MW/module/music/compat -I$HERE"
@@ -16,6 +15,10 @@ run() {
 run plain ""
 run asan_ubsan "-fsanitize=address,undefined -fno-sanitize-recover=undefined"
 run tsan "-fsanitize=thread"
-echo "== abi"
-bash "$HERE/run_abi_check.sh"
+if [ -n "$MUSICPLAYER_SRC" ] || [ -d "$MW/../../../../../source/packages/application/musicplayer" ]; then
+    echo "== abi"
+    bash "$HERE/run_abi_check.sh"
+else
+    echo "== abi: skipped (set MUSICPLAYER_SRC to run it)"
+fi
 echo ALL_PASS
