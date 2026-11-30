@@ -1,4 +1,5 @@
 #include "music_logic.h"
+#include "music_post.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -48,12 +49,13 @@ int music_logic_open(void)
 
 void music_logic_close(void)
 {
-    if (!s_h)
-        return;
-    hcn_music_query_close(s_queue);
-    s_queue = NULL;
-    hcn_music_close(s_h);
-    s_h = NULL;
+    if (s_h) {
+        hcn_music_query_close(s_queue);
+        s_queue = NULL;
+        hcn_music_close(s_h);
+        s_h = NULL;
+    }
+    music_post_drain();
 }
 
 bool music_logic_is_open(void)
@@ -65,6 +67,7 @@ void music_logic_poll(void)
 {
     if (s_h)
         hcn_music_poll(s_h);
+    music_post_drain();
 }
 
 hcn_music_t *music_logic_handle(void)

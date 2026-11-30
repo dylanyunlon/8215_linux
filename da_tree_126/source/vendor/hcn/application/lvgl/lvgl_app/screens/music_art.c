@@ -1,5 +1,5 @@
 #include "music_art.h"
-#include "compat/awtk.h"
+#include "music_post.h"
 #include "hcn_music.h"
 
 #include <math.h>
@@ -203,9 +203,9 @@ static music_art_evict_cb s_evict; static void *s_evict_user;
 void music_art_set_ready_cb(music_art_ready_cb cb, void *user) { s_ready = cb; s_ready_user = user; }
 void music_art_set_evict_cb(music_art_evict_cb cb, void *user) { s_evict = cb; s_evict_user = user; }
 
-static ret_t deliver(const idle_info_t *info)
+static void deliver(void *ctx)
 {
-    result_t *r = (result_t *)info->ctx;
+    result_t *r = (result_t *)ctx;
     if (s_inited) {
         entry_t *e = NULL, *oldest = NULL;
         int i;
@@ -230,7 +230,6 @@ static ret_t deliver(const idle_info_t *info)
     }
     music_art_free(r->img);
     free(r);
-    return RET_REMOVE;
 }
 
 static void *worker(void *arg)
@@ -257,7 +256,7 @@ static void *worker(void *arg)
         if (res) {
             snprintf(res->path, sizeof res->path, "%s", rq->path);
             res->px = rq->px; res->radius = rq->radius; res->img = img;
-            if (idle_queue(deliver, res) != RET_OK) { music_art_free(res->img); free(res); }
+            if (!music_post(deliver, res)) { music_art_free(res->img); free(res); }
         } else music_art_free(img);
 
         pthread_mutex_lock(&s_mu); s_busy[0] = 0; pthread_mutex_unlock(&s_mu);

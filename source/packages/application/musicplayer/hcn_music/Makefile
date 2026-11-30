@@ -35,6 +35,7 @@ LDFLAGS     += -Wl,--version-script=$(HERE)/hcn_music.map
 ifneq ($(MP_LIBDIR),)
 LDFLAGS     += -L$(MP_LIBDIR) -Wl,-rpath-link,$(MP_LIBDIR)
 endif
+LDFLAGS     += $(EXTRA_LDFLAGS)
 LDLIBS      += -lmusicplayer -lpthread
 
 .PHONY: all clean install check test

@@ -130,6 +130,8 @@ if(HCN_APP_MUSIC)
         screens/music_pinyin.c
         screens/music_pinyin_table.c
         frameworks/music_focus.c
+        frameworks/music_logic.c
+        frameworks/music_post.c
         fonts/music_font_20.c
         fonts/music_font_32.c)
 endif()
