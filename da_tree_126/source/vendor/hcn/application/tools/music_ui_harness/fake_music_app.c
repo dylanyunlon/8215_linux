@@ -60,7 +60,7 @@ void fake_init(void)
     snprintf(T[5].title, sizeof T[5].title, "这是一首标题非常非常非常长的歌曲 The Quick Brown Fox Jumps Over The Lazy Dog (Extended Mix)");
     T[7].title[0] = 0; T[7].artist[0] = 0; T[7].album[0] = 0;
     DEV.mounted = true; DEV.scan_done = true; DEV.type = STORAGE_TYPE_USB; strcpy(DEV.mount_point, "/mnt/usb0");
-    LIST.items = T; LIST.count = NTRK; LIST.capacity = NTRK; DEV.music_list = &LIST;
+    LIST.items = T; LIST.count = NTRK; DEV.music_list = &LIST;
     ST.current_device_idx = 0; ST.play_mode = PLAY_MODE_REPEAT_ALL; ST.playlist_type = PLAYLIST_TYPE_DEVICE;
     ST.current_info = &T[3]; ST.current_position_ms = 83000; ST.current_duration_ms = T[3].duration_ms; ST.player_state = PLAYER_STATE_PLAYING;
     for (int i = 0; i < NTRK2; i++) {
@@ -69,7 +69,7 @@ void fake_init(void)
         m->duration_ms = (150 + i * 11) * 1000; snprintf(m->filepath, sizeof m->filepath, "/mnt/sd0/s%02d.mp3", i); snprintf(m->filename, sizeof m->filename, "s%02d.mp3", i);
     }
     memset(&DEV2, 0, sizeof DEV2); DEV2.mounted = true; DEV2.scan_done = true; DEV2.type = STORAGE_TYPE_SD; strcpy(DEV2.mount_point, "/mnt/sd0");
-    LIST2.items = T2; LIST2.count = NTRK2; LIST2.capacity = NTRK2; DEV2.music_list = &LIST2; have_dev2 = false;
+    LIST2.items = T2; LIST2.count = NTRK2; DEV2.music_list = &LIST2; have_dev2 = false;
     g_seek_fwd = g_seek_back = g_next = g_prev = 0; g_last_play = -1;
     for (int k = 0; k < 6; k++) { char fn[32]; snprintf(fn, sizeof fn, "cover%d.jpg", k); FILE *cf = fopen(fn, "rb");
         if (cf) { fseek(cf, 0, SEEK_END); COVER_N[k] = (int)ftell(cf); fseek(cf, 0, SEEK_SET); COVERS[k] = malloc(COVER_N[k]); if (fread(COVERS[k], 1, COVER_N[k], cf) != (size_t)COVER_N[k]) COVER_N[k] = 0; fclose(cf); } }

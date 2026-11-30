@@ -11,7 +11,7 @@
 #include "favorite_manager.h"
 #include "hal_music.h"
 #include "music_app.h"
-#include "music_scanner.h"
+#include "hal_music_types.h"
 
 #include <pthread.h>
 #include <stdio.h>

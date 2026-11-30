@@ -3,7 +3,7 @@
 #ifndef FAVORITE_MANAGER_H
 #define FAVORITE_MANAGER_H
 
-#include "music_scanner.h"
+#include "hal_music_types.h"
 #include <stdbool.h>
 
 #ifdef __cplusplus

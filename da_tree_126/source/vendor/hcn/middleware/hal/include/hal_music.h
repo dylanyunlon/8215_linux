@@ -1,8 +1,7 @@
 #ifndef __HAL_MUSIC_H__
 #define __HAL_MUSIC_H__
 
-#include "music_scanner.h"
-#include "music_player.h"
+#include "hal_music_types.h"
 
 #ifdef __cplusplus
 extern "C" {

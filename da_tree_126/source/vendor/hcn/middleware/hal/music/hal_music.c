@@ -3,6 +3,7 @@
 #if MW_MUSIC_ENABLE
 
 #include "hal_music.h"
+#include "hal_music_engine.h"
 
 int hal_music_list_append(MusicList *list, const MusicInfo *info)
 {
