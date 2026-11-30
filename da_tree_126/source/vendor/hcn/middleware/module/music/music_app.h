@@ -1,30 +1,4 @@
-/**
- * @file music_app.h
- * @brief AWTK Music Player Application Controller.
- *
- * Integrates all sub-modules into one cohesive application:
- *   - usb_monitor:   USB/SD hotplug detection
- *   - music_scanner: File scanning + ID3 parsing
- *   - music_player:  Playback engine (libatcmediaplayer)
- *   - AWTK UI:       GUI widgets + data binding
- *
- * Architecture (matches Android LocalService / MediaService pattern):
- *
- *   ┌─────────────────────────────────────────────────────┐
- *   │  AWTK UI (widgets, event handlers)                   │
- *   │    ↕ music_app_xxx() API                             │
- *   ├─────────────────────────────────────────────────────┤
- *   │  music_app (this module) — coordinator               │
- *   │    ├─ usb_monitor  (Linux uevent netlink)           │
- *   │    ├─ music_scanner (dir scan + ID3v2 parse)        │
- *   │    ├─ music_player  (libatcmediaplayer wrapper)     │
- *   │    └─ storage_device[] (per-device state)           │
- *   └─────────────────────────────────────────────────────┘
- *
- * Reference: Android AutoMediaPlayer/app/.../local/LocalService.java
- *
- * Copyright (C) AutoChips Inc. All rights reserved.
- */
+/* Copyright (C) AutoChips Inc. All rights reserved. */
 
 #ifndef MUSIC_APP_H
 #define MUSIC_APP_H

@@ -155,11 +155,11 @@ ifeq ($(MW_BUILD),lib)
 else ifeq ($(MW_BUILD),exe)
     PRODUCTS := mw_app
     SRCS += app/mw_main.c
-    CFLAGS += -g -DMW_MUSIC_ENABLE=0
+    CFLAGS += -g
 else ifeq ($(MW_BUILD),all)
     PRODUCTS := lib_mw.a lib_mw_vendor_hal.a mw_app
     SRCS += app/mw_main.c
-    CFLAGS += -g -DMW_MUSIC_ENABLE=0
+    CFLAGS += -g
 else
     $(error MW_BUILD 仅支持 lib | exe | all，当前: $(MW_BUILD))
 endif

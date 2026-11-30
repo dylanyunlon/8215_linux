@@ -1,22 +1,4 @@
-/**
- * @file usb_monitor.h
- * @brief USB/SD storage hotplug monitor for Linux.
- *
- * Replaces Android BroadcastReceiver (MEDIA_MOUNTED/UNMOUNTED) + FileStorageState.
- * Uses kernel uevent netlink socket to detect block device add/remove,
- * plus /proc/mounts polling for mount-point readiness.
- *
- * Reference: android_ref/autoapps/AutoMediaPlayer/.../FileStorageState.java
- *            android_ref/autoapps/AutoMediaPlayer/.../LocalService.java (mount events)
- *            source/packages/mountservice/src/ATCMountServiceListener.cpp
- *
- * Thread model:
- *   - usb_monitor_start() spawns a background thread
- *   - Callbacks fire from that background thread
- *   - Caller must dispatch to UI thread if needed (via AWTK idle_queue_ex)
- *
- * Copyright (C) AutoChips Inc. All rights reserved.
- */
+/* Copyright (C) AutoChips Inc. All rights reserved. */
 
 #ifndef USB_MONITOR_H
 #define USB_MONITOR_H
