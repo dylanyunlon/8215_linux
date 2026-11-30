@@ -10,6 +10,7 @@ MP_SRC      ?= $(abspath $(HERE)/..)
 APP_SRC     ?= $(MP_SRC)/awtk_app/src
 ADAPTER_DIR ?= $(TOPDIR)/source/vendor/hcn/application/adapters/music
 MP_LIBDIR   ?=
+NM          ?= $(if $(filter %gcc,$(CC)),$(patsubst %gcc,%nm,$(CC)),nm)
 BUILD       ?= build
 
 SRCS        := $(HERE)/hcn_music_core.c \
@@ -32,7 +33,7 @@ LDFLAGS     += -Wl,--strip-all
 endif
 LDFLAGS     += -Wl,--version-script=$(HERE)/hcn_music.map
 ifneq ($(MP_LIBDIR),)
-LDFLAGS     += -L$(MP_LIBDIR)
+LDFLAGS     += -L$(MP_LIBDIR) -Wl,-rpath-link,$(MP_LIBDIR)
 endif
 LDLIBS      += -lmusicplayer -lpthread
 
@@ -50,7 +51,7 @@ endef
 $(foreach s,$(SRCS),$(eval $(call compile_rule,$(s))))
 
 check: $(TARGET)
-	@nm -D --defined-only $(TARGET) | awk '$$2 ~ /[TtWwDdBbRr]/ {print $$3}' | sort > $(BUILD)/exports.txt
+	@$(NM) -D --defined-only $(TARGET) | awk '$$2 ~ /[TtWwDdBbRr]/ {print $$3}' | sort > $(BUILD)/exports.txt
 	@grep -oE '\bhcn_music_[a-z_]+\(' $(HERE)/include/hcn_music.h | tr -d '(' | sort -u > $(BUILD)/declared.txt
 	@bad=$$(grep -v '^hcn_music_' $(BUILD)/exports.txt || true); \
 	if [ -n "$$bad" ]; then echo "unexpected exports:"; echo "$$bad"; exit 1; fi
