@@ -52,7 +52,7 @@ static const mw_module_info_t s_mw_modules[MW_MOD_ID_MAX] = {
     [MW_MOD_DUALARM] = {"dualarm", "ARM2 核间通信(16B 寄存器消息)", ENABLED(MW_ARM2_COM_ENABLE)},
     [MW_MOD_FAULT] = {"fault_manage", "故障管理(故障码登记/分级/清除/查询)",
                              ENABLED(MW_FAULT_MANAGE_ENABLE)},
-    [MW_MOD_MUSIC] = {"music", "本地音乐(hal_music 软硬解逐曲回退)",
+    [MW_MOD_MUSIC] = {"music", "本地音乐(播放列表/扫描/收藏/歌词/封面, 引擎经 hal_music)",
                       ENABLED(MW_MUSIC_ENABLE)},
 };
 

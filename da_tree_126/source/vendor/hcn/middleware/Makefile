@@ -125,7 +125,13 @@ SRCS := \
     hal/dualarm/hal_dualarm_linux.c \
     module/dvr/dvr_mw.c \
     module/radio/radio_mw.c \
-    module/music/music_mw.c \
+    module/music/hcn_music_mw.c \
+    module/music/music_app.c \
+    module/music/favorite_manager.c \
+    module/music/usb_monitor.c \
+    module/music/music_adapter.c \
+    module/music/music_mainloop.c \
+    hal/music/hal_music.c \
     hal/dvr/hal_dvr_sw.c \
 #   mcu_comm/mcu_comm.c \
 #   mcu_comm/protocol.c \
@@ -149,11 +155,11 @@ ifeq ($(MW_BUILD),lib)
 else ifeq ($(MW_BUILD),exe)
     PRODUCTS := mw_app
     SRCS += app/mw_main.c
-    CFLAGS += -g
+    CFLAGS += -g -DMW_MUSIC_ENABLE=0
 else ifeq ($(MW_BUILD),all)
     PRODUCTS := lib_mw.a lib_mw_vendor_hal.a mw_app
     SRCS += app/mw_main.c
-    CFLAGS += -g
+    CFLAGS += -g -DMW_MUSIC_ENABLE=0
 else
     $(error MW_BUILD 仅支持 lib | exe | all，当前: $(MW_BUILD))
 endif
@@ -178,6 +184,7 @@ VENDOR_DEPS := $(VENDOR_OBJS:.o=.d)
 # -pthread  : 多线程编译规范（_REENTRANT；.a 不链接，pthread 符号由最终链接解析）
 CFLAGS  += -fPIC -std=gnu11 -Wall -O2 -pthread
 CFLAGS  += $(addprefix -I,$(sort . common/config common/log common/lock module/uart_tpms hal/include $(dir $(SRCS))))
+CFLAGS  += -Imodule/music/compat
 CFLAGS  += $(OSAL_DEFS)
 # 唯一外部头入口：默认空 = 零外部依赖；需要时由调用方传入，如
 #   make EXTRA_INCFLAGS=-I$(STAGING_DIR)/usr/include
@@ -219,6 +226,9 @@ mw_app: $(OBJS)
 
 # 编译：.o 落入 build/ 镜像源码目录结构，源码树不被 .o 污染
 #       -MMD -MP 自动生成头文件依赖，改头后只重编受影响 .o
+$(OBJDIR)/module/music/%.o: CFLAGS += -D_GNU_SOURCE
+$(OBJDIR)/hal/music/%.o: CFLAGS += -D_GNU_SOURCE
+
 $(OBJDIR)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@

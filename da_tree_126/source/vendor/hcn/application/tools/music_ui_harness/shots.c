@@ -35,7 +35,7 @@ static void save(const char *name) {
     for (int i = 0; i < W * H; i++) { uint32_t v = fb[i]; unsigned char c[3] = {(v >> 16) & 255, (v >> 8) & 255, v & 255}; fwrite(c, 1, 3, f); } fclose(f);
     printf("shot %s\n", name);
 }
-static void ev(hcn_music_event_t e, int p) { ui_Music_on_event(e, p); }
+static void ev(hcn_music_mw_event_t e, int p) { ui_Music_on_event(e, p); }
 
 /* ---- find widgets by visible text, click like a finger would ---- */
 static lv_obj_t *find_label(lv_obj_t *root, const char *text, bool prefix) {
@@ -117,24 +117,24 @@ int main(void) {
     lv_obj_scroll_to_y(vl, 0, LV_ANIM_OFF); run(60); CHECK(visible_text(scr, "晴天"));
 
     /* 3. paused + repeat-one */
-    fake_set_state(PLAYER_STATE_PAUSED); fake_set_mode(PLAY_MODE_REPEAT_ONE); ev(HCN_MUSIC_EV_STATE, PLAYER_STATE_PAUSED); ui_Music_refresh(); run(100);
+    fake_set_state(PLAYER_STATE_PAUSED); fake_set_mode(PLAY_MODE_REPEAT_ONE); ev(HCN_MUSIC_MW_EV_STATE, PLAYER_STATE_PAUSED); ui_Music_refresh(); run(100);
     save("03_paused_repeat_one");
     fake_set_state(PLAYER_STATE_PLAYING); fake_set_mode(PLAY_MODE_SHUFFLE);
 
     /* 4. very long title, no cover: placeholder + marquee; tag-less file falls back to the filename */
-    fake_set_art(false); fake_set_current(5, 41000); ev(HCN_MUSIC_EV_TRACK, 5); run(900); save("04_long_title_no_cover");
+    fake_set_art(false); fake_set_current(5, 41000); ev(HCN_MUSIC_MW_EV_TRACK, 5); run(900); save("04_long_title_no_cover");
     lv_obj_scroll_to_y(vl, 6 * 72, LV_ANIM_OFF); run(100); CHECK(visible_text(scr, "m07.mp3")); CHECK(visible_text(scr, "未知艺术家"));
     lv_obj_scroll_to_y(vl, 0, LV_ANIM_OFF);
-    fake_set_art(true); fake_set_current(3, 83000); ev(HCN_MUSIC_EV_TRACK, 3); run(100);
+    fake_set_art(true); fake_set_current(3, 83000); ev(HCN_MUSIC_MW_EV_TRACK, 3); run(100);
 
     /* 5. favourites tab */
     tap(scr, "收藏"); CHECK(visible_text(scr, "光年之外")); CHECK(!visible_text(scr, "七里香")); save("05_tab_favorites");
 
     /* 6. lyrics via the pill on the cover; current line follows the position */
-    tap(scr, "歌词"); fake_set_current(3, 96000); ev(HCN_MUSIC_EV_POSITION, 96000); run(900);
+    tap(scr, "歌词"); fake_set_current(3, 96000); ev(HCN_MUSIC_MW_EV_POSITION, 96000); run(900);
     CHECK(visible_text(scr, "爱到最后只剩下沉默")); save("06_lyrics");
-    fake_set_lyrics(false); ev(HCN_MUSIC_EV_TRACK, 3); run(100); CHECK(visible_text(scr, "暂无歌词")); save("07_lyrics_none");
-    fake_set_lyrics(true); ev(HCN_MUSIC_EV_TRACK, 3);
+    fake_set_lyrics(false); ev(HCN_MUSIC_MW_EV_TRACK, 3); run(100); CHECK(visible_text(scr, "暂无歌词")); save("07_lyrics_none");
+    fake_set_lyrics(true); ev(HCN_MUSIC_MW_EV_TRACK, 3);
     tap(scr, "歌词"); CHECK(!visible_text(scr, "暂无歌词"));      /* pill toggles back to the list */
 
     /* 7. folders -> tap a folder: playlist becomes the folder and the All tab shows a "back to all" banner */
@@ -157,32 +157,32 @@ int main(void) {
 
 
     /* ================= new features ================= */
-    fake_set_current(3, 83000); ev(HCN_MUSIC_EV_TRACK, 3); run(100);
+    fake_set_current(3, 83000); ev(HCN_MUSIC_MW_EV_TRACK, 3); run(100);
 
     /* A. blurred backdrop.  MUSIC_UI_BACKDROP=1: follows the cover (no art = plain background).
      *    MUSIC_UI_BACKDROP=0 (default since 880da8c6e): never shown, whatever the cover does. */
     { lv_obj_t *bd = lv_obj_get_child(scr, 0);                        /* first child of the screen = backdrop image */
 #if MUSIC_UI_BACKDROP
       CHECK(!lv_obj_has_flag(bd, LV_OBJ_FLAG_HIDDEN));
-      fake_set_art(false); ev(HCN_MUSIC_EV_TRACK, 3); run(100); CHECK(lv_obj_has_flag(bd, LV_OBJ_FLAG_HIDDEN));
-      fake_set_art(true); ev(HCN_MUSIC_EV_TRACK, 3); run(100); CHECK(!lv_obj_has_flag(bd, LV_OBJ_FLAG_HIDDEN));
+      fake_set_art(false); ev(HCN_MUSIC_MW_EV_TRACK, 3); run(100); CHECK(lv_obj_has_flag(bd, LV_OBJ_FLAG_HIDDEN));
+      fake_set_art(true); ev(HCN_MUSIC_MW_EV_TRACK, 3); run(100); CHECK(!lv_obj_has_flag(bd, LV_OBJ_FLAG_HIDDEN));
 #else
       CHECK(lv_obj_has_flag(bd, LV_OBJ_FLAG_HIDDEN));
-      fake_set_art(false); ev(HCN_MUSIC_EV_TRACK, 3); run(100); CHECK(lv_obj_has_flag(bd, LV_OBJ_FLAG_HIDDEN));
-      fake_set_art(true); ev(HCN_MUSIC_EV_TRACK, 3); run(100); CHECK(lv_obj_has_flag(bd, LV_OBJ_FLAG_HIDDEN));
+      fake_set_art(false); ev(HCN_MUSIC_MW_EV_TRACK, 3); run(100); CHECK(lv_obj_has_flag(bd, LV_OBJ_FLAG_HIDDEN));
+      fake_set_art(true); ev(HCN_MUSIC_MW_EV_TRACK, 3); run(100); CHECK(lv_obj_has_flag(bd, LV_OBJ_FLAG_HIDDEN));
 #endif
     }
 
     /* B. two storage devices: chips appear, tapping one switches the device */
     CHECK(!visible_text(scr, "SD卡 · 12 首"));
-    fake_set_second_device(true); ev(HCN_MUSIC_EV_DEVICE_ADDED, 1); run(100);
+    fake_set_second_device(true); ev(HCN_MUSIC_MW_EV_DEVICE_ADDED, 1); run(100);
     CHECK(visible_text(scr, "U盘 · 48 首")); CHECK(visible_text(scr, "SD卡 · 12 首")); save("16_two_devices");
     tap_text_real(scr, "SD卡 · 12 首"); run(200);
     CHECK(music_app_get_state()->current_device_idx == 1); CHECK(visible_text(scr, "SD Track 01")); CHECK(!visible_text(scr, "晴天")); save("17_sd_card");
     tap_text_real(scr, "U盘 · 48 首"); run(200);
     CHECK(music_app_get_state()->current_device_idx == 0); CHECK(visible_text(scr, "晴天"));
-    fake_set_second_device(false); ev(HCN_MUSIC_EV_DEVICE_REMOVED, 1); run(100); CHECK(!visible_text(scr, "SD卡 · 12 首"));   /* chips go away with one device */
-    fake_set_current(3, 83000); ev(HCN_MUSIC_EV_TRACK, 3); run(100);
+    fake_set_second_device(false); ev(HCN_MUSIC_MW_EV_DEVICE_REMOVED, 1); run(100); CHECK(!visible_text(scr, "SD卡 · 12 首"));   /* chips go away with one device */
+    fake_set_current(3, 83000); ev(HCN_MUSIC_MW_EV_TRACK, 3); run(100);
 
     /* C. |< / >| : tap = skip, hold = rewind / fast-forward 5 s steps (and a hold must NOT also skip) */
     { int x, y; fake_reset_counters();
@@ -196,12 +196,12 @@ int main(void) {
       CHECK(fake_seek_fwd() >= 2 && fake_seek_fwd() <= 4); CHECK(fake_next_calls() == 1); }
 
     /* D. lyrics: a line wider than the pane scrolls sideways instead of being cut off; the others stay single-line */
-    fake_long_lyric(true); fake_set_current(3, 96000); ev(HCN_MUSIC_EV_TRACK, 3); tap_text_real(scr, "歌词"); ev(HCN_MUSIC_EV_POSITION, 96000); run(900);
+    fake_long_lyric(true); fake_set_current(3, 96000); ev(HCN_MUSIC_MW_EV_TRACK, 3); tap_text_real(scr, "歌词"); ev(HCN_MUSIC_MW_EV_POSITION, 96000); run(900);
     { lv_obj_t *cur = find_label(scr, "这是一句特别特别长", true), *other = find_label(scr, "我们曾经快乐过", false);
       CHECK(cur && other);
       CHECK(lv_label_get_long_mode(cur) == LV_LABEL_LONG_SCROLL_CIRCULAR); CHECK(lv_label_get_long_mode(other) == LV_LABEL_LONG_DOT); }
     run(700); save("18_lyrics_marquee");
-    fake_long_lyric(false); ev(HCN_MUSIC_EV_TRACK, 3); tap_text_real(scr, "歌词"); run(100); CHECK(!visible_text(scr, "爱到最后只剩下沉默"));
+    fake_long_lyric(false); ev(HCN_MUSIC_MW_EV_TRACK, 3); tap_text_real(scr, "歌词"); run(100); CHECK(!visible_text(scr, "爱到最后只剩下沉默"));
 
     /* E. search: pinyin initials on a Latin keyboard */
     tap_text_real(scr, "搜索"); run(100);
@@ -230,7 +230,7 @@ int main(void) {
       CHECK(lv_obj_has_flag(ta, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(kb, LV_OBJ_FLAG_HIDDEN)); CHECK(visible_text(scr, "晴天")); }
 
     /* F. cover flow: art arrives asynchronously, drag to browse, tap centre to play, tap a side card to bring it in */
-    fake_set_current(3, 83000); ev(HCN_MUSIC_EV_TRACK, 3); run(100);                                  /* (scenario E started another track) */
+    fake_set_current(3, 83000); ev(HCN_MUSIC_MW_EV_TRACK, 3); run(100);                                  /* (scenario E started another track) */
     tap_text_real(scr, "封面流"); run(900);
     CHECK(music_cf_is_visible()); CHECK(visible_text(scr, "4 / 48")); CHECK(visible_text(scr, "正在播放"));
     { bool known = false; int tries, k; char pth[64];
@@ -253,27 +253,27 @@ int main(void) {
     run(400); CHECK(fabsf(music_cf_get_position() - 0.0f) < 0.01f);
     for (int i = 0; i < 40; i++) drag_y(815, 540, 540 - 300, 6);                                 /* and to the end: every cover loads, caches, evicts */
     run(600); CHECK(fabsf(music_cf_get_position() - 47.0f) < 0.01f); CHECK(visible_text(scr, "48 / 48"));
-    fake_set_current(10, 0); ev(HCN_MUSIC_EV_TRACK, 10); run(500);                          /* the player moved on: the flow follows */
+    fake_set_current(10, 0); ev(HCN_MUSIC_MW_EV_TRACK, 10); run(500);                          /* the player moved on: the flow follows */
     CHECK(fabsf(music_cf_get_position() - 10.0f) < 0.01f);
     tap_text_real(scr, "封面流"); run(100); CHECK(!music_cf_is_visible());                      /* pill toggles it off */
     tap_text_real(scr, "封面流"); run(300); CHECK(music_cf_is_visible());
     tap_text_real(scr, "收藏"); run(100); CHECK(!music_cf_is_visible());                          /* a tab returns to the list */
     tap_text_real(scr, "全部"); run(100);
-    fake_set_current(3, 83000); ev(HCN_MUSIC_EV_TRACK, 3); run(100);
+    fake_set_current(3, 83000); ev(HCN_MUSIC_MW_EV_TRACK, 3); run(100);
 
     /* 10. empty / status states */
-    tap(scr, "收藏"); fake_clear_favs(); ev(HCN_MUSIC_EV_FAVORITE, 0); run(100); CHECK(visible_text(scr, "还没有收藏的歌曲")); save("13_no_favorites");
+    tap(scr, "收藏"); fake_clear_favs(); ev(HCN_MUSIC_MW_EV_FAVORITE, 0); run(100); CHECK(visible_text(scr, "还没有收藏的歌曲")); save("13_no_favorites");
     tap(scr, "全部");
-    fake_set_device(true, true, false); fake_set_current(-1, 0); ev(HCN_MUSIC_EV_SCAN_STARTED, 0); ui_Music_refresh(); run(100);
+    fake_set_device(true, true, false); fake_set_current(-1, 0); ev(HCN_MUSIC_MW_EV_SCAN_STARTED, 0); ui_Music_refresh(); run(100);
     CHECK(visible_text(scr, "正在扫描音乐")); CHECK(!visible_text(scr, "歌词")); save("14_scanning");
-    fake_set_device(false, false, false); ev(HCN_MUSIC_EV_DEVICE_REMOVED, 0); ui_Music_refresh(); run(100);
+    fake_set_device(false, false, false); ev(HCN_MUSIC_MW_EV_DEVICE_REMOVED, 0); ui_Music_refresh(); run(100);
     CHECK(visible_text(scr, "未检测到存储设备")); save("15_no_device");
 
     /* 11. event storm while hidden / visible, then destroy twice (idempotent) */
     fake_init(); ui_Music_refresh(); run(60);
-    for (int i = 0; i < 2000; i++) { ev((hcn_music_event_t)(i % 14), i); if (i % 50 == 0) run(20); }
+    for (int i = 0; i < 2000; i++) { ev((hcn_music_mw_event_t)(i % 14), i); if (i % 50 == 0) run(20); }
     lv_obj_t *other = lv_obj_create(NULL); lv_screen_load(other); run(40);
-    for (int i = 0; i < 500; i++) ev((hcn_music_event_t)(i % 14), i);                  /* hidden: must be cheap and safe */
+    for (int i = 0; i < 500; i++) ev((hcn_music_mw_event_t)(i % 14), i);                  /* hidden: must be cheap and safe */
     lv_screen_load(scr); ui_Music_refresh(); run(100);
     ui_Music_screen_destroy(); ui_Music_screen_destroy();
     lv_obj_delete(other);
@@ -288,8 +288,8 @@ int main(void) {
             tap(scr, "歌词"); run(60); tap(scr, "专辑"); tap(scr, "叶惠美"); tap(scr, "晴天"); tap(scr, "文件夹"); tap(scr, "收藏");
             tap_text_real(scr, "封面流"); run(400); drag_y(815, 540, 300, 5); drag_y(815, 200, 480, 5); tap_xy(815, 356); run(100);     /* cover flow: worker + cache */
             tap_text_real(scr, "搜索"); lv_textarea_add_text(find_class(scr, &lv_textarea_class), "zjl"); run(60); tap_text_real(scr, "清除");
-            fake_set_second_device(true); ev(HCN_MUSIC_EV_DEVICE_ADDED, 1); run(60); tap_text_real(scr, "SD卡 · 12 首"); run(100);     /* device switch */
-            ev(HCN_MUSIC_EV_TRACK, k); run(40);
+            fake_set_second_device(true); ev(HCN_MUSIC_MW_EV_DEVICE_ADDED, 1); run(60); tap_text_real(scr, "SD卡 · 12 首"); run(100);     /* device switch */
+            ev(HCN_MUSIC_MW_EV_TRACK, k); run(40);
             lv_screen_load(blank); run(20); ui_Music_screen_destroy(); run(40);
         }
         lv_mem_monitor(&m1);

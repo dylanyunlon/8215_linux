@@ -47,7 +47,7 @@ blob_md5() {
     git cat-file -e "$1:$2" 2>/dev/null && git show "$1:$2" | md5sum | cut -d' ' -f1 || echo "-"
 }
 
-mapfile -t FILES < <(git diff --name-only --diff-filter=AMR "$BASE" "$HEADREV" -- source da_tree_126)
+mapfile -t FILES < <(git diff --name-only --diff-filter=AMR "$BASE" "$HEADREV" -- source da_tree_126 ':(exclude)da_tree_126/configs')
 [ "${#FILES[@]}" -gt 0 ] || { echo "no files differ between $BASE and $HEADREV"; exit 0; }
 
 DST_LIST=()

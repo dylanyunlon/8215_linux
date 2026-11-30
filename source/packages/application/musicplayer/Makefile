@@ -82,14 +82,8 @@ ifeq ($(HCN_MDB),1)
 LDFLAGS    += -L$(HCN_MDB_DIR) -lhcn_music_db -lsqlite3
 endif
 
-HCN_MUSIC_HAL_BUILD ?= 0
-HCN_MUSIC_HAL_SO    = hcn_music_hal/libhcn_music_hal.so
-
 # Rules
 ALL_TARGETS = $(TARGET)
-ifeq ($(HCN_MUSIC_HAL_BUILD),1)
-ALL_TARGETS += $(HCN_MUSIC_HAL_SO)
-endif
 
 all: $(ALL_TARGETS)
 
@@ -99,10 +93,6 @@ $(TARGET): $(HCN_MDB_SO)
 $(HCN_MDB_SO): FORCE
 	$(MAKE) -C $(HCN_MDB_DIR) CC="$(CC_C)" STRIP="$(STRIP)" SYSROOT_DIR="$(SYSROOT_DIR)"
 endif
-
-$(HCN_MUSIC_HAL_SO): FORCE
-	CXXFLAGS="--sysroot=$(SYSROOT_DIR)" LDFLAGS="--sysroot=$(SYSROOT_DIR) -L$(SYSROOT_DIR)/usr/lib" \
-		$(MAKE) -C hcn_music_hal CXX="$(CC)" TOPDIR="$(TOPDIR)" HAL_MUSIC_HW=0
 
 FORCE:
 
@@ -143,7 +133,6 @@ $(TARGET): $(OBJS)
 
 clean:
 	rm -f $(OBJS) $(TARGET)
-	-$(MAKE) -C hcn_music_hal clean
 	-$(MAKE) -C $(HCN_MDB_DIR) clean
 
 install: $(TARGET)

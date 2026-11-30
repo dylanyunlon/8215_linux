@@ -1,3 +1,7 @@
+#include "dev_config.h"
+
+#if MW_MUSIC_ENABLE
+
 #include "music_adapter.h"
 #include "compat/awtk.h"
 
@@ -55,3 +59,5 @@ void music_adapter_poll(void)
 {
     if (s_ready) music_mainloop_poll();
 }
+
+#endif

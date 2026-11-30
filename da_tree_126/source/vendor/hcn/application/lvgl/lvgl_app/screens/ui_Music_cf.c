@@ -36,13 +36,13 @@ static float x_of(float d)       { return -d * 16.0f; }
 
 static int count_tracks(void)
 {
-    int n = hcn_music_query_count(music_logic_queue());
+    int n = hcn_music_mw_query_count(music_logic_queue());
     return n > 0 ? n : 0;
 }
 
 static int cur_index(void) { return music_logic_status()->index; }
 
-static const char *track_name(const hcn_music_track_t *t)
+static const char *track_name(const hcn_music_mw_track_t *t)
 {
     const char *s = strrchr(t->path, '/');
     return s ? s + 1 : t->path;
@@ -50,8 +50,8 @@ static const char *track_name(const hcn_music_track_t *t)
 
 static void caption_update(int j)
 {
-    hcn_music_track_t t;
-    bool have = j >= 0 && j < count_tracks() && hcn_music_query_get(music_logic_queue(), j, &t) == HCN_MUSIC_OK;
+    hcn_music_mw_track_t t;
+    bool have = j >= 0 && j < count_tracks() && hcn_music_mw_query_get(music_logic_queue(), j, &t) == HCN_MUSIC_MW_OK;
     char b[64];
     if (!have) {
         lv_label_set_text(C.lbl_idx, ""); lv_label_set_text(C.lbl_title, ""); lv_label_set_text(C.lbl_sub, "");
@@ -94,10 +94,10 @@ static void layout(void)
         lv_obj_t *card = C.cards[slot];
         if (j < 0 || j >= n) { lv_obj_add_flag(card, LV_OBJ_FLAG_HIDDEN); continue; }
         {
-            hcn_music_track_t t;
+            hcn_music_mw_track_t t;
             const music_art_img_t *art = NULL;
             bool known = false;
-            if (hcn_music_query_get(music_logic_queue(), j, &t) == HCN_MUSIC_OK && t.path[0]) art = music_art_get(t.path, CARD_PX, CARD_RADIUS, &known);
+            if (hcn_music_mw_query_get(music_logic_queue(), j, &t) == HCN_MUSIC_MW_OK && t.path[0]) art = music_art_get(t.path, CARD_PX, CARD_RADIUS, &known);
             {
                 const void *want = art ? (const void *)&art->dsc : (const void *)&C.placeholder->dsc;
                 if (lv_image_get_src(card) != want) lv_image_set_src(card, want);
@@ -186,7 +186,7 @@ static void on_short_click(lv_event_t *e)
     }
     if (best_k == 99) return;
     if (best_k == 0 || best_d < 0.5f) {
-        if (c != cur_index()) hcn_music_play(music_logic_handle(), c);
+        if (c != cur_index()) hcn_music_mw_play(music_logic_handle(), c);
     } else {
         animate_to((float)(c + best_k));
     }

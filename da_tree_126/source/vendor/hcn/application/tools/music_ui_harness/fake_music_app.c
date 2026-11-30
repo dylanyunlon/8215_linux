@@ -165,4 +165,4 @@ int music_app_search(const char *kw, const MusicInfo **res, int max) { (void)kw;
 bool favorite_add(const MusicInfo *m) { int i = usb_index(m); if (i < 0) return false; FAV[i] = true; return true; }
 bool favorite_remove(const char *path) { for (int i = 0; i < NTRK; i++) if (!strcmp(T[i].filepath, path)) { FAV[i] = false; return true; } return false; }
 void favorite_save(void) {}
-int music_parse_id3v2(const char *filepath, MusicInfo *info) { (void)filepath; (void)info; return -1; }
+int hal_music_parse_id3v2(const char *filepath, MusicInfo *info) { (void)filepath; (void)info; return -1; }

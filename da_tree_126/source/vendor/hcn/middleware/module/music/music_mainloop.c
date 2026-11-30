@@ -1,3 +1,7 @@
+#include "dev_config.h"
+
+#if MW_MUSIC_ENABLE
+
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -185,3 +189,5 @@ void music_mainloop_deinit(void)
     s_timers = NULL;
     pthread_mutex_unlock(&s_mu);
 }
+
+#endif

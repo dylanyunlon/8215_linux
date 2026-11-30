@@ -8,10 +8,13 @@ MS=${MUSIC_SRC:-$APP/../../../packages/application/musicplayer}
 FONTS=${MUSIC_FONTS:-$APP/lvgl/lvgl_app/fonts}
 [ -f "$FONTS/music_font_20.c" ] || FONTS=$(cd "$APP/../../../../../hcn_music_lvgl/lvgl/lvgl_app/fonts" 2>/dev/null && pwd)
 S=$MS/awtk_app/src
+MW=${MW_SRC:-$APP/../middleware}
+MWM=$MW/module/music
+MWI="-I$MWM -I$MWM/compat -I$MW -I$MW/hal/include -I$MW/common/config -I$MW/common/log -I$MW/common/lock"
 FW=$APP/lvgl/lvgl_app/frameworks                         # audiofocusmanager.c, displayfocusmanager.h, music_focus.c
 B=build${SAN:+_san}; SANF=${SAN:+-fsanitize=address,undefined -fno-omit-frame-pointer}
-INC="-I$B/conf -I. -I$LV -I$LV/lvgl -I$APP/adapters/music/include -I$APP/adapters/music/include/compat -I$APP/lvgl/lvgl_app/screens -I$FW -I$S -I$S/hcn_tag -I$MS -I$MS/hcn_music/include"
-DEF="-DLV_CONF_INCLUDE_SIMPLE -D_GNU_SOURCE"            # NOTE: never -DAWTK_STUB (see adapters/music/include/compat/awtk.h)
+INC="-I$B/conf -I. -I$LV -I$LV/lvgl $MWI -I$APP/lvgl/lvgl_app/screens -I$FW -I$S -I$S/hcn_tag -I$MS"
+DEF="-DLV_CONF_INCLUDE_SIMPLE -D_GNU_SOURCE -DMW_MUSIC_ENABLE=1"
 CF="$SANF -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter $INC $DEF"
 mkdir -p "$B/lv" "$B/conf"
 

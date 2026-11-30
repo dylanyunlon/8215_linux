@@ -40,11 +40,6 @@ set(HCN_APP_CFG_CARPLAY ON)
 # OFF: 全部剔除
 set(HCN_APP_CFG_MUSIC ON)
 
-# ---- 本地音乐后端链接方式 ----
-# SO    : libhcn_music.so（musicplayer 包构建并安装，默认）
-# STATIC: hcn_music_core + music_app 直接编入 hcn_application（.so 有问题时的回退）
-set(HCN_APP_CFG_MUSIC_BACKEND SO)
-
 # ---- UI 变体：auto / template / fallback ----
 # auto     : 模板资源存在则启动模板 UI，否则回退当前 UI
 # template : 强制模板 UI；初始化失败时仍回退一次

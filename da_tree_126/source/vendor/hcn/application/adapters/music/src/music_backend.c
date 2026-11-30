@@ -1,15 +1,11 @@
-#include "hcn_music.h"
+#include "hcn_music_mw.h"
 
 const char *music_backend_kind(void)
 {
-#ifdef HCN_MUSIC_BACKEND_STATIC
-    return "static";
-#else
-    return "shared";
-#endif
+    return "mw";
 }
 
 int music_backend_abi(void)
 {
-    return HCN_MUSIC_ABI_VERSION;
+    return HCN_MUSIC_MW_ABI_VERSION;
 }

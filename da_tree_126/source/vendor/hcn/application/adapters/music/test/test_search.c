@@ -1,11 +1,11 @@
-#include "hcn_music.h"
+#include "hcn_music_mw.h"
 #include "../../../lvgl/lvgl_app/screens/music_pinyin.h"
 #include "../../../lvgl/lvgl_app/screens/music_search.h"
 #include <stdio.h>
 #include <string.h>
 
-static hcn_music_track_t T[300]; static int NT;
-static bool get_track(void *ctx, int i, hcn_music_track_t *out) { (void)ctx; if (i < 0 || i >= NT) return false; *out = T[i]; return true; }
+static hcn_music_mw_track_t T[300]; static int NT;
+static bool get_track(void *ctx, int i, hcn_music_mw_track_t *out) { (void)ctx; if (i < 0 || i >= NT) return false; *out = T[i]; return true; }
 static int run(const char *raw, int *res, int max, bool *trunc) { return music_search_run_with(NT, get_track, NULL, raw, res, max, trunc); }
 
 static int g_checks;
@@ -79,5 +79,5 @@ int main(void)
     return 0;
 }
 
-int hcn_music_query_count(const hcn_music_query_t *q) { (void)q; return 0; }
-int hcn_music_query_get(hcn_music_query_t *q, int index, hcn_music_track_t *out) { (void)q; (void)index; (void)out; return HCN_MUSIC_ENOENT; }
+int hcn_music_mw_query_count(const hcn_music_mw_query_t *q) { (void)q; return 0; }
+int hcn_music_mw_query_get(hcn_music_mw_query_t *q, int index, hcn_music_mw_track_t *out) { (void)q; (void)index; (void)out; return HCN_MUSIC_MW_ENOENT; }

@@ -1,6 +1,6 @@
 /* music_art: decode, placeholder, backdrop, async loader, LRU cache, shutdown races.  Real stb_image, real idle_queue shim. */
 #include "music_post.h"
-#include "hcn_music.h"
+#include "hcn_music_mw.h"
 #include "music_art.h"
 #include <pthread.h>
 #include <stdio.h>
@@ -12,17 +12,17 @@
 static int g_checks;
 #define CHECK(c) do { g_checks++; if (!(c)) { printf("CHECK FAILED line %d: %s\n", __LINE__, #c); exit(1); } } while (0)
 
-/* ---- fake engine side: hcn_music_extract_art ---- */
+/* ---- fake engine side: hcn_music_mw_extract_art ---- */
 static uint8_t *JPG, *BIG; static int JPG_N, BIG_N;
 static volatile int g_extract_calls;
-void hcn_music_free(void *p) { free(p); }
-int hcn_music_extract_art(const char *path, uint8_t **out, size_t *n, const char **mime)
+void hcn_music_mw_free(void *p) { free(p); }
+int hcn_music_mw_extract_art(const char *path, uint8_t **out, size_t *n, const char **mime)
 {
     __sync_fetch_and_add(&g_extract_calls, 1);
     usleep(1500);
     (void)mime;
     *out = NULL; *n = 0;
-    if (!strncmp(path, "none", 4)) return HCN_MUSIC_ENOENT;
+    if (!strncmp(path, "none", 4)) return HCN_MUSIC_MW_ENOENT;
     if (!strncmp(path, "bad", 3)) { *out = (uint8_t *)malloc(64); memset(*out, 0x5a, 64); *n = 64; return 0; }
     if (!strncmp(path, "big", 3)) { *out = (uint8_t *)malloc(BIG_N); memcpy(*out, BIG, BIG_N); *n = BIG_N; return 0; }
     *out = (uint8_t *)malloc(JPG_N); memcpy(*out, JPG, JPG_N); *n = JPG_N; return 0;

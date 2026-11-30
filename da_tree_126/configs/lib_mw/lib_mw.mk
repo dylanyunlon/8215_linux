@@ -8,7 +8,7 @@ LIB_MW_SITE = $(TOPDIR)/../source/vendor/hcn/middleware
 LIB_MW_SITE_METHOD = local
 LIB_MW_ALWAYS_BUILD = YES
 LIB_MW_INSTALL_STAGING = YES
-LIB_MW_DEPENDENCIES = directrender
+LIB_MW_DEPENDENCIES = directrender musicplayer
 
 # 对外公共头（显式列表，新增公共头在此追加一行 += ；装到 staging/usr/include/mw/）
 # 路径相对 middleware/（即 LIB_MW_SITE）：mw_init、set_param 均在 module/ 下
@@ -43,19 +43,18 @@ LIB_MW_PUBLIC_HEADERS += module/dualarm/dualarm.h
 # DVR / radio 业务门面公共头；HAL 头只在 middleware 内部使用
 LIB_MW_PUBLIC_HEADERS += module/dvr/dvr_mw.h
 LIB_MW_PUBLIC_HEADERS += module/radio/radio_mw.h
-LIB_MW_PUBLIC_HEADERS += hal/include/hal_music.h
-LIB_MW_PUBLIC_HEADERS += module/music/music_mw.h
+LIB_MW_PUBLIC_HEADERS += module/music/hcn_music_mw.h
 
 define LIB_MW_BUILD_CMDS
 	# 同轮编出纯 C 库与厂商 C++ HAL 库；DIRECTRENDER_INC 只给后者使用
 	$(TARGET_MAKE_ENV) $(MAKE) CC="$(TARGET_CC)" CXX="$(TARGET_CXX)" AR="$(TARGET_CROSS)ar" \
-		DIRECTRENDER_INC="$(STAGING_DIR)/usr/include" -C $(@D)
+		DIRECTRENDER_INC="$(STAGING_DIR)/usr/include" \
+		EXTRA_INCFLAGS="-I$(STAGING_DIR)/usr/include" -C $(@D)
 endef
 
 define LIB_MW_INSTALL_STAGING_CMDS
 	$(INSTALL) -m 0644 -D $(@D)/lib_mw.a $(STAGING_DIR)/usr/lib
 	$(INSTALL) -m 0644 -D $(@D)/lib_mw_vendor_hal.a $(STAGING_DIR)/usr/lib
-	$(INSTALL) -m 0755 -D $(@D)/prebuilt/lib/libhcn_music_hal.so $(STAGING_DIR)/usr/lib/libhcn_music_hal.so
 	# 对外公共头（显式列表）装到 staging/usr/include/mw/，供上层 #include <mw/xxx.h>
 	@for h in $(LIB_MW_PUBLIC_HEADERS); do \
 		$(INSTALL) -m 0644 -D $(@D)/$$h $(STAGING_DIR)/usr/include/mw/$$(basename $$h); \
@@ -74,7 +73,6 @@ define LIB_MW_INSTALL_TARGET_CMDS
 		$(TARGET_DIR)/usr/share/hcn/set_param/setparam_8215E_v001.json
 	$(INSTALL) -m 0755 -D $(@D)/module/set_param/set_param_init.sh \
 		$(TARGET_DIR)/etc/init.d/S00setparam
-	$(INSTALL) -m 0755 -D $(@D)/prebuilt/lib/libhcn_music_hal.so $(TARGET_DIR)/usr/lib/libhcn_music_hal.so
 endef
 
 $(eval $(generic-package))

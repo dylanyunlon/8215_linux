@@ -41,7 +41,7 @@ static bool field_matches(const char *field, const char *raw, const char *query)
     return query[0] != 0 && music_pinyin_match(field, query);
 }
 
-bool music_search_track_matches(const hcn_music_track_t *t, const char *raw, const char *query)
+bool music_search_track_matches(const hcn_music_mw_track_t *t, const char *raw, const char *query)
 {
     const char *slash = strrchr(t->path, '/');
     const char *filename = slash ? slash + 1 : t->path;
@@ -52,7 +52,7 @@ bool music_search_track_matches(const hcn_music_track_t *t, const char *raw, con
 int music_search_run_with(int total, music_search_get_fn get, void *ctx, const char *raw_in, int *out, int max, bool *truncated)
 {
     char raw[128], query[128];
-    hcn_music_track_t t;
+    hcn_music_mw_track_t t;
     size_t a = 0, b;
     int n = 0, i;
 
@@ -76,13 +76,13 @@ int music_search_run_with(int total, music_search_get_fn get, void *ctx, const c
     return n;
 }
 
-static bool query_get(void *ctx, int index, hcn_music_track_t *out)
+static bool query_get(void *ctx, int index, hcn_music_mw_track_t *out)
 {
-    return hcn_music_query_get((hcn_music_query_t *)ctx, index, out) == HCN_MUSIC_OK;
+    return hcn_music_mw_query_get((hcn_music_mw_query_t *)ctx, index, out) == HCN_MUSIC_MW_OK;
 }
 
-int music_search_run(hcn_music_query_t *all, const char *raw, int *out, int max, bool *truncated)
+int music_search_run(hcn_music_mw_query_t *all, const char *raw, int *out, int max, bool *truncated)
 {
-    int total = all ? hcn_music_query_count(all) : 0;
+    int total = all ? hcn_music_mw_query_count(all) : 0;
     return music_search_run_with(total, query_get, all, raw, out, max, truncated);
 }
