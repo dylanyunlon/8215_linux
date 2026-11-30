@@ -1,0 +1,9 @@
+file:      libhcn_music.so
+md5:       2bc1d9ac7d06d1827ea48510cb38d3c0
+sha256:    0016b1b77c21f4d27db8f34eae281385f8a3c7b31d9610c67e08dae658ba4e38
+size:      46744
+built:     2026-11-30T04:18:02Z
+git:       80229107e (uncommitted changes in package: n/a)
+abi:       1
+type:      ELF 32-bit LSB shared object, ARM, EABI5 version 1 (SYSV), dynamically linked, stripped
+needed:    libmusicplayer.so libgcc_s.so.1 libc.so 
