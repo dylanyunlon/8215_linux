@@ -1,0 +1,6 @@
+{
+    global:
+        hcn_music_*;
+    local:
+        *;
+};
