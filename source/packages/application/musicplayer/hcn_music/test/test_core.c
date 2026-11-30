@@ -258,9 +258,11 @@ static void test_status(void)
     fake.locked = 1;
     st.size = sizeof(st);
     CHECK(hcn_music_get_status(h, &st) == 0);
-    CHECK(st.state == HCN_MUSIC_ST_PREPARING);
+    CHECK(st.busy == 1 && st.state == HCN_MUSIC_ST_PLAYING);
     CHECK(!(st.track.flags & HCN_MUSIC_TRK_FAVORITE));
     fake.locked = 0;
+    st.size = sizeof(st);
+    CHECK(hcn_music_get_status(h, &st) == 0 && st.busy == 0);
 
     fake_set_state(PLAYER_STATE_PAUSED);
     st.size = sizeof(st);
@@ -345,6 +347,11 @@ static void test_status_kinds_and_actions(void)
     hcn_music_query_close(q);
 
     CHECK(hcn_music_lyrics_open("/x.mp3") == NULL);
+    CHECK(hcn_music_toggle_favorite(NULL) == HCN_MUSIC_EINVAL);
+    fake_set_playing(0, 0, 1000);
+    fake.is_fav = 0;
+    CHECK(hcn_music_toggle_favorite(h) == 1 && fake.toggle_fav_calls == 1);
+    CHECK(hcn_music_toggle_favorite(h) == 0 && fake.toggle_fav_calls == 2);
     hcn_music_close(h);
 }
 

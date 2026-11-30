@@ -29,6 +29,8 @@ _Static_assert((int)HCN_MUSIC_DEVKIND_USB == (int)STORAGE_TYPE_USB, "kind");
 _Static_assert((int)HCN_MUSIC_DEVKIND_SD == (int)STORAGE_TYPE_SD, "kind");
 _Static_assert((int)HCN_MUSIC_DEVKIND_FLASH == (int)STORAGE_TYPE_FLASH, "kind");
 
+_Static_assert(HCN_MUSIC_MAX_DEVICES == MAX_STORAGE_DEVICES, "devices");
+
 #define DISPATCH_PERIOD_NS (10 * 1000 * 1000)
 
 struct hcn_music {
@@ -364,7 +366,8 @@ int hcn_music_get_status(hcn_music_t *h, hcn_music_status_t *out)
         return HCN_MUSIC_ESTATE;
     memset(out, 0, sizeof(*out));
     out->size = sizeof(*out);
-    out->state = music_app_is_player_locked() ? HCN_MUSIC_ST_PREPARING : map_state(st->player_state);
+    out->state = map_state(st->player_state);
+    out->busy = music_app_is_player_locked() ? 1 : 0;
     out->mode = (int32_t)st->play_mode;
     out->index = music_app_get_current_index();
     out->count = music_app_get_playlist_count();
@@ -392,6 +395,7 @@ int hcn_music_restore_last(hcn_music_t *h, int autoplay)
 }
 
 struct hcn_music_query {
+    uint32_t flags;
     hcn_music_scope_t scope;
     int32_t device_id;
     int count;
@@ -455,10 +459,10 @@ static const music_group_t *find_group(hcn_music_scope_t scope, const char *key)
     return NULL;
 }
 
-static void fill_from_info(hcn_music_track_t *t, const MusicInfo *m, int32_t device_id)
+static void fill_from_info(hcn_music_track_t *t, const MusicInfo *m, int32_t device_id, uint32_t qflags)
 {
     fill_track(t, m, device_id);
-    if (favorite_contains(m->filepath))
+    if (!(qflags & HCN_MUSIC_QUERY_LIGHT) && favorite_contains(m->filepath))
         t->flags |= HCN_MUSIC_TRK_FAVORITE;
 }
 
@@ -469,7 +473,6 @@ int hcn_music_query_open(hcn_music_t *h, hcn_music_scope_t scope, const char *ke
     MusicList *list = NULL;
     int rc = HCN_MUSIC_OK, dev = -1, i, n = 0;
 
-    (void)flags;
     if (!out)
         return HCN_MUSIC_EINVAL;
     *out = NULL;
@@ -488,6 +491,7 @@ int hcn_music_query_open(hcn_music_t *h, hcn_music_scope_t scope, const char *ke
     if (!q)
         return HCN_MUSIC_ENOMEM;
     q->scope = scope;
+    q->flags = flags;
     q->device_id = device_id;
     if (key)
         snprintf(q->key, sizeof(q->key), "%s", key);
@@ -582,7 +586,7 @@ static int query_fill(hcn_music_query_t *q, int index, hcn_music_track_t *out)
     if (q->scope == HCN_MUSIC_SCOPE_FAVORITES) {
         if (index < 0 || index >= q->count)
             return HCN_MUSIC_ENOENT;
-        fill_from_info(out, &q->fav[index], q->device_id);
+        fill_from_info(out, &q->fav[index], q->device_id, q->flags);
         return HCN_MUSIC_OK;
     }
     if (q->scope == HCN_MUSIC_SCOPE_QUEUE) {
@@ -591,7 +595,7 @@ static int query_fill(hcn_music_query_t *q, int index, hcn_music_track_t *out)
         m = music_app_get_track_info(index);
         if (!m)
             return HCN_MUSIC_ENOENT;
-        fill_from_info(out, m, current_device());
+        fill_from_info(out, m, current_device(), q->flags);
         return HCN_MUSIC_OK;
     }
     if (index < 0 || index >= q->count)
@@ -602,7 +606,7 @@ static int query_fill(hcn_music_query_t *q, int index, hcn_music_track_t *out)
     i = q->idx ? q->idx[index] : index;
     if (i < 0 || i >= list->count)
         return HCN_MUSIC_ENOENT;
-    fill_from_info(out, &list->items[i], dev);
+    fill_from_info(out, &list->items[i], dev, q->flags);
     return HCN_MUSIC_OK;
 }
 
@@ -861,6 +865,15 @@ int hcn_music_favorite_get(hcn_music_t *h, const char *path)
     if (!is_handle(h) || !path || !path[0])
         return HCN_MUSIC_EINVAL;
     return favorite_contains(path) ? 1 : 0;
+}
+
+int hcn_music_toggle_favorite(hcn_music_t *h)
+{
+    if (!is_handle(h))
+        return HCN_MUSIC_EINVAL;
+    if (!music_app_get_state()->current_info)
+        return HCN_MUSIC_ENOENT;
+    return music_app_toggle_favorite() ? 1 : 0;
 }
 
 int hcn_music_read_tags(const char *path, hcn_music_track_t *out)

@@ -31,6 +31,7 @@ extern "C" {
 #define HCN_MUSIC_PATH_MAX   512
 #define HCN_MUSIC_TAG_MAX    256
 #define HCN_MUSIC_LABEL_MAX   64
+#define HCN_MUSIC_MAX_DEVICES  4
 
 typedef struct hcn_music hcn_music_t;
 typedef struct hcn_music_query hcn_music_query_t;
@@ -139,11 +140,12 @@ typedef struct {
     int32_t  backend;
     int32_t  queue_kind;
     int32_t  device_id;
+    int32_t  busy;
     hcn_music_track_t track;
 } hcn_music_status_t;
 
 typedef struct {
-    char    name[HCN_MUSIC_TAG_MAX];
+    char    name[HCN_MUSIC_PATH_MAX];
     int32_t track_count;
 } hcn_music_group_t;
 
@@ -165,6 +167,8 @@ typedef enum {
 } hcn_music_group_kind_t;
 
 #define HCN_MUSIC_DEVICE_ANY  (-1)
+
+#define HCN_MUSIC_QUERY_LIGHT 0x1u
 
 #define HCN_MUSIC_SCAN_INCREMENTAL 0u
 #define HCN_MUSIC_SCAN_FULL        1u
@@ -232,6 +236,7 @@ HCN_MUSIC_API int hcn_music_restore_last(hcn_music_t* h, int autoplay);
 
 HCN_MUSIC_API int hcn_music_favorite_set(hcn_music_t* h, const char* path, int on);
 HCN_MUSIC_API int hcn_music_favorite_get(hcn_music_t* h, const char* path);
+HCN_MUSIC_API int hcn_music_toggle_favorite(hcn_music_t* h);
 
 HCN_MUSIC_API int  hcn_music_read_tags(const char* path, hcn_music_track_t* out);
 HCN_MUSIC_API int  hcn_music_get_art(const char* path, uint8_t** data, size_t* size,

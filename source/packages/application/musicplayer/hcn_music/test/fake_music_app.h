@@ -9,7 +9,7 @@ typedef struct {
     int pause_calls, resume_calls, stop_calls, toggle_calls, next_calls, prev_calls;
     int last_play, last_seek, last_mode;
     int locked, cur_idx, playlist_count, dev_count, is_fav;
-    int switch_calls, last_switch, fwd, bwd, restore_full, extract_calls;
+    int switch_calls, last_switch, fwd, bwd, restore_full, extract_calls, toggle_fav_calls;
 } fake_counters_t;
 
 extern fake_counters_t fake;

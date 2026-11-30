@@ -549,6 +549,54 @@ static void test_transport(void)
     CHECK(hcn_music_get_status(H, &st) == 0 && st.state == HCN_MUSIC_ST_STOPPED);
 }
 
+static void test_toggle_light_and_long_paths(void)
+{
+    hcn_music_query_t *all, *lite;
+    hcn_music_track_t a, b;
+    hcn_music_status_t st;
+    hcn_music_group_t g[16];
+    char p1[512];
+    int i, n, m, found = 0;
+
+    play_title_via_search("song1", "Song1");
+    path_of("Song1", p1, sizeof(p1));
+
+    m = mark();
+    CHECK(hcn_music_toggle_favorite(H) == 1);
+    CHECK(wait_event(HCN_MUSIC_EV_FAVORITE, m, 3000) >= 0);
+    st.size = sizeof(st);
+    CHECK(hcn_music_get_status(H, &st) == 0 && (st.track.flags & HCN_MUSIC_TRK_FAVORITE));
+    CHECK(hcn_music_favorite_get(H, p1) == 1);
+
+    all = open_q(HCN_MUSIC_SCOPE_ALL, NULL);
+    CHECK(hcn_music_query_open(H, HCN_MUSIC_SCOPE_ALL, NULL, HCN_MUSIC_DEVICE_ANY, HCN_MUSIC_QUERY_LIGHT, &lite) == 0 && lite);
+    n = hcn_music_query_count(all);
+    CHECK(n == hcn_music_query_count(lite));
+    for (i = 0; i < n; i++) {
+        CHECK(hcn_music_query_get(all, i, &a) == 0 && hcn_music_query_get(lite, i, &b) == 0);
+        CHECK(strcmp(a.path, b.path) == 0 && !(b.flags & HCN_MUSIC_TRK_FAVORITE));
+        if (strcmp(a.path, p1) == 0) {
+            CHECK(a.flags & HCN_MUSIC_TRK_FAVORITE);
+            found++;
+        } else {
+            CHECK(!(a.flags & HCN_MUSIC_TRK_FAVORITE));
+        }
+    }
+    CHECK(found == 1);
+    hcn_music_query_close(all);
+    hcn_music_query_close(lite);
+
+    m = mark();
+    CHECK(hcn_music_toggle_favorite(H) == 0);
+    CHECK(wait_event(HCN_MUSIC_EV_FAVORITE, m, 3000) >= 0);
+    CHECK(hcn_music_favorite_get(H, p1) == 0);
+
+    n = hcn_music_group_count(H, HCN_MUSIC_GROUP_FOLDER, HCN_MUSIC_DEVICE_ANY);
+    CHECK(n > 0 && hcn_music_group_range(H, HCN_MUSIC_GROUP_FOLDER, HCN_MUSIC_DEVICE_ANY, 0, 16, g) == n);
+    for (i = 0; i < n; i++)
+        CHECK(strlen(g[i].name) > 0 && sizeof(g[i].name) == HCN_MUSIC_PATH_MAX);
+}
+
 static void test_cue_second_device(void)
 {
     hcn_music_device_t dev;
@@ -637,6 +685,7 @@ int main(void)
     test_folder_group_search_queue_play();
     test_lyrics_art_tags();
     test_transport();
+    test_toggle_light_and_long_paths();
     test_cue_second_device();
     test_device_select_and_unplug();
     if (g_manual) {
