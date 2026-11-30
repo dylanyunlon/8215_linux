@@ -31,7 +31,6 @@
 using namespace hcnau::core::sdk;
 using namespace hcnau::core::audio;
 
-/* ---- Wire up FfmpegDecoder's global debug pointer ---- */
 extern "C" void SetDebug(IDebug* debug);
 
 static StderrDebug s_debug;
@@ -44,12 +43,9 @@ static void ensure_debug() {
     }
 }
 
-/* ---- BufferProvider stub (AlsaOut calls back when done with a buffer) ---- */
 class SimpleBufferProvider : public IBufferProvider {
 public:
     void OnBufferProcessed(IBuffer* buffer) override {
-        /* AlsaOut calls this when it's done writing a buffer to the device.
-         * We don't use a buffer pool — just signal that we can submit the next one. */
         std::lock_guard<std::mutex> lock(mtx);
         pending--;
         cv.notify_all();
@@ -71,7 +67,6 @@ public:
     int pending = 0;
 };
 
-/* ---- Internal context ---- */
 struct SoftPlayerContext {
     std::atomic<SoftPlayerState> state{SOFT_STATE_IDLE};
     std::atomic<double> position{0.0};
@@ -100,11 +95,9 @@ static void notify_state(SoftPlayerContext* ctx, SoftPlayerState s) {
     }
 }
 
-/* ---- Playback thread ---- */
 static void playback_thread(SoftPlayerContext* ctx, std::string filepath) {
     printf("[SoftPlayer] Thread start: %s\n", filepath.c_str());
 
-    /* 1. Open file */
     LocalFileStream stream;
     if (!stream.Open(filepath.c_str(), OpenFlags::Read)) {
         fprintf(stderr, "[SoftPlayer] Cannot open: %s\n", filepath.c_str());
@@ -112,7 +105,6 @@ static void playback_thread(SoftPlayerContext* ctx, std::string filepath) {
         return;
     }
 
-    /* 2. Create decoder */
     FfmpegDecoder decoder;
     if (!decoder.Open(&stream)) {
         fprintf(stderr, "[SoftPlayer] Decoder failed: %s\n", filepath.c_str());
@@ -123,7 +115,6 @@ static void playback_thread(SoftPlayerContext* ctx, std::string filepath) {
     ctx->duration.store(decoder.GetDuration());
     printf("[SoftPlayer] Duration: %.1f sec\n", ctx->duration.load());
 
-    /* 3. Decode + output loop */
     Buffer& buffer = ctx->buffer;
     buffer.SetSampleRate(44100);
     buffer.SetChannels(2);
@@ -140,7 +131,6 @@ static void playback_thread(SoftPlayerContext* ctx, std::string filepath) {
     notify_state(ctx, SOFT_STATE_PLAYING);
 
     while (!ctx->quit.load()) {
-        /* Handle pause */
         if (ctx->paused.load()) {
             if (ctx->output) ctx->output->Pause();
             {
@@ -153,7 +143,6 @@ static void playback_thread(SoftPlayerContext* ctx, std::string filepath) {
             if (ctx->output) ctx->output->Resume();
         }
 
-        /* Handle seek */
         double seek = ctx->seekTo.exchange(-1.0);
         if (seek >= 0.0) {
             double actual = decoder.SetPosition(seek);
@@ -162,17 +151,14 @@ static void playback_thread(SoftPlayerContext* ctx, std::string filepath) {
             }
         }
 
-        /* Decode one buffer */
         if (!decoder.GetBuffer(&buffer)) {
             if (decoder.Exhausted()) {
                 printf("[SoftPlayer] EOF reached\n");
-                break; /* natural end */
+                break;
             }
-            /* transient decode error, try next frame */
             continue;
         }
 
-        /* Update position */
         long sr = buffer.SampleRate();
         int ch = buffer.Channels();
         if (sr > 0 && ch > 0) {
@@ -180,7 +166,6 @@ static void playback_thread(SoftPlayerContext* ctx, std::string filepath) {
             ctx->position.store(ctx->position.load() + bufDuration);
         }
 
-        /* Output to ALSA */
         if (ctx->output) {
             provider.Submitted();
             OutputState result = ctx->output->Play(&buffer, &provider);
@@ -192,7 +177,6 @@ static void playback_thread(SoftPlayerContext* ctx, std::string filepath) {
                 break;
             }
 
-            /* If the output's internal queue is full, wait and retry */
             while ((int)result > 0 && !ctx->quit.load()) {
                 std::this_thread::sleep_for(std::chrono::milliseconds((int)result));
                 result = ctx->output->Play(&buffer, &provider);
@@ -203,10 +187,6 @@ static void playback_thread(SoftPlayerContext* ctx, std::string filepath) {
                 printf("[SoftPlayer] First buffer written to ALSA\n");
             }
 
-            /* Throttle: wait until ALSA has consumed this buffer before
-             * decoding the next one.  Without this the decode loop runs
-             * at CPU speed (270s file decoded in 15s) and overwhelms the
-             * output queue, causing XRUN and silence. */
             if (!provider.WaitUntilDrained(ctx->quit, 3000)) {
                 fprintf(stderr, "[SoftPlayer] audio device stalled\n");
                 failed = true;
@@ -216,13 +196,11 @@ static void playback_thread(SoftPlayerContext* ctx, std::string filepath) {
         }
     }
 
-    /* Drain remaining audio */
     if (!failed && !ctx->quit.load() && ctx->output) {
         provider.WaitUntilDrained(ctx->quit, 3000);
         ctx->output->Drain();
     }
 
-    /* Final state */
     if (!failed && !ctx->quit.load()) {
         notify_state(ctx, SOFT_STATE_STOPPED);
     }
@@ -230,7 +208,6 @@ static void playback_thread(SoftPlayerContext* ctx, std::string filepath) {
     printf("[SoftPlayer] Thread exit\n");
 }
 
-/* ---- Public API (extern "C") ---- */
 
 extern "C" {
 
@@ -262,7 +239,6 @@ void soft_player_destroy(SoftPlayerContext* ctx) {
 int soft_player_play(SoftPlayerContext* ctx, const char* filepath) {
     if (!ctx || !filepath) return -1;
 
-    /* Stop current playback first */
     soft_player_stop(ctx);
 
     ctx->quit.store(false);
@@ -343,4 +319,4 @@ void soft_player_set_state_callback(SoftPlayerContext* ctx, soft_state_cb cb, vo
     ctx->state_cb_data = user_data;
 }
 
-} /* extern "C" */
+}

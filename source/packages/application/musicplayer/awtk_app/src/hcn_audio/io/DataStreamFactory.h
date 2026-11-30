@@ -1,4 +1,3 @@
-/* DataStreamFactory.h — simplified for embedded (no plugin discovery) */
 #pragma once
 
 #include "../config.h"

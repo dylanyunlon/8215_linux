@@ -17,7 +17,7 @@
  * Copyright (C) AutoChips Inc. All rights reserved.
  */
 
-#define _DEFAULT_SOURCE  /* for usleep() on glibc */
+#define _DEFAULT_SOURCE
 #include "usb_monitor.h"
 
 #include <stdio.h>
@@ -31,10 +31,6 @@
 #include <sys/poll.h>
 #include <linux/netlink.h>
 
-/*============================================================================
- * The actual AC8215 Linux system uses /mnt/usb0, /mnt/usb1, etc.
- * Some builds also use /media/usb*. We check both.
- *==========================================================================*/
 static const char* USB_PREFIXES[] = {
     "/mnt/usb", "/media/udisk", "/run/media/", "/tmp/mnt/usb", NULL
 };
@@ -42,9 +38,6 @@ static const char* SD_PREFIXES[] = {
     "/mnt/sd", "/media/sd", "/mnt/ext_sd", "/media/ext_sd", NULL
 };
 
-/*============================================================================
- * Singleton state
- *==========================================================================*/
 static struct {
     pthread_t           thread;
     volatile bool       running;
@@ -63,9 +56,6 @@ static struct {
 
 static pthread_mutex_t s_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-/*============================================================================
- * Path classification
- *==========================================================================*/
 storage_type_t usb_monitor_classify_path(const char* mount_point) {
     if (mount_point == NULL) return STORAGE_TYPE_FLASH;
 
@@ -83,14 +73,7 @@ storage_type_t usb_monitor_classify_path(const char* mount_point) {
     return STORAGE_TYPE_FLASH;
 }
 
-/*============================================================================
- * /proc/mounts helpers
- *==========================================================================*/
 
-/**
- * Check if dev_path is mounted. If so, copies mount point into mp_buf.
- * Returns true if found.
- */
 static bool find_mount_point(const char* dev_path, char* mp_buf, int mp_buf_len) {
     FILE* fp = fopen("/proc/mounts", "r");
     if (!fp) return false;
@@ -165,12 +148,6 @@ int usb_monitor_scan_existing(usb_monitor_callback_t cb, void* user_data) {
     return count;
 }
 
-/*============================================================================
- * Mount point cache — maps devname → mount_point for remove events.
- * On "add" we record the mapping; on "remove" we look it up since
- * /proc/mounts no longer has the entry.
- * [GAP-1 fix: replaces broken sda→/mnt/usb0 heuristic]
- *==========================================================================*/
 #define MOUNT_CACHE_MAX 16
 static struct {
     char devname[64];
@@ -227,36 +204,26 @@ static void cache_remove(const char* devname) {
     pthread_mutex_unlock(&s_cache_mutex);
 }
 
-/*============================================================================
- * Uevent parsing
- *
- * A uevent message is a sequence of null-terminated strings like:
- *   "add@/devices/platform/.../block/sda/sda1\0
- *    ACTION=add\0DEVTYPE=partition\0DEVNAME=sda1\0..."
- *==========================================================================*/
 
 typedef struct {
-    const char* action;     /* "add", "remove", "change" */
-    const char* devtype;    /* "disk" or "partition" */
-    const char* devname;    /* "sda1" */
-    const char* devpath;    /* sysfs path */
-    const char* subsystem;  /* "block" */
+    const char* action;
+    const char* devtype;
+    const char* devname;
+    const char* devpath;
+    const char* subsystem;
 } parsed_uevent_t;
 
 static void parse_uevent(const char* buf, int len, parsed_uevent_t* ev) {
     memset(ev, 0, sizeof(*ev));
 
-    /* First string is "action@devpath" */
     const char* at = strchr(buf, '@');
     if (at) {
         ev->devpath = at + 1;
     }
 
-    /* Subsequent key=value pairs */
     const char* p = buf;
     const char* end = buf + len;
 
-    /* Skip first string */
     p += strlen(p) + 1;
 
     while (p < end && *p) {
@@ -273,10 +240,6 @@ static void parse_uevent(const char* buf, int len, parsed_uevent_t* ev) {
     }
 }
 
-/**
- * After detecting a block device "add", poll /proc/mounts until
- * it appears (the automounter may take a moment).
- */
 static bool wait_for_mount(const char* devname, char* mp_buf, int mp_buf_len,
                            int max_retries) {
     char dev_path[128];
@@ -287,15 +250,11 @@ static bool wait_for_mount(const char* devname, char* mp_buf, int mp_buf_len,
         if (find_mount_point(dev_path, mp_buf, mp_buf_len)) {
             return true;
         }
-        /* Exponential backoff: 200, 400, 800, 1600, 3200 ms */
         usleep((200 * 1000) << (i < 4 ? i : 4));
     }
     return false;
 }
 
-/*============================================================================
- * Monitor thread
- *==========================================================================*/
 static void* monitor_thread_func(void* arg) {
     (void)arg;
 
@@ -309,7 +268,7 @@ static void* monitor_thread_func(void* arg) {
         pfd.events = POLLIN;
         pfd.revents = 0;
 
-        int ret = poll(&pfd, 1, 1000); /* 1 second timeout for shutdown check */
+        int ret = poll(&pfd, 1, 1000);
         if (ret <= 0) continue;
 
         if (!(pfd.revents & POLLIN)) continue;
@@ -321,18 +280,10 @@ static void* monitor_thread_func(void* arg) {
         parsed_uevent_t ev;
         parse_uevent(buf, len, &ev);
 
-        /* We only care about block subsystem events */
         if (!ev.subsystem || strcmp(ev.subsystem, "block") != 0) continue;
         if (!ev.action || !ev.devname) continue;
 
-        /* We only care about partitions, not whole disks (unless it's a
-         * partition-less device like some USB sticks) */
         if (ev.devtype && strcmp(ev.devtype, "disk") == 0) {
-            /* For now, skip whole-disk events; wait for partition event.
-             * If the USB stick has no partition table, the kernel creates
-             * a partition-less entry which has devtype=NULL or "disk" but
-             * the devname won't have a number suffix. We handle that by
-             * also processing devtype==NULL events below. */
             continue;
         }
 
@@ -344,10 +295,8 @@ static void* monitor_thread_func(void* arg) {
         snprintf(info.dev_node, sizeof(info.dev_node), "/dev/%s", ev.devname);
 
         if (strcmp(ev.action, "add") == 0) {
-            /* Wait for mount, then notify */
             char mp[STORAGE_PATH_MAX];
             if (wait_for_mount(ev.devname, mp, sizeof(mp), 10)) {
-                /* Cache the devname→mount_point mapping for later remove */
                 cache_add(ev.devname, mp);
 
                 info.event = STORAGE_EVENT_MOUNTED;
@@ -368,11 +317,7 @@ static void* monitor_thread_func(void* arg) {
             }
         } else if (strcmp(ev.action, "remove") == 0) {
             info.event = STORAGE_EVENT_UNMOUNTED;
-            /* [GAP-1 fix] Look up cached mount point instead of guessing.
-             * On remove, /proc/mounts no longer has the entry, so we
-             * rely on the cache populated during the earlier "add" event. */
             if (!cache_lookup(ev.devname, info.mount_point, sizeof(info.mount_point))) {
-                /* Fallback: try heuristic if cache misses (shouldn't happen normally) */
                 if (ev.devname[0] == 's' && ev.devname[1] == 'd') {
                     int drive_idx = ev.devname[2] - 'a';
                     snprintf(info.mount_point, sizeof(info.mount_point),
@@ -397,9 +342,6 @@ static void* monitor_thread_func(void* arg) {
     return NULL;
 }
 
-/*============================================================================
- * Public API
- *==========================================================================*/
 
 int usb_monitor_start(usb_monitor_callback_t cb, void* user_data) {
     pthread_mutex_lock(&s_mutex);
@@ -410,7 +352,6 @@ int usb_monitor_start(usb_monitor_callback_t cb, void* user_data) {
         return -1;
     }
 
-    /* Create netlink socket */
     int sock = socket(PF_NETLINK, SOCK_DGRAM, NETLINK_KOBJECT_UEVENT);
     if (sock < 0) {
         fprintf(stderr, "[usb_monitor] socket() failed: %s\n", strerror(errno));
@@ -421,12 +362,8 @@ int usb_monitor_start(usb_monitor_callback_t cb, void* user_data) {
     struct sockaddr_nl addr;
     memset(&addr, 0, sizeof(addr));
     addr.nl_family = AF_NETLINK;
-    /* Issue #28 fix: Use nl_pid=0 to let the kernel auto-assign a unique
-     * port ID. Using getpid() can conflict with other uevent listeners
-     * (e.g. udevd, other components) in the same process, causing
-     * bind() to fail with EADDRINUSE. */
     addr.nl_pid = 0;
-    addr.nl_groups = 1; /* UEVENT multicast group */
+    addr.nl_groups = 1;
 
     if (bind(sock, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
         fprintf(stderr, "[usb_monitor] bind() failed: %s\n", strerror(errno));
@@ -435,7 +372,6 @@ int usb_monitor_start(usb_monitor_callback_t cb, void* user_data) {
         return -1;
     }
 
-    /* Set non-blocking so poll() works cleanly */
     int flags = fcntl(sock, F_GETFL, 0);
     fcntl(sock, F_SETFL, flags | O_NONBLOCK);
 

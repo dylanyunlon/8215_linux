@@ -1,4 +1,3 @@
-/* IPreferences.h — shim for embedded build */
 #pragma once
 namespace hcnau { namespace core { namespace sdk {
     class IPreferences {

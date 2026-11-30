@@ -1,13 +1,3 @@
-/*
- * music_player.cpp - Music playback controller
- *
- * Uses MediaPlayer (libatcmediaplayer.so) for hardware decode,
- * or GaplessTransport (musikcube engine: FFmpeg + ALSA) for software decode.
- *
- * GaplessTransport manages the Player lifecycle, dual-player gapless
- * transitions, volume, pause/resume. This file manages the playlist,
- * shuffle, repeat mode, and callbacks to the UI layer.
- */
 
 #include "music_player.h"
 #include "atcmediaplayer.h"
@@ -32,14 +22,6 @@ using StreamState      = hcnau::core::sdk::StreamState;
 #include <type_traits>
 #include <utility>
 
-/* ---------------------------------------------------------------------------
- * libatcmediaplayer's MediaPlayer API differs between SDK trees:
- *   AWTK-era header : void MediaPlayer::play(const std::string &filepath)
- *   DA (LVGL) header: void MediaPlayer::play()   -- no way to hand it a file path
- * Detect this at compile time.  When a path cannot be passed, the hardware
- * player is never selected and the soft decoder (musikcube + FFmpeg + ALSA) is
- * used instead; otherwise setup() could succeed and then play nothing.
- * ------------------------------------------------------------------------- */
 namespace hwapi {
 template <typename P>
 auto can_play_path(int) -> decltype(std::declval<P &>().play(std::declval<const std::string &>()),
@@ -55,16 +37,13 @@ static inline void hw_play_path(P *p, const std::string &path, std::true_type) {
 template <typename P>
 static inline void hw_play_path(P *, const std::string &, std::false_type) {}
 
-#define PREVIOUS_GRACE_PERIOD 2.0 /* seconds — if position > this, prev = restart */
+#define PREVIOUS_GRACE_PERIOD 2.0
 
-/* --- Internal context structure --- */
 
 struct MusicPlayerContext {
-    /* Hardware decoder (ATC MediaPlayer) */
     MediaPlayer         *player;
     bool                 player_ready;
 
-    /* Software decoder (musikcube GaplessTransport) */
     bool                 use_soft;
 #ifdef USE_SOFT_PLAYER
     GaplessTransport    *transport;
@@ -72,19 +51,15 @@ struct MusicPlayerContext {
     void                *transport;
 #endif
 
-    /* Playlist */
     std::vector<TrackRef>  playlist;
     int                    current_index;
-    int                    next_index;     /* gapless: index of PrepareNextTrack */
+    int                    next_index;
 
-    /* Shuffle pool (consumption-based, Issue #19) */
     std::vector<int>       shuffle_pool;
 
-    /* State */
     PlayerState          state;
     PlayMode             mode;
 
-    /* Callbacks */
     on_state_changed_fn    state_cb;
     void                  *state_cb_data;
     on_track_changed_fn    track_cb;
@@ -92,16 +67,12 @@ struct MusicPlayerContext {
     on_position_changed_fn position_cb;
     void                  *position_cb_data;
 
-    /* Position polling thread */
     pthread_t            poll_thread;
     bool                 poll_running;
 
-    /* recursive: transport callbacks (SetPlaybackState → on_transport_*)
-     * re-enter ctx->mtx from the same thread that called Pause/Resume. */
     std::recursive_mutex  mtx;
 };
 
-/* --- State callback from MediaPlayer (硬解) --- */
 
 static void media_state_callback_wrapper(int new_state, void *user_data)
 {
@@ -130,7 +101,6 @@ static void media_state_callback_wrapper(int new_state, void *user_data)
     if (cb) cb(s, data);
 }
 
-/* --- GaplessTransport → music_player state bridge (软解) --- */
 
 #ifdef USE_SOFT_PLAYER
 static void on_transport_playback_state(MusicPlayerContext *ctx, PlaybackState ps)
@@ -163,17 +133,7 @@ static void on_transport_stream_state(MusicPlayerContext *ctx, StreamState ss, c
 {
     if (!ctx) return;
 
-    /*
-     * musikcube PlaybackService::ProcessMessage pattern:
-     *
-     * Playing  → if nextIndex is set and URI matches, promote nextIndex
-     *            to current index, fire OnTrackChanged (updates UI info).
-     * AlmostDone → prepare the next track for gapless.
-     * Finished → auto-advance (only when no gapless next was started).
-     */
     if (ss == StreamState::Playing) {
-        /* Gapless transition: nextPlayer just started playing.
-         * Update current_index so UI shows the new track info. */
         on_track_changed_fn tcb = nullptr;
         void *tdata = nullptr;
         int new_idx = -1;
@@ -183,8 +143,6 @@ static void on_transport_stream_state(MusicPlayerContext *ctx, StreamState ss, c
             if (ctx->next_index >= 0 &&
                 ctx->next_index < (int)ctx->playlist.size())
             {
-                /* Verify URI matches — same check musikcube does to guard
-                 * against rapid skip races */
                 if (uri == ctx->playlist[ctx->next_index].filepath) {
                     ctx->current_index = ctx->next_index;
                     ctx->next_index = -1;
@@ -202,16 +160,6 @@ static void on_transport_stream_state(MusicPlayerContext *ctx, StreamState ss, c
         }
     }
     else if (ss == StreamState::Finished) {
-        /*================================================================
-         * 对标原版 musikcube PlaybackService:
-         *   OnStreamEvent → POST_STREAM_MESSAGE(this, Finished, uri)
-         *   → messageQueue → ProcessMessage on queue thread
-         *   原版从不在 decoder 线程直接调 Next/Play.
-         *
-         * 我们: 通过 state callback 通知上层 (music_app.c).
-         * 上层在 on_state_changed 里用 idle_queue 投递 auto-next 到主线程.
-         * music_app_play 是 async dispatch, 主线程也不阻塞.
-         *===============================================================*/
         printf("[MusicPlayer] Track finished: %s, signaling STOPPED to upper layer\n", uri.c_str());
         on_state_changed_fn cb;
         void *data;
@@ -223,7 +171,6 @@ static void on_transport_stream_state(MusicPlayerContext *ctx, StreamState ss, c
         }
         if (cb) cb(PLAYER_STATE_TRACK_FINISHED, data);
     }
-    /* When decoder is almost done, prepare the next track for gapless */
     else if (ss == StreamState::AlmostDone) {
         std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
 
@@ -237,14 +184,12 @@ static void on_transport_stream_state(MusicPlayerContext *ctx, StreamState ss, c
             break;
         case PLAY_MODE_SEQUENTIAL:
             next = ctx->current_index + 1;
-            if (next >= count) next = -1; /* will stop */
+            if (next >= count) next = -1;
             break;
         case PLAY_MODE_REPEAT_ALL:
             next = (ctx->current_index + 1) % count;
             break;
         case PLAY_MODE_SHUFFLE:
-            /* can't predict shuffle next here, just let it stop
-             * and auto-next in Finished will handle it */
             return;
         }
 
@@ -258,7 +203,6 @@ static void on_transport_stream_state(MusicPlayerContext *ctx, StreamState ss, c
 }
 #endif
 
-/* --- Shuffle helpers (Issue #19: consumption pool) --- */
 
 static void rebuild_shuffle_pool(MusicPlayerContext *ctx)
 {
@@ -290,14 +234,13 @@ static void generate_shuffle(MusicPlayerContext *ctx)
     rebuild_shuffle_pool(ctx);
 }
 
-/* --- Position polling thread --- */
 
 static void *position_poll_func(void *arg)
 {
     MusicPlayerContext *ctx = (MusicPlayerContext *)arg;
 
     while (ctx->poll_running) {
-        usleep(100000); /* 100ms — smoother lyrics (Android MediaPlayer default) */
+        usleep(100000);
 
         on_position_changed_fn cb = nullptr;
         void *data = nullptr;
@@ -328,7 +271,6 @@ static void *position_poll_func(void *arg)
     return NULL;
 }
 
-/* --- Public API implementation --- */
 
 extern "C" {
 
@@ -354,7 +296,6 @@ MusicPlayerContext *music_player_create(void)
     ctx->poll_running = false;
     ctx->poll_thread = 0;
 
-    /* Try hardware decoder first (only if this libatcmediaplayer can play a file path) */
     ctx->player = kHwPlaysFile ? new (std::nothrow) MediaPlayer() : NULL;
     if (ctx->player && ctx->player->setup()) {
         ctx->player->setStateCallback(media_state_callback_wrapper, ctx);
@@ -373,7 +314,6 @@ MusicPlayerContext *music_player_create(void)
             return NULL;
         }
 
-        /* Wire up callbacks from transport → this context */
         ctx->transport->SetPlaybackStateCb(
             [ctx](PlaybackState ps) { on_transport_playback_state(ctx, ps); });
         ctx->transport->SetStreamStateCb(
@@ -389,7 +329,6 @@ MusicPlayerContext *music_player_create(void)
 #endif
     }
 
-    /* Start position polling thread */
     ctx->poll_running = true;
     pthread_create(&ctx->poll_thread, NULL, position_poll_func, ctx);
 
@@ -432,8 +371,6 @@ int music_player_set_playlist_refs(MusicPlayerContext *ctx,
 
     std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
 
-    /* ★ Fix: Allow clearing the playlist (refs=NULL, count=0).
-     * Called on USB removal so get_playlist_count() returns 0. */
     if (!refs || count <= 0) {
         ctx->playlist.clear();
         ctx->current_index = -1;
@@ -442,17 +379,6 @@ int music_player_set_playlist_refs(MusicPlayerContext *ctx,
         return 0;
     }
 
-    /*
-     * musikcube pattern (HotSwap / CopyFrom):
-     *   1. remember the playing track's identity (uid)
-     *   2. replace the playlist
-     *   3. IndexOf(playingId) to recover position in new list
-     *   4. if not found → NO_POSITION
-     *
-     * Our uid comes from MusicInfo.uid assigned during scan.
-     * For the incremental scan case the same file keeps the same uid,
-     * so the lookup will always succeed.
-     */
     int playing_uid = -1;
     if (ctx->current_index >= 0 &&
         ctx->current_index < (int)ctx->playlist.size()) {
@@ -461,7 +387,6 @@ int music_player_set_playlist_refs(MusicPlayerContext *ctx,
 
     ctx->playlist.assign(refs, refs + count);
 
-    /* IndexOf(playing_uid) — linear scan, same as musikcube TrackList::IndexOf */
     int restored = -1;
     if (playing_uid >= 0) {
         for (int i = 0; i < count; i++) {
@@ -473,14 +398,11 @@ int music_player_set_playlist_refs(MusicPlayerContext *ctx,
     }
 
     if (restored >= 0) {
-        /* HotSwap succeeded — keep current_index and state intact */
         ctx->current_index = restored;
-        /* state stays PLAYING / PAUSED — don't touch */
         printf("[MusicPlayer] Playlist set: %d tracks, %.1f KB (hot idx=%d)\n",
                count, (double)ctx->playlist.size() * sizeof(TrackRef) / 1024.0,
                restored);
     } else {
-        /* Fresh playlist or track disappeared — reset like CopyFrom fallback */
         ctx->current_index = -1;
         ctx->state = PLAYER_STATE_IDLE;
         printf("[MusicPlayer] Playlist set: %d tracks, %.1f KB\n",
@@ -561,7 +483,7 @@ int music_player_play(MusicPlayerContext *ctx, int index)
     }
 
     ctx->current_index = index;
-    ctx->next_index = -1;  /* reset — Start() supersedes any pending gapless */
+    ctx->next_index = -1;
     const TrackRef &ref = ctx->playlist[index];
 
     printf("[MusicPlayer] Playing [%d/%d]: %s (%s)\n",
@@ -631,18 +553,6 @@ int music_player_stop(MusicPlayerContext *ctx)
 {
     if (!ctx || !ctx->player_ready) return -1;
 
-    /* Hardware stop may block for seconds on a vanished USB device
-     * (kernel close() timeout).  Do NOT hold ctx->mtx during this call.
-     *
-     * Reference projects never hold the playlist-level lock during
-     * a blocking hardware operation:
-     *   - AutoMediaPlayer: mMediaPlayerLockObj is separate from playlist state
-     *   - Gramophone: internalPlaybackThread.looper serializes, no shared mutex
-     *   - RetroMusicPlayer: musicPlayerHandlerThread, same pattern
-     *
-     * The hardware MediaPlayer has its own synchronization
-     * (cmd_sema/reply_sema command queue in atcmediaplayer.h).
-     * ctx->mtx protects only the playlist vector and state fields. */
     if (ctx->use_soft) {
 #ifdef USE_SOFT_PLAYER
         if (ctx->transport) ctx->transport->Stop();
@@ -651,7 +561,6 @@ int music_player_stop(MusicPlayerContext *ctx)
         ctx->player->stop();
     }
 
-    /* Only hold mutex for the state update */
     std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
     ctx->state = PLAYER_STATE_STOPPED;
     return 0;
@@ -700,8 +609,6 @@ int music_player_prev(MusicPlayerContext *ctx)
 {
     if (!ctx || ctx->playlist.empty()) return -1;
 
-    /* Grace period removed — car infotainment: prev always goes to previous track.
-     * Original hcn_audio/Spotify behavior was: if playing > 2s, restart current. */
 
     int prev;
     {
@@ -788,4 +695,4 @@ void music_player_set_position_callback(MusicPlayerContext *ctx,
     ctx->position_cb_data = user_data;
 }
 
-} /* extern "C" */
+}

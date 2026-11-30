@@ -1,8 +1,3 @@
-/**
- * @file music_mainloop.c
- * @brief idle_queue / timer_add / timer_remove for the LVGL main loop.
- *        See include/compat/awtk.h for the why.
- */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -91,7 +86,7 @@ ret_t timer_remove(uint32_t id)
         if (t->id == id && !t->dead) { t->dead = true; ret = RET_OK; break; }
     }
     pthread_mutex_unlock(&s_mu);
-    return ret;   /* node is freed lazily by the poll sweep: safe even from inside its own callback */
+    return ret;
 }
 
 static void sweep_dead_timers_locked(void)
@@ -110,7 +105,6 @@ void music_mainloop_poll(void)
     idle_node_t *again_head = NULL, *again_tail = NULL;
     uint64_t t0;
 
-    /* 1) idles: take a snapshot so callbacks that queue more work don't starve the frame */
     pthread_mutex_lock(&s_mu);
     list = s_idle_head;
     s_idle_head = s_idle_tail = NULL;
@@ -122,7 +116,7 @@ void music_mainloop_poll(void)
         next = n->next;
         info.ctx = n->ctx;
         ret = n->func(&info);
-        if (ret == RET_REPEAT) {            /* AWTK idle semantics: keep until RET_REMOVE */
+        if (ret == RET_REPEAT) {
             n->next = NULL;
             if (again_tail) again_tail->next = n; else again_head = n;
             again_tail = n;
@@ -132,13 +126,12 @@ void music_mainloop_poll(void)
     }
     if (again_head != NULL) {
         pthread_mutex_lock(&s_mu);
-        again_tail->next = s_idle_head;      /* repeating idles run before newly queued ones */
+        again_tail->next = s_idle_head;
         s_idle_head = again_head;
         if (s_idle_tail == NULL) s_idle_tail = again_tail;
         pthread_mutex_unlock(&s_mu);
     }
 
-    /* 2) timers: never hold the lock while calling back (callbacks add/remove timers) */
     t0 = now_ms();
     for (;;) {
         timer_node_t *t;
@@ -164,7 +157,7 @@ void music_mainloop_poll(void)
             ret_t ret = func(&ti);
             pthread_mutex_lock(&s_mu);
             t->running = false;
-            if (ret == RET_REPEAT && !t->dead) t->due = t0 + t->interval;  /* > t0: no re-fire this poll */
+            if (ret == RET_REPEAT && !t->dead) t->due = t0 + t->interval;
             else t->dead = true;
             pthread_mutex_unlock(&s_mu);
         }

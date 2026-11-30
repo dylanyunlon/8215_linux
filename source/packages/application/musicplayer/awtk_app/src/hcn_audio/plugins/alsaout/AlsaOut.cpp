@@ -1,4 +1,3 @@
-//////////////////////////////////////////////////////////////////////////////
 #include <unistd.h>
 //
 // Copyright (c) 2007-2016 musikcube team
@@ -48,16 +47,13 @@ static hcnau::core::sdk::IPreferences* prefs;
 #define PCM_ACCESS_TYPE SND_PCM_ACCESS_RW_INTERLEAVED
 #define PREF_DEVICE_ID "device_id"
 
-/* AC83xx only supports S8/U8/S16_LE/U16_LE natively.
- * Try FLOAT first via plughw (auto-converts), fall back to S16_LE
- * with manual float->s16 conversion in WriteLoop. */
 static snd_pcm_format_t s_pcmFormat = SND_PCM_FORMAT_FLOAT_LE;
 static bool s_needFloatToS16 = false;
 
 #define LOCK(x) \
-    /*std::cerr << "locking " << x << "\n";*/ \
+     \
     std::unique_lock<std::recursive_mutex> lock(this->stateMutex); \
-    /*std::cerr << "locked " << x << "\n";*/ \
+     \
 
 #define WAIT() this->threadEvent.wait(lock);
 #define NOTIFY() this->threadEvent.notify_all();
@@ -81,18 +77,14 @@ static inline bool playable(snd_pcm_t* pcm) {
         return true;
     }
 
-    /* SND_PCM_STATE_PAUSED (4): if hardware pause was triggered by some
-     * external path, unpause via snd_pcm_pause(0) so we can keep writing. */
     if (state == SND_PCM_STATE_PAUSED) {
         std::cerr << "AlsaOut: PCM in PAUSED state, unpausing hardware\n";
         int err = snd_pcm_pause(pcm, 0);
         if (err == 0) return true;
-        /* If unpause fails, fall through to prepare-recovery below */
         std::cerr << "AlsaOut: snd_pcm_pause(0) failed: " << snd_strerror(err)
                   << ", trying prepare\n";
     }
 
-    /* Auto-recover from XRUN / SETUP / failed-unpause — don't just give up */
     if (state == SND_PCM_STATE_XRUN ||
         state == SND_PCM_STATE_SETUP ||
         state == SND_PCM_STATE_SUSPENDED ||
@@ -161,12 +153,11 @@ class AlsaDeviceList : public hcnau::core::sdk::IDeviceList {
 };
 
 extern "C" void SetPreferences(hcnau::core::sdk::IPreferences* prefs) {
-    /* No preferences on embedded — always use ALSA "default" device */
     (void)prefs;
 }
 
 static std::string getDeviceId() {
-    return "";  /* empty = use default device set in constructor */
+    return "";
 }
 
 AlsaOut::AlsaOut()
@@ -208,10 +199,7 @@ void AlsaOut::CloseDevice() {
         snd_pcm_close(this->pcmHandle);
         this->pcmHandle = nullptr;
         this->latency = 0.0;
-        /* AC83xx ASRC hardware needs time to release after snd_pcm_close.
-         * Without this delay, the next snd_pcm_open grabs the ASRC before
-         * the driver finishes cleanup, causing "No free ASRC" storm. */
-        usleep(50000); /* 50ms — enough for ASRC release on AC83xx */
+        usleep(50000);
     }
 }
 
@@ -220,7 +208,6 @@ hcnau::core::sdk::IDevice* AlsaOut::GetDefaultDevice() {
 }
 
 bool AlsaOut::SetDefaultDevice(const char* deviceId) {
-    /* No preferences on embedded — ignore */
     (void)deviceId;
     return true;
 }
@@ -228,7 +215,6 @@ bool AlsaOut::SetDefaultDevice(const char* deviceId) {
 IDeviceList* AlsaOut::GetDeviceList() {
     AlsaDeviceList* result = new AlsaDeviceList();
 
-    /* https://stackoverflow.com/a/6870226 */
     char** hints;
     if (snd_device_name_hint(-1, "pcm", (void***)&hints) == 0) {
         char** n = hints;
@@ -289,8 +275,6 @@ void AlsaOut::InitDevice() {
     }
 
     if (!preferredOk) {
-        /* Retry loop: AC83xx ASRC may still be releasing from previous close.
-         * Try up to 5 times with 50ms delay between attempts. */
         for (int attempt = 0; attempt < 5; attempt++) {
             err = snd_pcm_open(&this->pcmHandle, this->device.c_str(), SND_PCM_STREAM_PLAYBACK, 0);
             if (err >= 0) break;
@@ -320,9 +304,6 @@ void AlsaOut::InitDevice() {
         goto error;
     }
 
-    /* Try FLOAT_LE first (musikcube internal format). If the device rejects
-     * it (AC83xx only supports S16_LE), fall back to S16_LE and convert
-     * float->s16 in WriteLoop before snd_pcm_writei. */
     s_pcmFormat = SND_PCM_FORMAT_FLOAT_LE;
     s_needFloatToS16 = false;
     if ((err = snd_pcm_hw_params_set_format(pcmHandle, hardware, SND_PCM_FORMAT_FLOAT_LE)) < 0) {
@@ -358,7 +339,7 @@ void AlsaOut::InitDevice() {
         goto error;
     }
 
-    snd_pcm_nonblock(pcmHandle, 0); /* operate in blocking mode for simplicity */
+    snd_pcm_nonblock(pcmHandle, 0);
 
     std::cerr << "AlsaOut: device seems to be prepared for use!\n";
     this->initialized = true;
@@ -402,9 +383,6 @@ void AlsaOut::Stop() {
         std::swap(this->buffers, toNotify);
 
         if (this->pcmHandle) {
-            /* MPD pattern: drop pending buffers but keep the PCM handle alive.
-             * AC83xx has limited hardware ASRC — close+reopen causes
-             * "No free ASRC" storm on rapid track transitions. */
             snd_pcm_drop(this->pcmHandle);
         }
     }
@@ -419,23 +397,6 @@ void AlsaOut::Stop() {
 void AlsaOut::Pause() {
     LOCK("pause");
     this->paused = true;
-    /* Do NOT call snd_pcm_pause() here.
-     *
-     * Root cause of the deadlock (2026-09 field bug):
-     *   snd_pcm_pause(handle,1) stops the hardware from draining the ring
-     *   buffer.  WriteLoop runs in blocking mode (snd_pcm_nonblock=0), so
-     *   the next snd_pcm_writei() blocks forever once the buffer is full.
-     *   WriteLoop holds stateMutex while inside writei, so Resume() can
-     *   never acquire the mutex to call snd_pcm_pause(handle,0) → deadlock.
-     *
-     * Fix: set the paused flag only. WriteLoop checks this flag BEFORE
-     * calling writei and waits on the condition variable instead.
-     * Resume() clears the flag and notifies, so WriteLoop wakes up and
-     * continues writing.  The PCM stream stays RUNNING during "pause" —
-     * we just stop feeding it new samples; ALSA drains what's in the ring
-     * buffer (≤ 0.5s of latency audio) then the device goes silent via
-     * underrun, which we recover from on resume.  This is simpler and
-     * deadlock-free. */
     NOTIFY();
     std::cerr << "AlsaOut: paused (flag-based)\n";
 }
@@ -444,9 +405,6 @@ void AlsaOut::Resume() {
     LOCK("resume");
     if (this->paused) {
         this->paused = false;
-        /* If the PCM went into XRUN while we were paused (ring buffer
-         * drained), playable() will recover it automatically via
-         * snd_pcm_prepare() on the next WriteLoop iteration. */
         NOTIFY();
         std::cerr << "AlsaOut: resumed\n";
     }
@@ -476,11 +434,6 @@ void AlsaOut::WriteLoop() {
             {
                 LOCK("thread: waiting for buffer");
 
-                /* Wait until: not quit, not paused, device playable, and
-                 * at least one buffer is queued.  Checking `paused` HERE
-                 * (before we pop a buffer and enter writei) is the fix for
-                 * the deadlock: we never call snd_pcm_writei while paused,
-                 * so we never block inside writei holding stateMutex. */
                 while (!quit && (this->paused || !playable(this->pcmHandle) || !this->buffers.size())) {
                     WAIT();
                 }
@@ -499,7 +452,6 @@ void AlsaOut::WriteLoop() {
                 size_t samplesPerChannel = samples / channels;
                 float volume = (float) this->volume;
 
-                /* software volume */
                 if (volume != 1.0f) {
                     float *buffer = next->buffer->BufferPointer();
                     for (size_t i = 0; i < samples; i++) {
@@ -511,16 +463,10 @@ void AlsaOut::WriteLoop() {
                 {
                     LOCK("WRITE_BUFFER()");
 
-                    /* Re-check paused under lock — if Pause() was called
-                     * between the pop above and this lock acquisition,
-                     * skip the write entirely; the buffer will be returned
-                     * to the provider below and the loop will re-check. */
                     if (this->paused) {
-                        /* Don't write — just fall through to OnBufferProcessed */
                     }
                     else if (this->pcmHandle) {
                         if (s_needFloatToS16) {
-                            /* Convert float [-1.0, 1.0] -> S16_LE [-32768, 32767] */
                             float* src = next->buffer->BufferPointer();
                             std::vector<int16_t> s16buf(samples);
                             for (size_t i = 0; i < samples; i++) {
@@ -537,7 +483,6 @@ void AlsaOut::WriteLoop() {
 
                         if (err == -EINTR || err == -EPIPE || err == -ESTRPIPE) {
                             if (!snd_pcm_recover(this->pcmHandle, err, 1)) {
-                                /* try one more time */
                                 if (s_needFloatToS16) {
                                     float* src = next->buffer->BufferPointer();
                                     std::vector<int16_t> s16buf(samples);
@@ -575,14 +520,6 @@ OutputState AlsaOut::Play(IBuffer *buffer, IBufferProvider* provider) {
     {
         LOCK("play");
 
-        /* Accept buffers even while paused — they queue up and WriteLoop
-         * will drain them when resumed.  Returning InvalidState here was
-         * part of the deadlock: the Player decode thread would spin-retry
-         * forever, and once WriteLoop got stuck in writei holding the
-         * mutex the entire player froze.
-         *
-         * We still cap the queue at BUFFER_COUNT so the decode thread
-         * doesn't run ahead unboundedly during a long pause. */
         if (this->CountBuffersWithProvider(provider) >= BUFFER_COUNT) {
             return OutputState::BufferFull;
         }
@@ -601,8 +538,6 @@ OutputState AlsaOut::Play(IBuffer *buffer, IBufferProvider* provider) {
                 NOTIFY();
             }
         }
-        /* When paused, don't NOTIFY — WriteLoop is waiting on the paused
-         * flag anyway.  The buffers will be consumed after Resume(). */
     }
 
     return OutputState::BufferWritten;
@@ -639,8 +574,8 @@ void AlsaOut::SetFormat(IBuffer *buffer) {
                 PCM_ACCESS_TYPE,
                 this->channels,
                 this->rate,
-                1, /* allow resampling */
-                500000); /* 0.5s latency */
+                1,
+                500000);
 
             if (err > 0) {
                 std::cerr << "AlsaOut: set format error: " << snd_strerror(err) << std::endl;

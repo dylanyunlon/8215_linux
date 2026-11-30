@@ -22,36 +22,30 @@ namespace hcnau { namespace core { namespace audio {
 
     class GaplessTransport : private Player::EventListener {
     public:
-        /* Callback types — replaces sigslot signals */
         using StreamStateCb   = std::function<void(hcnau::core::sdk::StreamState, const std::string&)>;
         using PlaybackStateCb = std::function<void(hcnau::core::sdk::PlaybackState)>;
 
         GaplessTransport();
         ~GaplessTransport();
 
-        /* Playback control */
         void Start(const std::string& uri);
         void PrepareNextTrack(const std::string& uri);
         void Stop();
         bool Pause();
         bool Resume();
 
-        /* Position / duration */
         double Position();
         void SetPosition(double seconds);
         double GetDuration();
 
-        /* Volume */
         double Volume() noexcept;
         void SetVolume(double volume);
         bool IsMuted() noexcept;
         void SetMuted(bool muted);
 
-        /* State */
         hcnau::core::sdk::PlaybackState GetPlaybackState();
         std::string Uri();
 
-        /* Callback setters */
         void SetStreamStateCb(StreamStateCb cb)   { streamStateCb = cb; }
         void SetPlaybackStateCb(PlaybackStateCb cb) { playbackStateCb = cb; }
 
@@ -64,7 +58,6 @@ namespace hcnau { namespace core { namespace audio {
         void RaiseStreamEvent(hcnau::core::sdk::StreamState type, Player const* player);
         void SetPlaybackState(hcnau::core::sdk::PlaybackState state);
 
-        /* Player::EventListener overrides */
         void OnPlayerBuffered(Player* player) override;
         void OnPlayerStarted(Player* player) override;
         void OnPlayerStreamEof(Player* player) override;

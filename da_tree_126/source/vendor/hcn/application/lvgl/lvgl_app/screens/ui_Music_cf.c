@@ -1,6 +1,3 @@
-/**
- * @file ui_Music_cf.c
- */
 #include "ui_Music_cf.h"
 #include "ui_Music_style.h"
 #include "music_app.h"
@@ -10,36 +7,34 @@
 #include <stdio.h>
 #include <string.h>
 
-#define SLOTS        9                     /* centre +- 4 */
+#define SLOTS        9
 #define RADIUS_SLOTS 4
-#define CARD_PX      160                   /* decoded size; the centre card is shown at 1.12x */
+#define CARD_PX      160
 #define CARD_RADIUS  16
-#define STEP_PX      86.0f                 /* finger travel for one card */
-#define SPACING      176.0f                /* base for the perspective spacing */
+#define STEP_PX      86.0f
+#define SPACING      176.0f
 #define SNAP_MS      240
 
 static struct {
     lv_obj_t *cont, *cards[SLOTS];
     lv_obj_t *lbl_idx, *lbl_title, *lbl_sub, *lbl_now;
     music_art_img_t *placeholder;
-    float pos;                             /* continuous index of the centre card */
+    float pos;
     int w, h;
     bool visible, dragging, moved, pressed;
-    int track_seen;                        /* playing index we last followed */
+    int track_seen;
     int32_t moved_px;
 } C;
 
-/* ------------------------------------------------------------------ geometry */
 static float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 static float scale_of(float d)   { float a = fabsf(d); float s = 1.12f - 0.14f * a; return s < 0.55f ? 0.55f : s; }
 static float opa_of(float d)     { float a = fabsf(d); float o = 1.0f - 0.24f * a; return o < 0.18f ? 0.18f : o; }
 static float y_of(float d)       { float a = fabsf(d); float y = SPACING * 0.62f * a / (1.0f + 0.18f * a); return d < 0 ? -y : y; }
-static float x_of(float d)       { return -d * 16.0f; }                  /* diagonal: lower cards drift left */
+static float x_of(float d)       { return -d * 16.0f; }
 
 static int count_tracks(void) { return music_app_get_playlist_count(); }
 
-/* ------------------------------------------------------------------ layout */
 static void caption_update(int j)
 {
     const MusicInfo *mi = (j >= 0 && j < count_tracks()) ? music_app_get_track_info(j) : NULL;
@@ -73,7 +68,6 @@ static void layout(void)
     c = (int)lroundf(C.pos);
     frac = C.pos - (float)c;
 
-    /* far cards first, so the nearest request is queued last and served first (the loader is LIFO) */
     for (i = 0; i < SLOTS; i++) order[i] = i;
     for (i = 0; i < SLOTS; i++) for (j = i + 1; j < SLOTS; j++)
         if (abs(order[j] - RADIUS_SLOTS) > abs(order[i] - RADIUS_SLOTS)) { int t = order[i]; order[i] = order[j]; order[j] = t; }
@@ -92,7 +86,7 @@ static void layout(void)
             if (mi && mi->filepath[0]) art = music_art_get(mi->filepath, CARD_PX, CARD_RADIUS, &known);
             {
                 const void *want = art ? (const void *)&art->dsc : (const void *)&C.placeholder->dsc;
-                if (lv_image_get_src(card) != want) lv_image_set_src(card, want);     /* avoid needless invalidation */
+                if (lv_image_get_src(card) != want) lv_image_set_src(card, want);
             }
         }
         lv_obj_remove_flag(card, LV_OBJ_FLAG_HIDDEN);
@@ -100,7 +94,6 @@ static void layout(void)
         lv_image_set_scale(card, (uint32_t)(scale_of(d) * 256.0f));
         lv_obj_set_style_opa(card, (lv_opa_t)(opa_of(d) * 255.0f), 0);
     }
-    /* depth order: the farthest card at the back, the centre card on top (done after all cards are positioned) */
     for (i = 0; i < SLOTS; i++) {
         int slot = order[i];
         if (!lv_obj_has_flag(C.cards[slot], LV_OBJ_FLAG_HIDDEN)) lv_obj_move_foreground(C.cards[slot]);
@@ -108,7 +101,6 @@ static void layout(void)
     caption_update(c);
 }
 
-/* ------------------------------------------------------------------ animation */
 static void anim_exec(void *var, int32_t v)
 {
     (void)var;
@@ -133,7 +125,6 @@ static void animate_to(float target)
     lv_anim_start(&a);
 }
 
-/* ------------------------------------------------------------------ input */
 static void on_pressed(lv_event_t *e)
 {
     LV_UNUSED(e);
@@ -168,7 +159,7 @@ static void on_short_click(lv_event_t *e)
     int n = count_tracks(), c, best_k = 99, k;
     float best_d = 99.0f, frac, cx = C.w * 0.66f, cy = C.h * 0.49f;
     LV_UNUSED(e);
-    if (C.dragging || !indev || n <= 0) return;                   /* a drag also ends in a short click: ignore it */
+    if (C.dragging || !indev || n <= 0) return;
     lv_indev_get_point(indev, &p);
     lv_obj_get_coords(C.cont, &a);
     p.x -= a.x1; p.y -= a.y1;
@@ -180,14 +171,13 @@ static void on_short_click(lv_event_t *e)
         if (fabsf(p.x - (cx + x_of(d))) <= half && fabsf(p.y - (cy + y_of(d))) <= half && fabsf(d) < best_d) { best_d = fabsf(d); best_k = k; }
     }
     if (best_k == 99) return;
-    if (best_k == 0 || best_d < 0.5f) {                           /* centre card: play it */
+    if (best_k == 0 || best_d < 0.5f) {
         if (c != music_app_get_current_index()) music_app_safe_play(c);
     } else {
         animate_to((float)(c + best_k));
     }
 }
 
-/* ------------------------------------------------------------------ cache eviction */
 static void on_evict(const music_art_img_t *img, void *user)
 {
     int i;
@@ -197,7 +187,6 @@ static void on_evict(const music_art_img_t *img, void *user)
         if (lv_image_get_src(C.cards[i]) == (const void *)&img->dsc) lv_image_set_src(C.cards[i], &C.placeholder->dsc);
 }
 
-/* ------------------------------------------------------------------ build */
 static lv_obj_t *mk_label(lv_obj_t *parent, const lv_font_t *f, lv_color_t col, int x, int y, int w, int h, lv_label_long_mode_t mode)
 {
     lv_obj_t *l = lv_label_create(parent);
@@ -231,7 +220,7 @@ void music_cf_create(lv_obj_t *parent, int x, int y, int w, int h)
     C.placeholder = music_art_make_placeholder(CARD_PX, CARD_RADIUS, 0x1F2933, 0x8D9BA8);
     for (i = 0; i < SLOTS; i++) {
         lv_obj_t *card = lv_image_create(C.cont);
-        lv_obj_remove_flag(card, LV_OBJ_FLAG_CLICKABLE);               /* the container owns all input */
+        lv_obj_remove_flag(card, LV_OBJ_FLAG_CLICKABLE);
         lv_image_set_antialias(card, true);
         lv_image_set_pivot(card, CARD_PX / 2, CARD_PX / 2);
         lv_obj_add_flag(card, LV_OBJ_FLAG_HIDDEN);
@@ -258,7 +247,7 @@ void music_cf_destroy(void)
     music_art_set_evict_cb(NULL, NULL);
     if (C.cont) lv_anim_delete(C.cont, anim_exec);
     music_art_free(C.placeholder);
-    memset(&C, 0, sizeof C);                                           /* the objects die with the screen */
+    memset(&C, 0, sizeof C);
 }
 
 void music_cf_set_visible(bool visible)
@@ -284,7 +273,7 @@ void music_cf_refresh(void)
     int cur;
     if (!C.cont || !C.visible) return;
     cur = music_app_get_current_index();
-    if (cur != C.track_seen && cur >= 0 && !C.pressed) { C.track_seen = cur; animate_to((float)cur); }     /* follow the player */
+    if (cur != C.track_seen && cur >= 0 && !C.pressed) { C.track_seen = cur; animate_to((float)cur); }
     else layout();
 }
 

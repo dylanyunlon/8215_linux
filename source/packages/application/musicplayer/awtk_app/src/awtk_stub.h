@@ -17,7 +17,6 @@
 #ifndef AWTK_STUB_H
 #define AWTK_STUB_H
 
-/* Required for usleep(), clock_gettime(), CLOCK_MONOTONIC on glibc */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -37,9 +36,6 @@
 extern "C" {
 #endif
 
-/*============================================================================
- * Basic AWTK types
- *==========================================================================*/
 typedef int ret_t;
 #define RET_OK      0
 #define RET_FAIL    1
@@ -50,20 +46,12 @@ typedef int ret_t;
 #define TRUE  1
 #define FALSE 0
 
-/*============================================================================
- * idle_info_t — context for idle callbacks
- *==========================================================================*/
 typedef struct _idle_info_t {
     void* ctx;
 } idle_info_t;
 
 typedef ret_t (*idle_func_t)(const idle_info_t* idle);
 
-/**
- * idle_queue — dispatch a callback.
- * In real AWTK this runs on the main loop; here we run it directly
- * in a short-lived detached thread (simulates async dispatch).
- */
 typedef struct {
     idle_func_t func;
     void*       ctx;
@@ -93,21 +81,12 @@ static inline ret_t idle_queue(idle_func_t func, void* ctx) {
     return RET_OK;
 }
 
-/*============================================================================
- * timer_info_t — context for timer callbacks
- *==========================================================================*/
 typedef struct _timer_info_t {
     void* ctx;
 } timer_info_t;
 
 typedef ret_t (*timer_func_t)(const timer_info_t* timer);
 
-/*============================================================================
- * Timer stub — backed by detached threads + usleep
- *
- * timer_add returns a small incrementing ID.
- * timer_remove sets a cancel flag (best-effort, timer may still fire).
- *==========================================================================*/
 #define _STUB_MAX_TIMERS 64
 
 typedef struct {
@@ -139,10 +118,8 @@ static void* _timer_thread_func(void* arg) {
         ret_t r = st->func(&info);
 
         if (r == RET_REMOVE) break;
-        /* RET_REPEAT → loop again */
     } while (1);
 
-    /* Clear slot */
     pthread_mutex_lock(&_stub_timer_mutex);
     st->id = 0;
     st->func = NULL;
@@ -154,7 +131,6 @@ static void* _timer_thread_func(void* arg) {
 static inline uint32_t timer_add(timer_func_t func, void* ctx, uint32_t interval_ms) {
     pthread_mutex_lock(&_stub_timer_mutex);
 
-    /* Find free slot */
     int slot = -1;
     for (int i = 0; i < _STUB_MAX_TIMERS; i++) {
         if (_stub_timers[i].id == 0) {
@@ -168,7 +144,7 @@ static inline uint32_t timer_add(timer_func_t func, void* ctx, uint32_t interval
     }
 
     uint32_t id = _stub_timer_next_id++;
-    if (_stub_timer_next_id == 0) _stub_timer_next_id = 1; /* avoid 0 */
+    if (_stub_timer_next_id == 0) _stub_timer_next_id = 1;
 
     _stub_timers[slot].id          = id;
     _stub_timers[slot].cancelled   = 0;
@@ -200,9 +176,6 @@ static inline void timer_remove(uint32_t id) {
     pthread_mutex_unlock(&_stub_timer_mutex);
 }
 
-/*============================================================================
- * timer_manager stub — provides get_elapsed_ms
- *==========================================================================*/
 typedef struct {
     uint64_t (*get_elapsed_ms)(void* self);
 } _stub_timer_manager_t;
@@ -229,13 +202,10 @@ static inline _stub_timer_manager_t* timer_manager(void) {
     return &_stub_tm_instance;
 }
 
-/*============================================================================
- * Widget stubs (not used in CLI, but needed to compile music_app.h)
- *==========================================================================*/
 typedef void* widget_t;
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* AWTK_STUB_H */
+#endif

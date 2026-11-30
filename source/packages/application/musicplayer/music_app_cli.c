@@ -84,9 +84,6 @@
 
 #include "music_app.h"
 
-/*============================================================================
- * UI event callback — prints events to stdout
- *==========================================================================*/
 static const char* event_name(music_app_event_t ev) {
     switch (ev) {
         case APP_EVENT_STORAGE_MOUNTED:   return "STORAGE_MOUNTED";
@@ -143,14 +140,12 @@ static void format_time(char* buf, int buf_len, int ms) {
     snprintf(buf, buf_len, "%02d:%02d", min, sec);
 }
 
-/* Suppress position_changed spam — only print every ~5 seconds */
 static int s_last_printed_pos_sec = -1;
 
 static void ui_callback(music_app_event_t event, void* param) {
     int int_param = param ? *(int*)param : 0;
 
     if (event == APP_EVENT_POSITION_CHANGED) {
-        /* Only print position every 5 seconds to avoid spam */
         int cur_sec = int_param / 5000;
         if (cur_sec == s_last_printed_pos_sec) return;
         s_last_printed_pos_sec = cur_sec;
@@ -199,9 +194,6 @@ static void ui_callback(music_app_event_t event, void* param) {
     fflush(stdout);
 }
 
-/*============================================================================
- * Helpers
- *==========================================================================*/
 
 static void cmd_help(void) {
     printf("\n");
@@ -343,18 +335,12 @@ static void cmd_info(void) {
     printf("  Position : %s / %s\n", pos, dur);
 }
 
-/*============================================================================
- * Signal handler
- *==========================================================================*/
 static volatile int s_quit = 0;
 static void sig_handler(int sig) {
     (void)sig;
     s_quit = 1;
 }
 
-/*============================================================================
- * Main
- *==========================================================================*/
 int main(int argc, char* argv[]) {
     signal(SIGINT, sig_handler);
     signal(SIGTERM, sig_handler);
@@ -362,30 +348,20 @@ int main(int argc, char* argv[]) {
     printf("=== Music App CLI Test Tool ===\n");
     printf("Type 'help' for commands.\n\n");
 
-    /* Initialize the full music app stack */
     int ret = music_app_init(ui_callback);
     if (ret != 0) {
         fprintf(stderr, "music_app_init failed (%d)\n", ret);
-        /* Continue anyway — scanner/favorites still work */
     }
 
-    /* If a directory was specified, trigger a manual scan.
-     * Otherwise rely on usb_monitor auto-detection. */
     if (argc >= 2) {
         printf("Manual scan path: %s\n", argv[1]);
         printf("(Auto-detection also runs in background)\n");
-        /* The usb_monitor_scan_existing() in music_app_init() should
-         * already have picked up mounted devices. If the user specified
-         * a path, it might not be a USB/SD mount — we can't easily
-         * inject it. Just let them know. */
         printf("Hint: If '%s' is not auto-detected, create a test:\n", argv[1]);
         printf("  mount /dev/sda1 /mnt/usb0 && music_app_cli\n\n");
     }
 
-    /* Wait a moment for scan threads to start */
     usleep(500000);
 
-    /* Command loop */
     char line[1024];
     while (!s_quit) {
         printf("\nmusic> ");
@@ -393,18 +369,15 @@ int main(int argc, char* argv[]) {
 
         if (!fgets(line, sizeof(line), stdin)) break;
 
-        /* Strip newline */
         char* nl = strchr(line, '\n');
         if (nl) *nl = '\0';
         if (line[0] == '\0') continue;
 
-        /* Parse command and args */
         char cmd[64] = {0};
         char arg1[256] = {0};
         char arg2[64] = {0};
         sscanf(line, "%63s %255s %63s", cmd, arg1, arg2);
 
-        /* === Playback === */
         if (strcmp(cmd, "play") == 0 || strcmp(cmd, "p") == 0) {
             if (arg1[0]) {
                 int n = atoi(arg1);
@@ -449,7 +422,6 @@ int main(int argc, char* argv[]) {
         else if (strcmp(cmd, "toggle") == 0) {
             music_app_toggle_play_pause();
         }
-        /* === Play Mode === */
         else if (strcmp(cmd, "mode") == 0) {
             if (arg1[0]) {
                 int m = atoi(arg1);
@@ -465,7 +437,6 @@ int main(int argc, char* argv[]) {
                 printf("  Mode cycled to: %s\n", mode_name(st->play_mode));
             }
         }
-        /* === Playlist === */
         else if (strcmp(cmd, "list") == 0 || strcmp(cmd, "l") == 0) {
             int max = arg1[0] ? atoi(arg1) : 50;
             if (max <= 0) max = 50;
@@ -477,7 +448,6 @@ int main(int argc, char* argv[]) {
         else if (strcmp(cmd, "count") == 0) {
             printf("  Playlist: %d tracks\n", music_app_get_playlist_count());
         }
-        /* === Storage Devices === */
         else if (strcmp(cmd, "devices") == 0) {
             int dc = music_app_get_device_count();
             const music_app_state_t* st = music_app_get_state();
@@ -505,7 +475,6 @@ int main(int argc, char* argv[]) {
             printf("  Rescanning...\n");
             music_app_rescan();
         }
-        /* === Folders === */
         else if (strcmp(cmd, "folders") == 0) {
             const char** folders = NULL;
             int fc = 0;
@@ -531,7 +500,6 @@ int main(int argc, char* argv[]) {
                 printf("  Usage: playfolder <folder_index>\n");
             }
         }
-        /* === Albums / Artists === */
         else if (strcmp(cmd, "albums") == 0) {
             const music_group_t* groups = NULL;
             int gc = 0;
@@ -588,7 +556,6 @@ int main(int argc, char* argv[]) {
                 printf("  Usage: playartist <group_idx> <track_idx>\n");
             }
         }
-        /* === Favorites === */
         else if (strcmp(cmd, "fav") == 0) {
             bool result = music_app_toggle_favorite();
             printf("  Favorite toggled → %s\n",
@@ -610,11 +577,9 @@ int main(int argc, char* argv[]) {
         else if (strcmp(cmd, "favcount") == 0) {
             printf("  Favorites: %d\n", music_app_get_favorite_count());
         }
-        /* === Search === */
         else if (strcmp(cmd, "search") == 0) {
             if (arg1[0]) {
-                /* Reconstruct full keyword from line (in case of spaces) */
-                const char* kw = line + 7; /* skip "search " */
+                const char* kw = line + 7;
                 while (*kw == ' ') kw++;
 
                 const MusicInfo* results[100];
@@ -629,7 +594,6 @@ int main(int argc, char* argv[]) {
                 printf("  Usage: search <keyword>\n");
             }
         }
-        /* === Lyrics === */
         else if (strcmp(cmd, "lyrics") == 0) {
             const lrc_data_t* lrc = music_app_get_lyrics();
             if (!lrc || lrc->count == 0) {
@@ -664,13 +628,11 @@ int main(int argc, char* argv[]) {
                 printf("  Usage: lrcline <milliseconds>\n");
             }
         }
-        /* === Album Art === */
         else if (strcmp(cmd, "art") == 0) {
             const uint8_t* data = NULL;
             int size = 0;
             int r = music_app_get_album_art(&data, &size);
             if (r == 0 && data && size > 0) {
-                /* Detect format from magic bytes */
                 const char* fmt = "unknown";
                 if (size >= 3 && data[0] == 0xFF && data[1] == 0xD8)
                     fmt = "JPEG";
@@ -682,7 +644,6 @@ int main(int argc, char* argv[]) {
                 printf("  No album art found.\n");
             }
         }
-        /* === State === */
         else if (strcmp(cmd, "state") == 0) {
             cmd_state();
         }
@@ -708,7 +669,6 @@ int main(int argc, char* argv[]) {
             music_app_restore_full_playlist();
             printf("  Full playlist restored.\n");
         }
-        /* === System === */
         else if (strcmp(cmd, "help") == 0 || strcmp(cmd, "h") == 0) {
             cmd_help();
         }

@@ -16,7 +16,6 @@
  * along with this program; if not, see <http://www.gnu.org/licenses/>.
  */
 
-/* Need _XOPEN_SOURCE for wcwidth() declaration */
 #ifndef _XOPEN_SOURCE
 #define _XOPEN_SOURCE 700
 #endif
@@ -24,7 +23,7 @@
 #include "uchar.h"
 #include "compiler.h"
 #include "gbuf.h"
-#include "hcn_tag_compat.h" /* N_ELEMENTS, using_utf8, charset */
+#include "hcn_tag_compat.h"
 #include "convert.h"
 
 #include <stdlib.h>
@@ -38,22 +37,8 @@
 
 const char hex_tab[16] HCN_TAG_NONSTRING = "0123456789abcdef";
 
-/*
- * Byte Sequence                                             Min       Min        Max
- * ----------------------------------------------------------------------------------
- * 0xxxxxxx                                              0000000   0x00000   0x00007f
- * 110xxxxx 10xxxxxx                                000 10000000   0x00080   0x0007ff
- * 1110xxxx 10xxxxxx 10xxxxxx                  00001000 00000000   0x00800   0x00ffff
- * 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx   00001 00000000 00000000   0x10000   0x10ffff (not 0x1fffff)
- *
- * max: 100   001111   111111   111111  (0x10ffff)
- */
 
-/* Length of UTF-8 byte sequence.
- * Table index is the first byte of UTF-8 sequence.
- */
 static const signed char len_tab[256] = {
-	/*   0-127  0xxxxxxx */
 	1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
 	1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
 	1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
@@ -63,30 +48,23 @@ static const signed char len_tab[256] = {
 	1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
 	1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
 
-	/* 128-191  10xxxxxx (invalid first byte) */
 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 
-	/* 192-223  110xxxxx */
 	2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
 	2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
 
-	/* 224-239  1110xxxx */
 	3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
 
-	/* 240-244  11110xxx (000 - 100) */
 	4, 4, 4, 4, 4,
 
-	/* 11110xxx (101 - 111) (always invalid) */
 	-1, -1, -1,
 
-	/* 11111xxx (always invalid) */
 	-1, -1, -1, -1, -1, -1, -1, -1
 };
 
-/* fault-tolerant equivalent to len_tab, from glib */
 static const char utf8_skip_data[256] = {
 	1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
 	1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
@@ -99,11 +77,9 @@ static const char utf8_skip_data[256] = {
 };
 const char * const utf8_skip = utf8_skip_data;
 
-/* index is length of the UTF-8 sequence - 1 */
 static int min_val[4] = { 0x000000, 0x000080, 0x000800, 0x010000 };
 static int max_val[4] = { 0x00007f, 0x0007ff, 0x00ffff, 0x10ffff };
 
-/* get value bits from the first UTF-8 sequence byte */
 static unsigned int first_byte_mask[4] = { 0x7f, 0x1f, 0x0f, 0x07 };
 
 int u_is_valid(const char *str)
@@ -119,7 +95,6 @@ int u_is_valid(const char *str)
 			return 0;
 
 		if (len > 1) {
-			/* len - 1 10xxxxxx bytes */
 			uchar u;
 			int c;
 
@@ -157,24 +132,19 @@ size_t u_strlen_safe(const char *str)
 		int l = len_tab[*s];
 
 		if (unlikely(l > 1)) {
-			/* next l - 1 bytes must be 0x10xxxxxx */
 			int c = 1;
 			do {
 				if (len_tab[s[c]] != 0) {
-					/* invalid sequence */
 					goto single_char;
 				}
 				c++;
 			} while (c < l);
 
-			/* valid sequence */
 			s += l;
 			len++;
 			continue;
 		}
 single_char:
-		/* l is -1, 0 or 1
-		 * invalid chars counted as single characters */
 		s++;
 		len++;
 	}
@@ -191,7 +161,6 @@ int u_char_width(uchar u)
 	if (unlikely(!using_utf8))
 		return 1;
 
-	/* invalid bytes in unicode stream are rendered "<xx>" */
 	if (u & U_INVALID_MASK)
 		goto invalid;
 
@@ -202,11 +171,9 @@ int u_char_width(uchar u)
 		return 1;
 
 control:
-	/* special case */
 	if (u == 0)
 		return 1;
 
-	/* print control chars as <xx> */
 invalid:
 	return 4;
 }
@@ -258,14 +225,12 @@ void u_prev_char_pos(const char *str, int *idx)
 	ch = s[--i];
 	len = len_tab[ch];
 	if (len != 0) {
-		/* start of byte sequence or invalid uchar */
 		goto one;
 	}
 
 	c = 1;
 	while (1) {
 		if (i == 0) {
-			/* first byte of the sequence is missing */
 			break;
 		}
 
@@ -277,15 +242,12 @@ void u_prev_char_pos(const char *str, int *idx)
 			if (c < 4)
 				continue;
 
-			/* too long sequence */
 			break;
 		}
 		if (len != c) {
-			/* incorrect length */
 			break;
 		}
 
-		/* ok */
 		*idx = i;
 		return;
 	}
@@ -306,7 +268,6 @@ uchar u_get_char(const char *str, int *idx)
 		idx = &x;
 	ch = s[0];
 
-	/* ASCII optimization */
 	if (ch < 128) {
 		*idx += 1;
 		return ch;
@@ -357,15 +318,11 @@ void u_set_char_raw(char *str, int *idx, uchar uch)
 		i += 4;
 		*idx = i;
 	} else {
-		/* must be an invalid uchar */
 		str[i++] = uch & 0xff;
 		*idx = i;
 	}
 }
 
-/*
- * Printing functions, these lose information
- */
 
 void u_set_char(char *str, size_t *idx, uchar uch)
 {
@@ -401,9 +358,7 @@ void u_set_char(char *str, size_t *idx, uchar uch)
 		return;
 	}
 invalid:
-	/* control character or invalid unicode */
 	if (uch == 0) {
-		/* handle this special case here to make the common case fast */
 		str[i++] = 0;
 		*idx = i;
 	} else {
@@ -473,7 +428,6 @@ void u_to_utf8(char *dst, const char *src)
 int u_print_size(uchar uch)
 {
 	int s = u_char_size(uch);
-	/* control characters and invalid unicode set as <XX> */
 	if (uch < 0x0000001fU && uch != 0){
 		return 4;
 	}
@@ -503,12 +457,10 @@ int u_skip_chars(const char *str, int *width, bool overskip)
 		u = u_get_char(str, &idx);
 		w -= u_char_width(u);
 	}
-	/* undo last get if skipped 'too much' (the last char was double width or invalid (<xx>)) */
 	if (w < 0 && !overskip) {
 		w += u_char_width(u);
 		idx = last_idx;
 	} else while (1) {
-		/* consume any zero-width characters (e.g. combining marks) */
 		last_idx = idx;
 		u = u_get_char(str, &idx);
 		if (u_char_width(u) != 0) {
@@ -520,13 +472,9 @@ int u_skip_chars(const char *str, int *width, bool overskip)
 	return idx;
 }
 
-/*
- * Case-folding functions
- */
 
 static inline uchar u_casefold_char(uchar ch)
 {
-	/* faster lookup for for A-Z, rest of ASCII unaffected */
 	if (ch < 0x0041)
 		return ch;
 	if (ch <= 0x005A)
@@ -557,9 +505,6 @@ char *u_casefold(const char *str)
 	return gbuf_steal(&out);
 }
 
-/*
- * Comparison functions
- */
 
 int u_strcase_equal(const char *a, const char *b)
 {
@@ -586,7 +531,6 @@ static uchar get_base_from_composed(uchar ch)
 	if (ch < unidecomp_map[begin].composed || ch > unidecomp_map[end - 1].composed)
 		return ch;
 
-	/* binary search */
 	while (1) {
 		int half = (begin + end) / 2;
 		if (ch == unidecomp_map[half].composed)
@@ -636,7 +580,6 @@ int u_strncase_equal_base(const char *a, const char *b, size_t len)
 
 static inline char *do_u_strcasestr(const char *haystack, const char *needle, int only_base_chars)
 {
-	/* strlen is faster and works here */
 	int haystack_len = strlen(haystack);
 	int needle_len = u_strlen(needle);
 
@@ -648,7 +591,6 @@ static inline char *do_u_strcasestr(const char *haystack, const char *needle, in
 		if (do_u_strncase_equal(needle, haystack, needle_len, only_base_chars))
 			return (char *)haystack;
 
-		/* skip one char */
 		idx = 0;
 		u_get_char(haystack, &idx);
 		haystack += idx;

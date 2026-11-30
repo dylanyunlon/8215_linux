@@ -1,24 +1,3 @@
-/**
- * @file ui_Music.c
- * @brief Local-music screen.  Layout 1024x600:
- *
- *   +--------------------------------------------------------------+
- *   | <  本地音乐                          [U盘 · 48首] [SD卡 · 12首] |  top bar 72 (device chips when >= 2 devices)
- *   +-----------------------+--------------------------------------+
- *   |  [ cover 240x240 ]    | 全部 收藏 文件夹 专辑 歌手 搜索        |
- *   |  [封面流]     [歌词]  |  | Song title                 03:45 ♥ |
- *   |  Title (32)           |    artist · album                    |
- *   |  Artist · Album (20)  |  ... virtual list / lyrics /         |
- *   |  =====o-----------    |      cover flow / search + keyboard  |
- *   |  01:23         03:45  |                                      |
- *   |   ♥   |<   (>)  >|  ~ |   (long-press |< / >| = rewind / fast-forward 5 s)
- *   +-----------------------+--------------------------------------+
- *   background: the playing cover, blurred and dimmed (shows through the left panel)
- *
- * Threading: LV_USE_OS is LV_OS_NONE, everything here runs on the GUI thread.
- * music_app events reach us through music_adapter_poll() -> idle_queue shim; album art for the cover flow is decoded
- * by music_art's worker thread (no LVGL there) and handed over the same way.
- */
 #include "ui_Music.h"
 #include "ui_Music_style.h"
 #include "ui_Music_cf.h"
@@ -37,7 +16,7 @@
 #define ROW_POOL 8
 #define COVER_PX 240
 #define MAX_LYRIC_LABELS 400
-#define SEEK_REPEAT_MS 350                           /* long-press on |< / >|: one MUSIC_APP_SEEK_STEP_MS every 350 ms */
+#define SEEK_REPEAT_MS 350
 #define LIST_X 8
 #define LIST_Y 68
 #define LIST_W 520
@@ -47,17 +26,15 @@
 
 typedef enum { TAB_ALL = 0, TAB_FAV, TAB_FOLDER, TAB_ALBUM, TAB_ARTIST, TAB_SEARCH, TAB_COUNT } tab_t;
 
-/* what the virtual list is currently showing */
 typedef enum { LM_TRACKS, LM_FAV, LM_FOLDERS, LM_ALBUMS, LM_ARTISTS, LM_GROUP, LM_SEARCH } lmode_t;
 
-/* what the right-hand pane shows */
 typedef enum { PANE_LIST, PANE_LYRICS, PANE_COVERFLOW } pane_t;
 
 typedef enum { RK_TRACK, RK_ENTRY, RK_BACK } rowkind_t;
 
 typedef struct {
     rowkind_t kind;
-    char lead[16];                                   /* digits, or an LV_SYMBOL_* */
+    char lead[16];
     char title[MUSIC_MAX_TAG_LEN + 8];
     char sub[2 * MUSIC_MAX_TAG_LEN + 8];
     char dur[16];
@@ -66,7 +43,7 @@ typedef struct {
 
 typedef struct {
     lv_obj_t *row, *bar, *lead, *title, *sub, *dur, *fav, *chev;
-    int bound; /* row index currently bound, -1 = none */
+    int bound;
 } row_t;
 
 static struct {
@@ -90,7 +67,7 @@ static struct {
     tab_t tab;
     lmode_t lmode;
     pane_t pane;
-    int group_idx;                                   /* LM_GROUP: index into the album/artist list */
+    int group_idx;
     bool group_is_artist;
     int lrc_cur;
     const lrc_data_t *lrc_shown;
@@ -100,7 +77,6 @@ static struct {
 
 lv_obj_t *ui_Music = NULL;
 
-/* ------------------------------------------------------------------ helpers */
 static bool is_visible(void) { return S.scr != NULL && lv_screen_active() == S.scr; }
 
 static lv_obj_t *plain(lv_obj_t *parent, int x, int y, int w, int h)
@@ -154,7 +130,6 @@ static void press_style(lv_obj_t *o, lv_color_t pressed_bg)
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_STATE_PRESSED);
 }
 
-/* ------------------------------------------------------------------ row model */
 static bool is_current_path(const char *path)
 {
     const music_app_state_t *st = music_app_get_state();
@@ -166,12 +141,11 @@ static bool sub_playlist_active(void)
     return music_app_get_state()->playlist_type != PLAYLIST_TYPE_DEVICE;
 }
 
-/* rows above the data rows: "back" in a group, "show all songs" banner while a sub-playlist is active */
 static int header_rows(void)
 {
     if (S.lmode == LM_GROUP) return 1;
     if (S.lmode == LM_TRACKS && sub_playlist_active()) return 1;
-    return 0;                                          /* search results: no header */
+    return 0;
 }
 
 static const music_group_t *group_at(bool artist, int idx, int *n_out)
@@ -218,7 +192,7 @@ static bool row_fill(int row, rowdata_t *rd)
     memset(rd, 0, sizeof *rd);
     if (row < 0) return false;
 
-    if (row < hdr) {                                   /* header row */
+    if (row < hdr) {
         rd->kind = RK_BACK;
         snprintf(rd->lead, sizeof rd->lead, "%s", LV_SYMBOL_LEFT);
         if (S.lmode == LM_GROUP) {
@@ -271,7 +245,6 @@ static bool row_fill(int row, rowdata_t *rd)
     return false;
 }
 
-/* ------------------------------------------------------------------ virtual list */
 static bool lead_is_symbol(const rowdata_t *rd) { return rd->lead[0] && (unsigned char)rd->lead[0] >= 0x80; }
 
 static void row_bind(row_t *r, int row)
@@ -302,7 +275,6 @@ static void vlist_sync(bool force)
     int max_first = count > ROW_POOL ? count - ROW_POOL : 0;
     if (first > max_first) first = max_first;
     if (first < 0) first = 0;
-    /* A row is pinned to slot (idx % ROW_POOL): scrolling by one row rebinds exactly one row. */
     for (int idx = first; idx < first + ROW_POOL; idx++) {
         row_t *r = &S.rows[idx % ROW_POOL];
         if (idx >= count) { lv_obj_add_flag(r->row, LV_OBJ_FLAG_HIDDEN); r->bound = -1; }
@@ -332,14 +304,14 @@ static void on_row_clicked(lv_event_t *e)
     if (!r || r->bound < 0) return;
     i = r->bound - hdr;
 
-    if (r->bound < hdr) {                              /* header row */
+    if (r->bound < hdr) {
         if (S.lmode == LM_GROUP) set_lmode(S.group_is_artist ? LM_ARTISTS : LM_ALBUMS, true);
         else { music_app_restore_full_playlist(); vlist_reload(true); sync_status(); }
         return;
     }
     switch (S.lmode) {
     case LM_TRACKS: music_app_safe_play(i); break;
-    case LM_FAV: {                                     /* same approach as the AWTK UI: map back into the full device list */
+    case LM_FAV: {
         int n = 0, total, k;
         const MusicInfo *f = music_app_get_favorite_list(&n);
         char path[MUSIC_MAX_PATH_LEN];
@@ -370,7 +342,7 @@ static void on_row_clicked(lv_event_t *e)
         if (g) music_app_play_group(g, i);
         break;
     }
-    case LM_SEARCH: {                                  /* results point into the device list: index = pointer distance */
+    case LM_SEARCH: {
         const MusicInfo *mi = (i >= 0 && i < S.search_n) ? S.search_res[i] : NULL;
         const storage_device_state_t *dev = music_app_get_device(music_app_get_state()->current_device_idx);
         if (mi && dev && dev->music_list && mi >= dev->music_list->items && mi < dev->music_list->items + dev->music_list->count) {
@@ -385,7 +357,6 @@ static void on_row_clicked(lv_event_t *e)
 
 static lv_obj_t *fixed_label(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, int w)
 {
-    /* LV_LABEL_LONG_DOT only truncates when the height is fixed to the lines we want */
     lv_obj_t *l = label(parent, font, color, "");
     lv_obj_set_size(l, w, lv_font_get_line_height(font));
     lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
@@ -433,7 +404,6 @@ static void build_rows(lv_obj_t *parent)
     }
 }
 
-/* ------------------------------------------------------------------ cover art + blurred backdrop */
 static void backdrop_clear(void)
 {
     if (S.backdrop) { lv_obj_add_flag(S.backdrop, LV_OBJ_FLAG_HIDDEN); lv_image_set_src(S.backdrop, NULL); }
@@ -447,14 +417,14 @@ static void backdrop_set(void)
 {
     music_art_img_t *bd;
     if (!MUSIC_UI_BACKDROP || !S.cover_img || !S.backdrop) { backdrop_clear(); return; }
-    bd = music_art_make_backdrop(S.cover_img, 256, 150);     /* shown at 4x: a soft colour wash of the cover */
+    bd = music_art_make_backdrop(S.cover_img, 256, 150);
     if (!bd) { backdrop_clear(); return; }
     lv_image_set_src(S.backdrop, &bd->dsc);
-    music_art_free(S.bd_img);                                 /* free the old pixels only after LVGL points at the new ones */
+    music_art_free(S.bd_img);
     S.bd_img = bd;
     lv_obj_remove_flag(S.backdrop, LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_flag(S.dim, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_style_bg_opa(S.left_panel, LV_OPA_70, 0);      /* let the wash shine through the now-playing card */
+    lv_obj_set_style_bg_opa(S.left_panel, LV_OPA_70, 0);
 }
 
 static void cover_clear(void)
@@ -481,13 +451,12 @@ static void cover_sync(void)
     backdrop_set();
 }
 
-/* ------------------------------------------------------------------ lyrics (single lines; the current one scrolls sideways when too long) */
 static void lyric_line_style(lv_obj_t *l, bool current)
 {
     const lv_font_t *f = current ? F_TITLE : F_BODY;
     lv_obj_set_style_text_font(l, f, 0);
     lv_obj_set_style_text_color(l, current ? C_ACCENT : C_MUTED, 0);
-    lv_obj_set_height(l, lv_font_get_line_height(f) + 24);   /* + 2 x 12 px padding */
+    lv_obj_set_height(l, lv_font_get_line_height(f) + 24);
     lv_label_set_long_mode(l, current ? LV_LABEL_LONG_SCROLL_CIRCULAR : LV_LABEL_LONG_DOT);
 }
 
@@ -519,7 +488,7 @@ static void lyrics_rebuild(void)
         lyric_line_style(l, false);
         S.lrc_lbl[S.lrc_n++] = l;
     }
-    lv_obj_t *pad = plain(S.lyrics, 0, 0, 1, 170);           /* lets first/last line reach the centre */
+    lv_obj_t *pad = plain(S.lyrics, 0, 0, 1, 170);
     LV_UNUSED(pad);
 }
 
@@ -540,7 +509,6 @@ static void lyrics_seek(int pos_ms)
     }
 }
 
-/* ------------------------------------------------------------------ sync from music_app */
 static void sync_play_state(void)
 {
     const music_app_state_t *st = music_app_get_state();
@@ -593,7 +561,6 @@ static void sync_meta(void)
         lv_label_set_text(S.title, "未在播放");
         lv_label_set_text(S.sub, "选择右侧歌曲开始播放");
     }
-    /* the lyrics / cover-flow switches only make sense while there is a current track */
     if (st->current_info) { lv_obj_remove_flag(S.lyr_pill, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(S.cf_pill, LV_OBJ_FLAG_HIDDEN); }
     else { lv_obj_add_flag(S.lyr_pill, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(S.cf_pill, LV_OBJ_FLAG_HIDDEN); S.pane = PANE_LIST; }
     cover_sync();
@@ -603,7 +570,6 @@ static void sync_meta(void)
     if (had_pane && S.pane == PANE_LIST) sync_pane();
 }
 
-/* device chips (top bar): shown when two or more storage devices are mounted */
 static void on_dev_chip(lv_event_t *e)
 {
     music_app_switch_device((int)(intptr_t)lv_event_get_user_data(e));
@@ -648,7 +614,6 @@ static void sync_devices(void)
     }
 }
 
-/* status chip + empty states */
 static void sync_status(void)
 {
     const music_app_state_t *st = music_app_get_state();
@@ -779,13 +744,12 @@ static void sync_all(void)
     music_cf_refresh();
 }
 
-/* ------------------------------------------------------------------ input */
 static void on_back(lv_event_t *e) { LV_UNUSED(e); displayfocusmanager_go_home(); }
 static void on_prev(lv_event_t *e) { LV_UNUSED(e); music_app_safe_prev(); }
 static void on_next(lv_event_t *e) { LV_UNUSED(e); music_app_safe_next(); }
 static void seek_step(bool forward)
 {
-    if (lv_tick_elaps(S.last_seek) < SEEK_REPEAT_MS) return;    /* LVGL repeats every ~100 ms: throttle so the decoder is not thrashed */
+    if (lv_tick_elaps(S.last_seek) < SEEK_REPEAT_MS) return;
     S.last_seek = lv_tick_get();
     if (forward) music_app_seek_forward(MUSIC_APP_SEEK_STEP_MS); else music_app_seek_backward(MUSIC_APP_SEEK_STEP_MS);
 }
@@ -848,7 +812,7 @@ static void on_ta(lv_event_t *e)
 static void on_kb(lv_event_t *e)
 {
     lv_event_code_t c = lv_event_get_code(e);
-    if (c == LV_EVENT_READY || c == LV_EVENT_CANCEL) show_kb(false);        /* OK / keyboard key: results get the full height */
+    if (c == LV_EVENT_READY || c == LV_EVENT_CANCEL) show_kb(false);
 }
 static void on_clear(lv_event_t *e)
 {
@@ -857,7 +821,6 @@ static void on_clear(lv_event_t *e)
     search_update();
 }
 
-/* ------------------------------------------------------------------ build */
 static lv_obj_t *icon_button(lv_obj_t *parent, int x, int y, int d, lv_obj_t **icon_out, const lv_font_t *font,
                              const char *txt, lv_color_t color, lv_event_code_t code, lv_event_cb_t cb)
 {
@@ -904,7 +867,6 @@ static void build_now_playing(lv_obj_t *scr)
     lv_obj_set_pos(S.cover, 0, 0);
     lv_obj_add_flag(S.cover, LV_OBJ_FLAG_HIDDEN);
 
-    /* two switches along the bottom edge of the cover: the right-hand pane flips between list / cover flow / lyrics */
     S.cf_pill = pill(frame, 8, COVER_PX - 46, 96, "封面流", &S.cf_pill_lbl, on_cf_toggle);
     S.lyr_pill = pill(frame, COVER_PX - 84, COVER_PX - 46, 76, "歌词", &S.lyr_pill_lbl, on_lyrics_toggle);
 
@@ -935,7 +897,7 @@ static void build_now_playing(lv_obj_t *scr)
     lv_obj_set_pos(S.t_total, 424 - 24 - 120, 376);
 
     S.btn_fav = icon_button(p, 28, 414, 64, &S.fav_icon, F_TITLE, "♡", C_MUTED, LV_EVENT_CLICKED, on_fav);
-    {   /* tap = previous / next, hold = rewind / fast-forward 5 s steps (SHORT_CLICKED: a long press must not also skip the track) */
+    {
         lv_obj_t *prev = icon_button(p, 100, 418, 56, NULL, F_ICON, LV_SYMBOL_PREV, C_TEXT, LV_EVENT_SHORT_CLICKED, on_prev);
         lv_obj_add_event_cb(prev, on_prev_hold, LV_EVENT_LONG_PRESSED_REPEAT, NULL);
         S.btn_play = icon_button(p, 176, 410, 72, &S.play_icon, F_ICON, LV_SYMBOL_PLAY, C_BG, LV_EVENT_CLICKED, on_play);
@@ -959,7 +921,7 @@ static lv_obj_t *fade(lv_obj_t *parent, int y, bool top)
     lv_obj_set_style_bg_color(f, C_PANEL, 0);
     lv_obj_set_style_bg_grad_color(f, C_PANEL, 0);
     lv_obj_set_style_bg_grad_dir(f, LV_GRAD_DIR_VER, 0);
-    lv_obj_set_style_bg_main_opa(f, top ? LV_OPA_COVER : LV_OPA_TRANSP, 0);    /* opaque at the pane edge, clear towards the middle */
+    lv_obj_set_style_bg_main_opa(f, top ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     lv_obj_set_style_bg_grad_opa(f, top ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
     lv_obj_add_flag(f, LV_OBJ_FLAG_HIDDEN);
     return f;
@@ -987,7 +949,6 @@ static void build_right(lv_obj_t *scr)
         x += widths[i] + 8;
     }
 
-    /* virtual list: spacer gives the scroll range, a fixed pool of rows follows the viewport */
     S.vlist = plain(p, LIST_X, LIST_Y, LIST_W, LIST_H);
     lv_obj_add_flag(S.vlist, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(S.vlist, LV_DIR_VER);
@@ -1006,12 +967,11 @@ static void build_right(lv_obj_t *scr)
     lv_obj_set_scrollbar_mode(S.lyrics, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_flex_flow(S.lyrics, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(S.lyrics, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    S.fade_top = fade(p, LIST_Y, true);                      /* lyrics fade out at the top and bottom edge */
+    S.fade_top = fade(p, LIST_Y, true);
     S.fade_bot = fade(p, LIST_Y + LIST_H - 52, false);
 
     music_cf_create(p, LIST_X, LIST_Y, LIST_W, LIST_H);
 
-    /* search: input bar + Latin keyboard (the board has no pinyin IME; music_pinyin matches initials, e.g. zjl) */
     S.ta = lv_textarea_create(p);
     lv_obj_set_pos(S.ta, LIST_X, LIST_Y);
     lv_obj_set_size(S.ta, 330, SEARCH_BAR_H);
@@ -1054,7 +1014,6 @@ static void build_right(lv_obj_t *scr)
 
     S.kb = lv_keyboard_create(p);
     lv_obj_set_size(S.kb, LIST_W, KB_H);
-    /* lv_keyboard_create() aligns itself to the bottom and set_pos() would only add to that: align explicitly */
     lv_obj_align(S.kb, LV_ALIGN_TOP_LEFT, LIST_X, LIST_Y + LIST_H - KB_H);
     lv_keyboard_set_mode(S.kb, LV_KEYBOARD_MODE_TEXT_LOWER);
     lv_keyboard_set_textarea(S.kb, S.ta);
@@ -1062,7 +1021,7 @@ static void build_right(lv_obj_t *scr)
     lv_obj_set_style_border_width(S.kb, 0, 0);
     lv_obj_set_style_pad_all(S.kb, 0, 0);
     lv_obj_set_style_pad_gap(S.kb, 6, 0);
-    lv_obj_set_style_text_font(S.kb, &lv_font_montserrat_20, LV_PART_ITEMS);   /* Latin + symbol glyphs; the default font here is CJK-only */
+    lv_obj_set_style_text_font(S.kb, &lv_font_montserrat_20, LV_PART_ITEMS);
     lv_obj_set_style_text_color(S.kb, C_TEXT, LV_PART_ITEMS);
     lv_obj_set_style_bg_color(S.kb, C_RAISED, LV_PART_ITEMS);
     lv_obj_set_style_bg_opa(S.kb, LV_OPA_COVER, LV_PART_ITEMS);
@@ -1106,7 +1065,6 @@ void ui_Music_screen_init(lv_obj_t **screen)
     lv_obj_set_style_bg_opa(S.scr, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_all(S.scr, 0, 0);
 
-    /* blurred cover backdrop (4x scaled colour wash) + dimming layer, behind everything */
     S.backdrop = lv_image_create(S.scr);
     lv_obj_remove_flag(S.backdrop, LV_OBJ_FLAG_CLICKABLE);
     lv_image_set_pivot(S.backdrop, 0, 0);
@@ -1132,7 +1090,7 @@ void ui_Music_screen_init(lv_obj_t **screen)
     lv_obj_set_width(S.src_label, 420);
     lv_obj_set_style_text_align(S.src_label, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_pos(S.src_label, SCR_W - 24 - 420, 24);
-    for (int i = 0; i < MAX_STORAGE_DEVICES; i++) {          /* device chips: switch between USB / SD */
+    for (int i = 0; i < MAX_STORAGE_DEVICES; i++) {
         lv_obj_t *c = plain(S.scr, 0, 14, 200, 44);
         press_style(c, C_RAISED);
         lv_obj_set_style_radius(c, 22, 0);
@@ -1159,7 +1117,7 @@ void ui_Music_screen_init(lv_obj_t **screen)
 void ui_Music_screen_destroy(void)
 {
     if (S.scr) lv_obj_delete(S.scr);
-    music_cf_destroy();                                       /* after the objects are gone: it frees the placeholder they used */
+    music_cf_destroy();
     music_art_set_ready_cb(NULL, NULL);
     music_art_deinit();
     music_art_free(S.cover_img);
@@ -1173,12 +1131,10 @@ void ui_Music_refresh(void)
     if (S.scr) sync_all();
 }
 
-/* ------------------------------------------------------------------ app events */
 void ui_Music_on_app_event(music_app_event_t event, void *param)
 {
     (void)param;
-    if (!S.scr) return;               /* screen not built yet: ui_Music_refresh() will catch up */
-    /* hidden: only keep the play icon honest; on_enter -> ui_Music_refresh() resyncs the rest */
+    if (!S.scr) return;
     if (!is_visible() && event != APP_EVENT_STATE_CHANGED && event != APP_EVENT_TRACK_CHANGED) return;
 
     switch (event) {
@@ -1188,13 +1144,13 @@ void ui_Music_on_app_event(music_app_event_t event, void *param)
     case APP_EVENT_SCAN_FINISHED:
     case APP_EVENT_PLAYLIST_CHANGED:
         if (S.lmode == LM_GROUP && !group_at(S.group_is_artist, S.group_idx, NULL)) S.lmode = S.group_is_artist ? LM_ARTISTS : LM_ALBUMS;
-        search_update();                                      /* result pointers may dangle after a rescan / switch / unmount */
+        search_update();
         vlist_reload(false);
         sync_pane();
         if (event == APP_EVENT_STORAGE_UNMOUNTED) sync_meta();
         music_cf_refresh();
         break;
-    case APP_EVENT_SCAN_PROGRESS:     /* count only: never rebuild rows while scanning (issue #64 in the AWTK UI) */
+    case APP_EVENT_SCAN_PROGRESS:
         sync_status();
         break;
     case APP_EVENT_TRACK_CHANGED:

@@ -13,9 +13,7 @@ static ret_t idle_repeat_cb(const idle_info_t *i) { (void)i; return (++s_repeat_
 static ret_t t_once_cb(const timer_info_t *t) { (void)t; if (!pthread_equal(pthread_self(), s_main)) s_cross_thread_violation++; s_t_once++; return RET_REMOVE; }
 static ret_t t_rep_cb(const timer_info_t *t) { (void)t; s_t_rep++; return RET_REPEAT; }
 static ret_t t_victim_cb(const timer_info_t *t) { (void)t; s_t_removed_self++; return RET_REPEAT; }
-/* timer that removes another timer and adds a new one from inside its callback (re-entrancy) */
 static ret_t t_reenter_cb(const timer_info_t *t) { (void)t; timer_remove(s_victim_id); timer_add(t_once_cb, NULL, 1); return RET_REMOVE; }
-/* timer that removes ITSELF via timer_remove and also returns REPEAT: must stop */
 static uint32_t s_self_id;
 static ret_t t_selfrm_cb(const timer_info_t *t) { (void)t; s_t_removed_self += 1000; timer_remove(s_self_id); return RET_REPEAT; }
 

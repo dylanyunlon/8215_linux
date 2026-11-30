@@ -25,7 +25,7 @@ int track_is_compilation(const struct keyval *comments);
 int track_is_va_compilation(const struct keyval *comments);
 
 const char *comments_get_albumartist(const struct keyval *comments);
-const char *comments_get_artistsort(const struct keyval *comments); /* can return NULL */
+const char *comments_get_artistsort(const struct keyval *comments);
 
 int comments_get_int(const struct keyval *comments, const char *key);
 int comments_get_signed_int(const struct keyval *comments, const char *key, long int *ival);

@@ -33,7 +33,7 @@
 struct cue_track_proto {
 	struct list_head node;
 
-	char *file;	/* owned by cue_parser */
+	char *file;
 	uint32_t nr;
 	int32_t pregap;
 	int32_t postgap;
@@ -382,11 +382,6 @@ static void cue_post_process(struct cue_parser *p)
 		if (t->index0 == -1 && t->index1 == -1)
 			goto err;
 
-		/*
-		 * NOTE: if we don't have index1, then the pregap spans the
-		 * whole track, so we would have an empty track.
-		 * This is pretty useless, so we do the simple thing
-		 */
 		if (t->index1 == -1)
 			t->index1 = t->index0;
 
@@ -414,7 +409,6 @@ static struct cue_sheet *cue_parser_to_sheet(struct cue_parser *p)
 {
 	struct cue_sheet *s = xnew(struct cue_sheet, 1);
 
-	/* Move file list */
 	list_add(&s->files, &p->files);
 	list_del_init(&p->files);
 
@@ -519,7 +513,6 @@ struct cue_sheet *cue_from_file(const char *file)
 		return NULL;
 	struct cue_sheet *rv;
 
-	// Check for UTF-8 BOM, and skip ahead if found
 	if (size >= 3 && memcmp(buf, "\xEF\xBB\xBF", 3) == 0) {
 		rv = cue_parse(buf + 3, size - 3);
 	} else {

@@ -1,4 +1,3 @@
-/* Outputs.h — output device selection (hardcoded ALSA for embedded) */
 #pragma once
 
 #include "../config.h"

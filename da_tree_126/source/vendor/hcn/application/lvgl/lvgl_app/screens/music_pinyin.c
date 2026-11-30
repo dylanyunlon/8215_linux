@@ -1,6 +1,3 @@
-/**
- * @file music_pinyin.c
- */
 #include "music_pinyin.h"
 
 #include <string.h>
@@ -12,8 +9,8 @@ extern const size_t music_pinyin_count;
 #define MAX_UNITS 256
 
 typedef struct {
-    uint32_t mask;      /* letters this unit can stand for */
-    char digit;         /* '0'..'9' or 0 */
+    uint32_t mask;
+    char digit;
 } unit_t;
 
 int music_utf8_next(const char *s, uint32_t *cp)
@@ -62,10 +59,9 @@ bool music_pinyin_match(const char *text, const char *query)
             if (cp >= 'A' && cp <= 'Z') cp = cp - 'A' + 'a';
             if (cp >= 'a' && cp <= 'z') { u[n].mask = 1u << (cp - 'a'); u[n].digit = 0; n++; }
             else if (cp >= '0' && cp <= '9') { u[n].mask = 0; u[n].digit = (char)cp; n++; }
-            /* spaces / punctuation: skipped */
         } else {
             uint32_t mask = music_pinyin_initial_mask(cp);
-            u[n].mask = mask; u[n].digit = 0; n++;    /* unknown non-ASCII: a unit that matches nothing, breaks runs */
+            u[n].mask = mask; u[n].digit = 0; n++;
         }
     }
     if (n < m) return false;

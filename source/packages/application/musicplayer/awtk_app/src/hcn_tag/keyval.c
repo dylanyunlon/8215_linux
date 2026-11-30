@@ -40,7 +40,7 @@ struct keyval *keyvals_dup(const struct keyval *keyvals)
 	int i;
 
 	for (i = 0; keyvals[i].key; i++)
-		; /* nothing */
+		;
 	c = xnew(struct keyval, i + 1);
 	for (i = 0; keyvals[i].key; i++) {
 		c[i].key = xstrdup(keyvals[i].key);
@@ -80,7 +80,7 @@ void keyvals_init(struct growing_keyvals *c, const struct keyval *keyvals)
 	BUG_ON(c->keyvals);
 
 	for (i = 0; keyvals[i].key; i++)
-		; /* nothing */
+		;
 
 	c->keyvals = keyvals_dup(keyvals);
 	c->alloc = i;

@@ -20,35 +20,20 @@
 #include <string.h>
 #include <math.h>
 
-/* ---- Timing ---- */
 #define CF_TICK_MS           16
 #define CF_SNAP_DURATION_MS  350
 #define CF_LERP_SPEED        0.12f
 #define CF_SWIPE_THRESHOLD   12
 #define CF_TAP_THRESHOLD     8
 
-/* ---- DOF blur buckets ---- */
-/* blur radius per bucket: 0=sharp, 1=light, ..., 4=heavy */
 
-/* Map |delta| from center → DOF bucket index */
 
-/* ---- Placeholder colors ---- */
 static const char* s_ph_colors[] = {
     "#1a3a4a", "#2a1a3a", "#3a2a1a", "#1a3a2a",
     "#2a3a1a", "#3a1a2a", "#1a2a3a", "#2a1a2a",
 };
 #define NUM_PH (sizeof(s_ph_colors) / sizeof(s_ph_colors[0]))
 
-/* ================================================================
- * Gaussian blur (3-pass box blur on RGBA)
- *
- * A single box blur pass of radius R approximates a Gaussian with
- * sigma ≈ R * 0.39. Three passes converge closely to true Gaussian.
- * Separable: horizontal then vertical per pass.
- *
- * Operates in-place on `px` (RGBA, w×h). `tmp` is a scratch buffer
- * of same size. Both must be w*h*4 bytes.
- * ================================================================ */
 static void box_blur_h(uint8_t* src, uint8_t* dst, int w, int h, int r) {
     float inv = 1.0f / (r + r + 1);
     int y, x, c;
@@ -56,14 +41,12 @@ static void box_blur_h(uint8_t* src, uint8_t* dst, int w, int h, int r) {
         int row = y * w * 4;
         for (c = 0; c < 4; c++) {
             int sum = 0;
-            /* seed: sum of [-r..0] clamped */
             for (x = -r; x <= r; x++) {
                 int sx = x < 0 ? 0 : (x >= w ? w - 1 : x);
                 sum += src[row + sx * 4 + c];
             }
             for (x = 0; x < w; x++) {
                 dst[row + x * 4 + c] = (uint8_t)(sum * inv + 0.5f);
-                /* slide window: add right edge, subtract left edge */
                 int ri = x + r + 1; if (ri >= w) ri = w - 1;
                 int li = x - r;     if (li < 0)  li = 0;
                 sum += src[row + ri * 4 + c] - src[row + li * 4 + c];
@@ -92,11 +75,6 @@ static void box_blur_v(uint8_t* src, uint8_t* dst, int w, int h, int r) {
     }
 }
 
-/**
- * 3-pass box blur ≈ Gaussian blur.
- * `pixels`: RGBA buffer, w*h*4 bytes, modified in-place.
- * `radius`: blur kernel half-width (0 = no-op).
- */
 static void gaussian_blur_rgba(uint8_t* pixels, int w, int h, int radius) {
     if (radius <= 0 || !pixels || w <= 0 || h <= 0) return;
 
@@ -104,43 +82,24 @@ static void gaussian_blur_rgba(uint8_t* pixels, int w, int h, int radius) {
     uint8_t* tmp = (uint8_t*)malloc(sz);
     if (!tmp) return;
 
-    /* 3 passes: src→tmp→src→tmp→src→tmp, then copy back */
     box_blur_h(pixels, tmp, w, h, radius);
     box_blur_v(tmp, pixels, w, h, radius);
     box_blur_h(pixels, tmp, w, h, radius);
     box_blur_v(tmp, pixels, w, h, radius);
     box_blur_h(pixels, tmp, w, h, radius);
     box_blur_v(tmp, pixels, w, h, radius);
-    /* Result is in `pixels` after 6 operations (3 full H+V passes) */
-    /* Actually: after the last box_blur_v, result is in pixels. Correct. */
     free(tmp);
 }
 
-/* ================================================================
- * Per-item art cache: sharp + DOF-blurred bitmaps
- *
- * Pipeline (all proven AWTK 1.8 APIs):
- *   1. image_manager_get_bitmap() → load original
- *   2. bitmap_lock_buffer_for_read() → get raw RGBA pixels
- *   3. gaussian_blur_rgba() → blur a copy in RAM
- *   4. Write blurred RGBA as BMP to /tmp/cf_blur_N.bmp
- *   5. image_manager_get_bitmap() → reload blurred BMP
- *   6. vgcanvas_draw_image() at draw time
- *
- * Center card draws sharp bitmap, distant cards draw blurred.
- * ================================================================ */
-#define DOF_LEVELS  2  /* 0=sharp, 1=blurred */
+#define DOF_LEVELS  2
 #define DOF_BLUR_RADIUS 8
 
 typedef struct {
-    bitmap_t  bmp[DOF_LEVELS];  /* 0=sharp, 1=blurred */
+    bitmap_t  bmp[DOF_LEVELS];
     int       loaded[DOF_LEVELS];
-    char      blur_path[128];   /* /tmp path for blurred BMP */
+    char      blur_path[128];
 } cf_art_cache_t;
 
-/* ================================================================
- * Context struct
- * ================================================================ */
 struct _cover_flow_ctx {
     widget_t*           container;
     cover_flow_item_t*  items;
@@ -170,17 +129,14 @@ struct _cover_flow_ctx {
 
     cover_flow_settle_fn  on_settle;
     void*                 settle_ctx;
-    int     programmatic_snap;  /* 1 = set_selected, don't fire on_settle */
+    int     programmatic_snap;
 
     int     cw, ch;
     float   card_w, card_h;
     float   y_step, x_step;
-    int     x_off, y_off;    /* position offset within parent */
+    int     x_off, y_off;
 };
 
-/* ================================================================
- * Write raw RGBA pixels as 32-bit BMP (AWTK can load BMP)
- * ================================================================ */
 static int write_bmp(const char* path, const uint8_t* rgba, int w, int h) {
     FILE* fp = fopen(path, "wb");
     if (!fp) return 0;
@@ -189,28 +145,24 @@ static int write_bmp(const char* path, const uint8_t* rgba, int w, int h) {
     int img_size = row_bytes * h;
     int file_size = 54 + img_size;
 
-    /* BMP header (14 bytes) */
     uint8_t hdr[54];
     memset(hdr, 0, 54);
     hdr[0] = 'B'; hdr[1] = 'M';
     hdr[2] = file_size & 0xFF; hdr[3] = (file_size>>8)&0xFF;
     hdr[4] = (file_size>>16)&0xFF; hdr[5] = (file_size>>24)&0xFF;
-    hdr[10] = 54; /* pixel data offset */
+    hdr[10] = 54;
 
-    /* DIB header (40 bytes) */
-    hdr[14] = 40; /* DIB header size */
+    hdr[14] = 40;
     hdr[18] = w&0xFF; hdr[19] = (w>>8)&0xFF;
     hdr[20] = (w>>16)&0xFF; hdr[21] = (w>>24)&0xFF;
-    /* BMP stores height as negative for top-down */
     int neg_h = -h;
     hdr[22] = neg_h&0xFF; hdr[23] = (neg_h>>8)&0xFF;
     hdr[24] = (neg_h>>16)&0xFF; hdr[25] = (neg_h>>24)&0xFF;
-    hdr[26] = 1; /* color planes */
-    hdr[28] = 32; /* bits per pixel */
+    hdr[26] = 1;
+    hdr[28] = 32;
 
     fwrite(hdr, 1, 54, fp);
 
-    /* Write pixel data: RGBA → BGRA for BMP */
     int y, x;
     for (y = 0; y < h; y++) {
         for (x = 0; x < w; x++) {
@@ -223,9 +175,6 @@ static int write_bmp(const char* path, const uint8_t* rgba, int w, int h) {
     return 1;
 }
 
-/* ================================================================
- * Art cache management
- * ================================================================ */
 static void cf_art_cache_init(cf_art_cache_t* ac) {
     memset(ac, 0, sizeof(*ac));
 }
@@ -237,19 +186,13 @@ static void cf_art_cache_free(cf_art_cache_t* ac) {
             image_manager_unload_bitmap(image_manager(), &ac->bmp[i]);
         }
     }
-    /* Remove temp blurred BMP file */
     if (ac->blur_path[0]) remove(ac->blur_path);
     memset(ac, 0, sizeof(*ac));
 }
 
-/**
- * Load album art + pre-compute Gaussian-blurred version.
- * All via proven AWTK 1.8 APIs.
- */
 static int cf_art_load(cf_art_cache_t* ac, const char* path, int item_idx) {
     if (!path || path[0] == '\0') return 0;
 
-    /* Step 1: Load sharp image */
     memset(&ac->bmp[0], 0, sizeof(bitmap_t));
     if (image_manager_get_bitmap(image_manager(), path, &ac->bmp[0]) != RET_OK) {
         printf("[cover_flow] Failed to load art: %s\n", path);
@@ -259,18 +202,14 @@ static int cf_art_load(cf_art_cache_t* ac, const char* path, int item_idx) {
 
     int w = ac->bmp[0].w;
     int h = ac->bmp[0].h;
-    if (w <= 0 || h <= 0) return 1; /* sharp loaded, no blur */
+    if (w <= 0 || h <= 0) return 1;
 
-    /* Step 2: Get raw pixels from sharp bitmap */
     const uint8_t* src = bitmap_lock_buffer_for_read(&ac->bmp[0]);
     if (!src) {
         printf("[cover_flow] Cannot lock pixels: %s\n", path);
-        return 1; /* sharp still usable */
+        return 1;
     }
 
-    /* Step 3: Downscale to 128×128 then blur — distant cards are ~100px
-     * so blurring the full 899×899 image wastes 50× CPU for no visual gain.
-     * Nearest-neighbor downscale is fine since we blur it immediately after. */
     #define BLUR_SIZE 128
     int bw = BLUR_SIZE, bh = BLUR_SIZE;
     int sz = bw * bh * 4;
@@ -279,7 +218,6 @@ static int cf_art_load(cf_art_cache_t* ac, const char* path, int item_idx) {
         bitmap_unlock_buffer(&ac->bmp[0]);
         return 1;
     }
-    /* Nearest-neighbor downscale */
     {
         int bx, by;
         for (by = 0; by < bh; by++) {
@@ -299,7 +237,6 @@ static int cf_art_load(cf_art_cache_t* ac, const char* path, int item_idx) {
 
     gaussian_blur_rgba(blurred, bw, bh, DOF_BLUR_RADIUS);
 
-    /* Step 4: Write blurred pixels as BMP to /tmp */
     snprintf(ac->blur_path, sizeof(ac->blur_path),
              "/tmp/cf_blur_%d.bmp", item_idx);
     if (!write_bmp(ac->blur_path, blurred, bw, bh)) {
@@ -309,7 +246,6 @@ static int cf_art_load(cf_art_cache_t* ac, const char* path, int item_idx) {
     }
     free(blurred);
 
-    /* Step 5: Load blurred BMP back via image_manager */
     char uri[160];
     snprintf(uri, sizeof(uri), "file://%s", ac->blur_path);
     memset(&ac->bmp[1], 0, sizeof(bitmap_t));
@@ -322,9 +258,6 @@ static int cf_art_load(cf_art_cache_t* ac, const char* path, int item_idx) {
     return 1;
 }
 
-/* ================================================================
- * Easing / util
- * ================================================================ */
 static inline float ease_out_cubic(float t) {
     float u = 1.0f - t;
     return 1.0f - u * u * u;
@@ -334,9 +267,6 @@ static inline float clampf(float v, float lo, float hi) {
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
-/* ================================================================
- * Card geometry
- * ================================================================ */
 typedef struct {
     float cx, cy, w, h, alpha, scale;
 } card_geom_t;
@@ -364,9 +294,6 @@ static card_geom_t compute_card(const cover_flow_ctx_t* ctx, float delta) {
     return g;
 }
 
-/* ================================================================
- * Draw one card
- * ================================================================ */
 static void draw_card(vgcanvas_t* vg, const cover_flow_ctx_t* ctx,
                        int item_idx, card_geom_t* g, int is_center) {
     if (item_idx < 0 || item_idx >= ctx->item_count) return;
@@ -381,7 +308,6 @@ static void draw_card(vgcanvas_t* vg, const cover_flow_ctx_t* ctx,
     vgcanvas_save(vg);
     vgcanvas_set_global_alpha(vg, g->alpha);
 
-    /* Shadow (center card only) */
     if (is_center) {
         color_t shadow = color_init(0, 0, 0, 80);
         vgcanvas_set_fill_color(vg, shadow);
@@ -390,7 +316,6 @@ static void draw_card(vgcanvas_t* vg, const cover_flow_ctx_t* ctx,
         vgcanvas_fill(vg);
     }
 
-    /* Card background */
     {
         int ci = item_idx % NUM_PH;
         vgcanvas_set_fill_color_str(vg, s_ph_colors[ci]);
@@ -399,14 +324,10 @@ static void draw_card(vgcanvas_t* vg, const cover_flow_ctx_t* ctx,
         vgcanvas_fill(vg);
     }
 
-    /* Lazy art fallback: if cover_path was set (by set_item_cover or settle
-     * callback) but bitmap not yet loaded, load now on first draw.
-     * Covers edge cases where set_item_cover's idle_queue hasn't fired yet. */
     if (ac && !ac->loaded[0] && item->cover_path[0] != '\0') {
         cf_art_load(ac, item->cover_path, item_idx);
     }
 
-    /* Album art — sharp for center, Gaussian-blurred for distant cards */
     if (ac && ac->loaded[0]) {
         int use_blur = (!is_center && ac->loaded[1]);
         bitmap_t* bmp = use_blur ? &ac->bmp[1] : &ac->bmp[0];
@@ -414,7 +335,6 @@ static void draw_card(vgcanvas_t* vg, const cover_flow_ctx_t* ctx,
                             0, 0, (float)bmp->w, (float)bmp->h,
                             x + 4, y + 4, w - 8, h - 8);
     } else {
-        /* No art loaded — placeholder: first character of title */
         float letter_sz = 48.0f * g->scale;
         vgcanvas_set_font(vg, NULL);
         vgcanvas_set_font_size(vg, letter_sz);
@@ -435,7 +355,6 @@ static void draw_card(vgcanvas_t* vg, const cover_flow_ctx_t* ctx,
             vgcanvas_fill_text(vg, first, g->cx, g->cy - 8*g->scale, w);
     }
 
-    /* Title */
     {
         float ts = 14.0f * g->scale;
         if (ts < 9.0f) ts = 9.0f;
@@ -449,7 +368,6 @@ static void draw_card(vgcanvas_t* vg, const cover_flow_ctx_t* ctx,
         vgcanvas_fill_text(vg, item->title, g->cx, y + h + 6*g->scale, w+20);
     }
 
-    /* Subtitle (center only) */
     if (is_center && item->subtitle[0]) {
         vgcanvas_set_font(vg, NULL);
         vgcanvas_set_font_size(vg, 11.0f);
@@ -458,7 +376,6 @@ static void draw_card(vgcanvas_t* vg, const cover_flow_ctx_t* ctx,
         vgcanvas_fill_text(vg, item->subtitle, g->cx, y + h + 22, w+20);
     }
 
-    /* Center accent border */
     if (is_center) {
         vgcanvas_set_global_alpha(vg, 0.6f);
         color_t ac_c = color_init(0, 252, 255, 160);
@@ -472,9 +389,6 @@ static void draw_card(vgcanvas_t* vg, const cover_flow_ctx_t* ctx,
     vgcanvas_restore(vg);
 }
 
-/* ================================================================
- * EVT_PAINT
- * ================================================================ */
 static ret_t on_cf_paint(void* data, event_t* e) {
     cover_flow_ctx_t* ctx = (cover_flow_ctx_t*)data;
     if (!ctx || !ctx->container || ctx->item_count <= 0) return RET_OK;
@@ -484,16 +398,11 @@ static ret_t on_cf_paint(void* data, event_t* e) {
     if (!vg) return RET_OK;
 
     vgcanvas_save(vg);
-    /* Translate to cover_flow's position within the parent, then clip */
     vgcanvas_translate(vg, (float)ctx->x_off, (float)ctx->y_off);
-    /* No clip_rect — vgcanvas_restore doesn't reliably reset clip in AWTK 1.8,
-     * causing right-side sibling widgets to be clipped out. Cards are already
-     * positioned within bounds by compute_card(). */
 
     float cs = ctx->center_smooth;
     int center_int = (int)(cs + 0.5f);
 
-    /* Draw back-to-front */
     int pass;
     for (pass = CF_VISIBLE_RADIUS; pass >= 0; pass--) {
         int indices[2]; int ni = 0;
@@ -515,7 +424,6 @@ static ret_t on_cf_paint(void* data, event_t* e) {
         }
     }
 
-    /* Scroll indicator dots */
     if (ctx->item_count > 1) {
         int max_dots = 7;
         int ndots = ctx->item_count < max_dots ? ctx->item_count : max_dots;
@@ -543,9 +451,6 @@ static ret_t on_cf_paint(void* data, event_t* e) {
     return RET_OK;
 }
 
-/* ================================================================
- * Animation timer
- * ================================================================ */
 static ret_t on_cf_tick(const timer_info_t* info) {
     cover_flow_ctx_t* ctx = (cover_flow_ctx_t*)info->ctx;
     if (!ctx) return RET_REMOVE;
@@ -560,9 +465,6 @@ static ret_t on_cf_tick(const timer_info_t* info) {
             ctx->center_smooth = ctx->snap_target;
             ctx->snapping = 0;
             ctx->selected_idx = (int)(ctx->center_smooth + 0.5f);
-            /* Notify UI — load covers for newly visible items
-             * Only for user swipes, not programmatic set_selected
-             * (= RecyclerView: onScrollStateChanged fires only for user scroll) */
             if (ctx->on_settle && !ctx->programmatic_snap)
                 ctx->on_settle(ctx->selected_idx, ctx->settle_ctx);
             ctx->programmatic_snap = 0;
@@ -586,22 +488,18 @@ static void start_snap(cover_flow_ctx_t* ctx) {
     ctx->snap_elapsed = 0;
     ctx->snap_duration = CF_SNAP_DURATION_MS;
     ctx->snapping = 1;
-    ctx->programmatic_snap = 0;  /* User swipe → fire on_settle when done */
+    ctx->programmatic_snap = 0;
     ctx->center_target = ctx->snap_target;
 }
 
-/* ================================================================
- * Touch handlers
- * ================================================================ */
 static ret_t on_cf_pointer_down(void* data, event_t* e) {
     cover_flow_ctx_t* ctx = (cover_flow_ctx_t*)data;
     pointer_event_t* pe = (pointer_event_t*)e;
 
-    /* Only handle touches inside the cover_flow region */
     int lx = pe->x - ctx->x_off;
     int ly = pe->y - ctx->y_off;
     if (lx < 0 || lx >= ctx->cw || ly < 0 || ly >= ctx->ch)
-        return RET_OK;  /* outside — let children handle */
+        return RET_OK;
 
     ctx->touch_active = 1;
     ctx->touch_start_x = pe->x;
@@ -609,7 +507,7 @@ static ret_t on_cf_pointer_down(void* data, event_t* e) {
     ctx->touch_start_center = ctx->center_smooth;
     ctx->touch_moved_px = 0;
     ctx->snapping = 0;
-    return RET_STOP;  /* consume the event */
+    return RET_STOP;
 }
 
 static ret_t on_cf_pointer_move(void* data, event_t* e) {
@@ -638,7 +536,6 @@ static ret_t on_cf_pointer_up(void* data, event_t* e) {
     cover_flow_ctx_t* ctx = (cover_flow_ctx_t*)data;
     (void)e;
 
-    /* Only process if pointer_down was inside cover_flow area */
     if (!ctx->touch_active) return RET_OK;
 
     ctx->touch_active = 0;
@@ -656,9 +553,6 @@ static ret_t on_cf_pointer_up(void* data, event_t* e) {
     return RET_OK;
 }
 
-/* ================================================================
- * Public API
- * ================================================================ */
 cover_flow_ctx_t* cover_flow_create(widget_t* parent,
                                      xy_t x, xy_t y, wh_t w, wh_t h) {
     cover_flow_ctx_t* ctx = (cover_flow_ctx_t*)calloc(1, sizeof(cover_flow_ctx_t));
@@ -671,10 +565,7 @@ cover_flow_ctx_t* cover_flow_create(widget_t* parent,
     ctx->y_step = ctx->card_h * 0.62f;
     ctx->x_step = ctx->card_w * 0.08f;
 
-    /* Don't create a child container — AWTK's view_create auto-expands
-     * and covers sibling widgets. Instead, register paint + pointer events
-     * directly on the parent widget. Cover flow draws in a clipped region. */
-    ctx->container = parent;  /* parent IS the container */
+    ctx->container = parent;
     ctx->x_off = x;
     ctx->y_off = y;
     widget_on(ctx->container, EVT_AFTER_PAINT, on_cf_paint, ctx);
@@ -692,7 +583,6 @@ void cover_flow_set_items(cover_flow_ctx_t* ctx,
                            const cover_flow_item_t* items, int count) {
     if (!ctx) return;
 
-    /* Free old */
     if (ctx->art_cache) {
         int i;
         for (i = 0; i < ctx->item_count; i++)
@@ -710,7 +600,6 @@ void cover_flow_set_items(cover_flow_ctx_t* ctx,
             memcpy(ctx->items, items, sizeof(cover_flow_item_t) * count);
             ctx->item_count = count;
 
-            /* Load art for items that have cover_path set */
             int i;
             for (i = 0; i < count; i++) {
                 cf_art_cache_init(&ctx->art_cache[i]);
@@ -735,22 +624,18 @@ void cover_flow_set_item_cover(cover_flow_ctx_t* ctx, int index,
     if (!cover_path || cover_path[0] == '\0') return;
     if (!ctx->items || !ctx->art_cache) return;
 
-    /* Skip if same cover already loaded (= Glide memory cache hit) */
     if (strcmp(ctx->items[index].cover_path, cover_path) == 0
         && ctx->art_cache[index].bmp[0].w > 0) {
         return;
     }
 
-    /* Update the item's cover_path */
     strncpy(ctx->items[index].cover_path, cover_path, CF_MAX_PATH - 1);
     ctx->items[index].cover_path[CF_MAX_PATH - 1] = '\0';
 
-    /* Reload art for this single item */
     cf_art_cache_free(&ctx->art_cache[index]);
     cf_art_cache_init(&ctx->art_cache[index]);
     cf_art_load(&ctx->art_cache[index], cover_path, index);
 
-    /* Repaint */
     widget_invalidate_force(ctx->container, NULL);
 }
 
@@ -772,7 +657,7 @@ void cover_flow_set_selected(cover_flow_ctx_t* ctx, int index) {
     ctx->snap_elapsed = 0;
     ctx->snap_duration = CF_SNAP_DURATION_MS;
     ctx->snapping = 1;
-    ctx->programmatic_snap = 1;  /* Don't fire on_settle — covers already loaded */
+    ctx->programmatic_snap = 1;
 }
 
 void cover_flow_set_callback(cover_flow_ctx_t* ctx,

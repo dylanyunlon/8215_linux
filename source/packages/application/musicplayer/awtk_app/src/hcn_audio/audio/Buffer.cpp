@@ -70,11 +70,11 @@ Buffer::~Buffer() {
     }
 }
 
-long Buffer::SampleRate() const noexcept { /* hertz */
+long Buffer::SampleRate() const noexcept {
     return this->sampleRate;
 }
 
-void Buffer::SetSampleRate(long sampleRate) noexcept { /* hertz */
+void Buffer::SetSampleRate(long sampleRate) noexcept {
     this->sampleRate = sampleRate;
 }
 
@@ -118,7 +118,6 @@ void Buffer::ResizeBuffer() {
     }
 }
 
-/* logical bytes; backing store may be be larger */
 long Buffer::Bytes() const noexcept {
     return sizeof(float) * this->samples;
 }

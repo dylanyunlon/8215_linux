@@ -40,16 +40,6 @@ enum {
 	ID3_ENCODING_MAX        = 0x03
 };
 
-/*
- * position:
- *
- *    0 "ID3"
- *  -10 "3DI"
- * -128 "TAG"
- * -138 "3DI"
- *
- * if v2 is at beginning _and_ at end then there must be a seek tag at beginning
- */
 
 struct v2_header {
 	unsigned char ver_major;
@@ -73,13 +63,12 @@ struct v2_frame_header {
 #define V2_HEADER_EXPERIMENTAL	(1 << 5)
 #define V2_HEADER_FOOTER	(1 << 4)
 
-#define V2_FRAME_COMPRESSED	(1 << 3) /* great idea!!1 */
-#define V2_FRAME_ENCRYPTHED	(1 << 2) /* wow, this is very neat! */
+#define V2_FRAME_COMPRESSED	(1 << 3)
+#define V2_FRAME_ENCRYPTHED	(1 << 2)
 #define V2_FRAME_UNSYNC		(1 << 1)
 #define V2_FRAME_LEN_INDICATOR	(1 << 0)
 
 #define NR_GENRES 148
-/* genres {{{ */
 static const char *genres[NR_GENRES] = {
 	"Blues",
 	"Classic Rock",
@@ -230,7 +219,6 @@ static const char *genres[NR_GENRES] = {
 	"JPop",
 	"Synthpop"
 };
-/* }}} */
 
 #define id3_debug(...) d_print(__VA_ARGS__)
 
@@ -422,14 +410,6 @@ static int is_frame_id_char(char ch)
 	return (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
 }
 
-/* XXXYYY
- *
- * X = [A-Z0-9]
- * Y = byte
- *
- * XXX is frame
- * YYY is frame size excluding this 6 byte header
- */
 static int v2_2_0_frame_header_parse(struct v2_frame_header *header, const char *buf)
 {
 	int i;
@@ -448,16 +428,6 @@ static int v2_2_0_frame_header_parse(struct v2_frame_header *header, const char 
 	return 1;
 }
 
-/* XXXXYYYYZZ
- *
- * X = [A-Z0-9]
- * Y = byte
- * Z = byte
- *
- * XXXX is frame
- * YYYY is frame size excluding this 10 byte header
- * ZZ   is flags
- */
 static int v2_3_0_frame_header_parse(struct v2_frame_header *header, const char *buf)
 {
 	int i;
@@ -476,7 +446,6 @@ static int v2_3_0_frame_header_parse(struct v2_frame_header *header, const char 
 	return 1;
 }
 
-/* same as 2.3 but header size is sync safe */
 static int v2_4_0_frame_header_parse(struct v2_frame_header *header, const char *buf)
 {
 	int i;
@@ -515,9 +484,6 @@ static char *parse_genre(const char *str)
 
 	idx = strtol(str, &end, 10);
 	if (str != end) {
-		/* Number parsed but there may be some crap after the number.
-		 * I don't care, ID3v2 by definition contains crap.
-		 */
 		if (idx >= 0 && idx < NR_GENRES)
 			return xstrdup(genres[idx]);
 	}
@@ -526,30 +492,24 @@ static char *parse_genre(const char *str)
 		const char *ptr = strchr(str, ')');
 
 		if (ptr && ptr[1]) {
-			/* genre name after random crap in parenthesis,
-			 * return the genre name */
 			return xstrdup(ptr + 1);
 		}
 		str--;
 	}
 
-	/* random crap, just return it and wait for a bug report */
 	return xstrdup(str);
 }
 
-/* http://www.id3.org/id3v2.4.0-structure.txt */
 static struct {
 	const char name[8];
 	enum id3_key key;
 } frame_tab[] = {
-	/* 2.4.0 */
-	{ "TDRC", ID3_DATE }, // recording date
-	{ "TDRL", ID3_DATE }, // release date
-	{ "TDOR", ID3_ORIGINALDATE }, // original release date
+	{ "TDRC", ID3_DATE },
+	{ "TDRL", ID3_DATE },
+	{ "TDOR", ID3_ORIGINALDATE },
 	{ "TSOP", ID3_ARTISTSORT },
 	{ "TSOA", ID3_ALBUMSORT },
 
-	/* >= 2.3.0 */
 	{ "TPE1", ID3_ARTIST },
 	{ "TALB", ID3_ALBUM },
 	{ "TIT2", ID3_TITLE },
@@ -559,20 +519,19 @@ static struct {
 	{ "TRCK", ID3_TRACK },
 	{ "TPE2", ID3_ALBUMARTIST },
 	{ "TSO2", ID3_ALBUMARTISTSORT },
-	{ "XSOP", ID3_ARTISTSORT }, // obsolete
-	{ "XSOA", ID3_ALBUMSORT }, // obsolete
+	{ "XSOP", ID3_ARTISTSORT },
+	{ "XSOA", ID3_ALBUMSORT },
 	{ "TCMP", ID3_COMPILATION },
 	{ "TORY", ID3_ORIGINALDATE },
 	{ "TCOM", ID3_COMPOSER },
 	{ "TPE3", ID3_CONDUCTOR },
 	{ "TEXT", ID3_LYRICIST },
 	{ "TPE4", ID3_REMIXER },
-	{ "TPUB", ID3_PUBLISHER }, // TPUB can be both publisher or label
+	{ "TPUB", ID3_PUBLISHER },
 	{ "TIT3", ID3_SUBTITLE },
 	{ "TMED", ID3_MEDIA },
 	{ "TBPM", ID3_BPM},
 
-	/* obsolete frames (2.2.0) */
 	{ "TP1",  ID3_ARTIST },
 	{ "TP2",  ID3_ALBUMARTIST },
 	{ "TAL",  ID3_ALBUM },
@@ -604,7 +563,6 @@ static int check_date_format(const char *buf)
 {
 	int i, ch;
 
-	/* year */
 	for (i = 0; i < 4; i++) {
 		ch = *buf++;
 		if (ch < '0' || ch > '9')
@@ -616,7 +574,6 @@ static int check_date_format(const char *buf)
 	if (ch != '-')
 		return 0;
 
-	/* month */
 	for (i = 0; i < 2; i++) {
 		ch = *buf++;
 		if (ch < '0' || ch > '9')
@@ -628,7 +585,6 @@ static int check_date_format(const char *buf)
 	if (ch != '-')
 		return 0;
 
-	/* day */
 	for (i = 0; i < 2; i++) {
 		ch = *buf++;
 		if (ch < '0' || ch > '9')
@@ -652,7 +608,6 @@ static void fix_date(char *buf)
 			continue;
 		}
 		if (len == 4) {
-			// number which length is 4, must be year
 			memmove(buf, ptr - 5, 4);
 			buf[4] = 0;
 			return;
@@ -671,15 +626,9 @@ static char *decode_str(const char *buf, int len, int encoding)
 		in = xstrndup(buf, len);
 		utf8_encode(in, id3_default_charset, &out);
 		if (!out) {
-			/*
-			 * utf8_encode from ISO-8859-1 failed (iconv unavailable
-			 * or data isn't real Latin-1). Very common in Chinese MP3
-			 * files: tagger writes GBK bytes but marks as ISO-8859-1.
-			 * Try GBK → UTF-8, then GB18030, then raw copy.
-			 */
 			if (utf8_encode(in, "GBK", &out) != 0)
 				if (utf8_encode(in, "GB18030", &out) != 0)
-					out = xstrndup(in, len); /* raw copy, last resort */
+					out = xstrndup(in, len);
 		}
 		free(in);
 		break;
@@ -688,7 +637,6 @@ static char *decode_str(const char *buf, int len, int encoding)
 		if (u_is_valid(in)) {
 			out = in;
 		} else {
-			/* Not valid UTF-8 — likely GBK mislabeled as UTF-8 */
 			utf8_encode(in, id3_default_charset, &out);
 			if (!out)
 				if (utf8_encode(in, "GBK", &out) != 0)
@@ -738,10 +686,6 @@ static void decode_normal(struct id3tag *id3, const char *buf, int len, int enco
 			return;
 		}
 	} else if (key == ID3_ALBUMARTIST) {
-		/*
-		 * This must be TPE2 frame; ignore it if ID3_ALBUMARTIST is
-		 * already present
-		 */
 		if (id3->v2[key]) {
 			free(out);
 			return;
@@ -763,7 +707,6 @@ static size_t id3_skiplen(const char *buf, size_t len, int encoding)
 			if (buf[i] == '\0' && buf[i + 1] == '\0')
 				return i + 2;
 
-			/* Assume every character is exactly 2 bytes */
 			i += 2;
 		}
 
@@ -786,7 +729,6 @@ static void decode_txxx(struct id3tag *id3, const char *buf, int len, int encodi
 
 	out_mem = out;
 
-	/* skip braindead QuodLibet TXXX frame prefix */
 	if (!strncmp(out, ql_prefix, sizeof(ql_prefix) - 1))
 		out += sizeof(ql_prefix) - 1;
 
@@ -836,11 +778,9 @@ static void decode_comment(struct id3tag *id3, const char *buf, int len, int enc
 	if (len <= 3)
 		return;
 
-	/* skip language */
 	buf += 3;
 	len -= 3;
 
-	/* "Short content description" part of COMM frame */
 	out = decode_str(buf, len, encoding);
 	if (!out)
 		return;
@@ -865,41 +805,6 @@ static void decode_comment(struct id3tag *id3, const char *buf, int len, int enc
 	add_v2(id3, ID3_COMMENT, out);
 }
 
-/*
- * From http://id3.org/id3v2.4.0-frames:
- *
- * The volume adjustment is encoded as a fixed point decibel value, 16 bit signed
- * integer representing (adjustment*512), giving +/- 64 dB with a precision of
- * 0.001953125 dB. E.g. +2 dB is stored as $04 00 and -2 dB is $FC 00. There may
- * be more than one "RVA2" frame in each tag, but only one with the same
- * identification string.
- *
- * 	<Header for 'Relative volume adjustment (2)', ID: "RVA2">
- * 	Identification          <text string> $00
- *
- * The 'identification' string is used to identify the situation and/or device
- * where this adjustment should apply. The following is then repeated for every
- * channel
- *
- * 	Type of channel         $xx
- * 	Volume adjustment       $xx xx
- * 	Bits representing peak  $xx
- * 	Peak volume             $xx (xx ...)
- *
- * Type of channel:	$00 Other
- * 			$01 Master volume
- * 			$02 Front right
- * 			$03 Front left
- * 			$04 Back right
- * 			$05 Back left
- * 			$06 Front centre
- * 			$07 Back centre
- * 			$08 Subwoofer
- *
- * Bits representing peak can be any number between 0 and 255. 0 means that there
- * is no peak volume field. The peak volume field is always padded to whole
- * bytes, setting the most significant bits to zero.
- */
 static void decode_rva2(struct id3tag *id3, const char *buf, int len)
 {
 	const int rva2_min_len	= 6 + 1 + 2 + 1;
@@ -945,9 +850,6 @@ static void decode_rva2(struct id3tag *id3, const char *buf, int len)
 	if (peak_bits == 0)
 		id3_debug("no peak data\n");
 
-	/*
-	 * This crazy code comes from Mutagen
-	 */
 	peak_bytes = min_i(4, (peak_bits + 7) >> 3);
 	peak_shift = ((8 - (peak_bits & 7)) & 7) + (4 - peak_bytes) * 8;
 
@@ -1033,12 +935,10 @@ static void unsync(unsigned char *buf, int *lenp)
 	s = d = 0;
 	while (s < len - 1) {
 		if (buf[s] == 0xff && buf[s + 1] == 0x00) {
-			/* 0xff 0x00 -> 0xff */
 			buf[d++] = 0xff;
 			s += 2;
 
 			if (s < len - 2 && buf[s] == 0x00) {
-				/* 0xff 0x00 0x00 -> 0xff 0x00 */
 				buf[d++] = 0x00;
 				s++;
 			}
@@ -1078,7 +978,6 @@ static int v2_read(struct id3tag *id3, int fd, const struct v2_header *header)
 			return -2;
 		}
 		frame_start = ext.size;
-		/* should check if update flag is set */
 	}
 
 	frame_header_size = 10;
@@ -1097,7 +996,6 @@ static int v2_read(struct id3tag *id3, int fd, const struct v2_header *header)
 			if (!v2_3_0_frame_header_parse(&fh, buf + i))
 				break;
 		} else {
-			/* assume v2.4 */
 			if (!v2_4_0_frame_header_parse(&fh, buf + i))
 				break;
 		}
@@ -1110,9 +1008,6 @@ static int v2_read(struct id3tag *id3, int fd, const struct v2_header *header)
 		}
 
 		if (fh.flags & V2_FRAME_LEN_INDICATOR) {
-			/*
-			 * Ignore the frame length 4-byte field
-			 */
 			i	+= 4;
 			fh.size	-= 4;
 		}
@@ -1139,11 +1034,9 @@ int id3_tag_size(const char *buf, int buf_size)
 		return 0;
 	if (v2_header_parse(&header, buf)) {
 		if (header.flags & V2_HEADER_FOOTER) {
-			/* header + data + footer */
 			id3_debug("v2.%d.%d with footer\n", header.ver_major, header.ver_minor);
 			return 10 + header.size + 10;
 		}
-		/* header */
 		id3_debug("v2.%d.%d\n", header.ver_major, header.ver_minor);
 		return 10 + header.size;
 	}
@@ -1184,9 +1077,7 @@ int id3_read_tags(struct id3tag *id3, int fd, unsigned int flags)
 			rc = v2_read(id3, fd, &header);
 			if (rc)
 				goto rc_error;
-			/* get v1 if needed */
 		} else {
-			/* get v2 from end and optionally v1 */
 
 			off = lseek(fd, -138, SEEK_END);
 			if (off == -1)
@@ -1201,7 +1092,6 @@ int id3_read_tags(struct id3tag *id3, int fd, unsigned int flags)
 					id3->has_v1 = 1;
 				}
 				if (v2_footer_parse(&header, buf)) {
-					/* footer at end of file - 128 */
 					off = lseek(fd, -((off_t) header.size + 138), SEEK_END);
 					if (off == -1)
 						goto error;
@@ -1210,7 +1100,6 @@ int id3_read_tags(struct id3tag *id3, int fd, unsigned int flags)
 						goto rc_error;
 				}
 			} else if (v2_footer_parse(&header, buf + 128)) {
-				/* footer at end of file */
 				off = lseek(fd, -((off_t) header.size + 10), SEEK_END);
 				if (off == -1)
 					goto error;
@@ -1255,12 +1144,10 @@ static char *v1_get_str(const char *buf, int len)
 		return xstrdup(in);
 	if (utf8_encode(in, id3_default_charset, &out) == 0)
 		return out;
-	/* id3_default_charset failed — try GBK (Chinese ID3v1 tags) */
 	if (utf8_encode(in, "GBK", &out) == 0)
 		return out;
 	if (utf8_encode(in, "GB18030", &out) == 0)
 		return out;
-	/* last resort: return raw bytes */
 	return xstrdup(in);
 }
 

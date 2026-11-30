@@ -33,28 +33,24 @@ typedef enum {
 
 typedef void (*soft_state_cb)(SoftPlayerState state, void* user_data);
 
-/* Lifecycle */
 SoftPlayerContext* soft_player_create(void);
 void               soft_player_destroy(SoftPlayerContext* ctx);
 
-/* Playback */
 int    soft_player_play(SoftPlayerContext* ctx, const char* filepath);
 int    soft_player_stop(SoftPlayerContext* ctx);
 int    soft_player_pause(SoftPlayerContext* ctx);
 int    soft_player_resume(SoftPlayerContext* ctx);
 int    soft_player_seek(SoftPlayerContext* ctx, double seconds);
 
-/* State query */
 SoftPlayerState soft_player_get_state(SoftPlayerContext* ctx);
 double          soft_player_get_position(SoftPlayerContext* ctx);
 double          soft_player_get_duration(SoftPlayerContext* ctx);
 void            soft_player_set_volume(SoftPlayerContext* ctx, double vol);
 
-/* Callback */
 void soft_player_set_state_callback(SoftPlayerContext* ctx, soft_state_cb cb, void* user_data);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* SOFT_PLAYER_H */
+#endif

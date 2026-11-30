@@ -44,7 +44,6 @@ void gbuf_grow(struct gbuf *buf, size_t more)
 			buf->buffer = NULL;
 		buf->alloc = alloc;
 		buf->buffer = xrealloc(buf->buffer, buf->alloc);
-		// gbuf is not NUL terminated if this was first alloc
 		buf->buffer[buf->len] = 0;
 	}
 }
@@ -95,11 +94,6 @@ void gbuf_add_str(struct gbuf *buf, const char *str)
 	gbuf_used(buf, len);
 }
 
-/* gbuf_mark_clipped_text and gbuf_add_ustr removed:
- * terminal UI functions not needed for embedded musicplayer.
- * They depend on clipped_text_internal, u_str_width, u_skip_chars,
- * u_copy_chars, u_str_print_size from the curses UI subsystem.
- */
 
 void gbuf_addf(struct gbuf *buf, const char *fmt, ...)
 {

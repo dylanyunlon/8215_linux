@@ -19,17 +19,12 @@
 #ifndef HCN_TAG_FILE_H
 #define HCN_TAG_FILE_H
 
-#include <stddef.h> /* size_t */
-#include <sys/types.h> /* ssize_t */
+#include <stddef.h>
+#include <sys/types.h>
 
 ssize_t read_all(int fd, void *buf, size_t count);
 ssize_t write_all(int fd, const void *buf, size_t count);
 
-/* @filename  file to mmap for reading
- * @size      returned size of the file or -1 if failed
- *
- * returns buffer or NULL if empty file or failed
- */
 char *mmap_file(const char *filename, ssize_t *size);
 
 void buffer_for_each_line(const char *buf, int size,

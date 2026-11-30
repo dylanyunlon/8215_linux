@@ -1,8 +1,5 @@
-/**
- * @file music_adapter.c
- */
 #include "music_adapter.h"
-#include "compat/awtk.h" /* music_mainloop_* */
+#include "compat/awtk.h"
 
 #ifndef HCN_MUSIC_SHIM
 #error "music_app.h pulled the upstream awtk_stub.h / real awtk.h: build WITHOUT -DAWTK_STUB and with include/compat on the include path"

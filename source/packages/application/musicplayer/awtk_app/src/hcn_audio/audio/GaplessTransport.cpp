@@ -73,13 +73,6 @@ void GaplessTransport::StartWithPlayer(Player* newPlayer) {
             this->nextPlayer = nullptr;
             this->activePlayer = newPlayer;
 
-            /* Never call output->Stop() here — the output is shared (singleton
-             * AlsaOut) and the old Player's decode thread may still be inside
-             * output->Play().  Stopping the output would close the PCM handle
-             * underneath that thread → deadlock.
-             *
-             * Instead, just let the old Player's thread detect Quit and exit
-             * naturally.  The new Player will reuse the same AlsaOut. */
             this->SetNextCanStart(false);
             this->output->Resume();
 
@@ -95,8 +88,6 @@ void GaplessTransport::Stop() {
         this->ResetActivePlayer();
     }
 
-    /* Give the old player threads a moment to detect Quit and exit,
-     * then stop the output.  The threads are detached so we can't join. */
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     this->output->Stop();
     this->SetPlaybackState(PlaybackState::Stopped);
@@ -211,11 +202,6 @@ void GaplessTransport::SetNextCanStart(bool nextCanStart) {
     this->nextCanStart = nextCanStart;
 }
 
-/* ================================================================
- * Player::EventListener callbacks — called from the decode thread.
- * These manage the active/next Player lifecycle and fire state
- * events back up to music_player.cpp.
- * ================================================================ */
 
 void GaplessTransport::OnPlayerBuffered(Player* player) {
     if (player == this->activePlayer) {
@@ -229,8 +215,6 @@ void GaplessTransport::OnPlayerStarted(Player* player) {
 }
 
 void GaplessTransport::OnPlayerStreamEof(Player* player) {
-    /* The current track's decoder has finished. If a next track
-     * has been prepared, start it now for gapless playback. */
     this->SetNextCanStart(true);
 
     {
@@ -244,7 +228,6 @@ void GaplessTransport::OnPlayerStreamEof(Player* player) {
 }
 
 void GaplessTransport::OnPlayerFinished(Player* player) {
-    /* All buffers have been drained by ALSA. */
     this->RaiseStreamEvent(StreamState::Finished, player);
 
     bool stopped = false;
@@ -266,7 +249,6 @@ void GaplessTransport::OnPlayerFinished(Player* player) {
     }
 
     if (stopped) {
-        /* don't stop output immediately — let trailing samples finish */
         this->StopInternal(false, false);
     }
 }

@@ -1,4 +1,3 @@
-/* Streams.cpp — hardcoded decoder lookup for embedded (replaces PluginFactory) */
 #include "../pch.hpp"
 #include "Streams.h"
 #include "../plugins/ffmpegdecoder/FfmpegDecoder.h"
@@ -10,7 +9,6 @@ using namespace hcnau::core::sdk;
 
 using DecoderPtr = std::shared_ptr<IDecoder>;
 
-/* Release helper — calls IDecoder::Release() when shared_ptr drops */
 struct DecoderDeleter {
     void operator()(IDecoder* d) { if (d) d->Release(); }
 };
@@ -22,7 +20,6 @@ namespace hcnau { namespace core { namespace audio {
         IDecoder* GetDecoderForDataStream(IDataStream* dataStream) {
             if (!dataStream) return nullptr;
 
-            /* We only have one decoder: FFmpeg. It handles everything. */
             IDecoder* decoder = new FfmpegDecoder();
 
             if (!decoder->Open(dataStream)) {
@@ -41,7 +38,6 @@ namespace hcnau { namespace core { namespace audio {
         }
 
         std::vector<std::shared_ptr<IDSP>> GetDspPlugins() {
-            /* No DSP plugins on embedded */
             return {};
         }
 

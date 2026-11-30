@@ -1,19 +1,3 @@
-/**
- * @file music_focus.c
- *
- * Rules (same vocabulary as bt_focus_adapter.c):
- *   - player enters PLAYING            -> request FOCUS_MUSIC (id = APP_MUSIC); not granted -> pause
- *   - player STOPPED / IDLE            -> release focus (deferred 1 s so a track change does not flap)
- *   - user pause                       -> keep focus (nothing to give up, resume must stay possible)
- *   - FOCUS_LOST_TRANSIENT[_MAY_DUCK]  -> pause, remember "paused by focus" (no ducking API: same as BT)
- *   - FOCUS_GRANTED after that         -> resume, but only if WE paused it (a user pause is respected)
- *   - FOCUS_LOST (permanent)           -> pause, forget; never auto-resume
- *
- * Policy events (send_policy_event(MM_HANDLE, START/STOP)): BT music sends them because its audio does
- * not go through libatcmediaplayer.  Local playback does, and the media player owns its stream, so they
- * are OFF here.  Build with -DMUSIC_FOCUS_SEND_POLICY=1 only if on-device tests show the route is not
- * switched without them.
- */
 #include "music_focus.h"
 #include "audiofocusmanager.h"
 #include "app_common.h"
@@ -76,7 +60,7 @@ static void release_focus_now(void)
 static void on_release_timer(lv_timer_t *t)
 {
     (void)t;
-    s_release_timer = NULL;                 /* one-shot: LVGL deletes it after the single run */
+    s_release_timer = NULL;
     if (s_state == PLAYER_STATE_STOPPED || s_state == PLAYER_STATE_IDLE) release_focus_now();
 }
 
@@ -98,7 +82,7 @@ static bool request_focus(void)
     req.state = FOCUS_GRANTED;
     ret = audiofocusmanager_request_focus(&req);
     if (ret == AUDIO_OK && owner_is_us()) { s_held = true; set_policy(true); MUSIC_FOCUS_LOG("granted"); return true; }
-    s_held = (ret == AUDIO_OK);             /* on the stack but not on top: we may get GRANTED later */
+    s_held = (ret == AUDIO_OK);
     MUSIC_FOCUS_LOG("not granted (ret=%d)", ret);
     return false;
 }
@@ -113,7 +97,7 @@ static void on_focus_changed(const audio_focus_change_info_t *info, void *user_d
         set_policy(true);
         if (s_paused_by_focus) {
             s_paused_by_focus = false;
-            music_app_resume();             /* idempotent if the player is already running */
+            music_app_resume();
             MUSIC_FOCUS_LOG("resumed after focus grant");
         }
         break;
@@ -164,8 +148,8 @@ void music_focus_on_app_event(music_app_event_t event, void *param)
     s_state = st;
     if (st == PLAYER_STATE_PLAYING) {
         if (!request_focus()) {
-            music_app_pause();              /* somebody with priority owns the audio: do not talk over them */
-            s_paused_by_focus = s_held;     /* queued on the stack: resume if focus comes back */
+            music_app_pause();
+            s_paused_by_focus = s_held;
         }
     } else if (st == PLAYER_STATE_STOPPED || st == PLAYER_STATE_IDLE) {
         schedule_release();

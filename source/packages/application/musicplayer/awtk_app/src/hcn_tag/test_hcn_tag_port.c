@@ -1,11 +1,3 @@
-/*
- * test_hcn_tag_port.c — Functional verification for ported cmus modules
- *
- * Tests:
- * 1. ID3 tag parsing (v1 + v2)
- * 2. CUE sheet parsing
- * 3. comment/keyval metadata operations
- */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,39 +16,31 @@
 #include "convert.h"
 #include "file.h"
 
-/* =========================================================
- * Test 1: ID3v1 tag parsing from synthetic data
- * ========================================================= */
 static void test_id3v1(void)
 {
 	printf("=== Test 1: ID3v1 parsing ===\n");
 
-	/* Build a synthetic ID3v1 tag (128 bytes) */
 	char tag[128];
 	memset(tag, 0, sizeof(tag));
-	memcpy(tag + 0, "TAG", 3);                     /* magic */
-	memcpy(tag + 3, "Test Title", 10);              /* title (30 bytes) */
-	memcpy(tag + 33, "Test Artist", 11);            /* artist (30 bytes) */
-	memcpy(tag + 63, "Test Album", 10);             /* album (30 bytes) */
-	memcpy(tag + 93, "2024", 4);                    /* year (4 bytes) */
-	/* comment (28 bytes) + zero + track */
-	tag[125] = 0;                                   /* ID3v1.1 marker */
-	tag[126] = 5;                                   /* track number */
-	tag[127] = 13;                                  /* genre: Pop */
+	memcpy(tag + 0, "TAG", 3);
+	memcpy(tag + 3, "Test Title", 10);
+	memcpy(tag + 33, "Test Artist", 11);
+	memcpy(tag + 63, "Test Album", 10);
+	memcpy(tag + 93, "2024", 4);
+	tag[125] = 0;
+	tag[126] = 5;
+	tag[127] = 13;
 
-	/* Write to temp file */
 	const char *tmpfile = "/tmp/test_id3v1.mp3";
 	int fd = open(tmpfile, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 	assert(fd >= 0);
 
-	/* Write some fake audio data before the tag */
 	char fake_audio[256];
 	memset(fake_audio, 0xFF, sizeof(fake_audio));
 	write(fd, fake_audio, sizeof(fake_audio));
 	write(fd, tag, 128);
 	close(fd);
 
-	/* Parse it */
 	fd = open(tmpfile, O_RDONLY);
 	assert(fd >= 0);
 
@@ -99,9 +83,6 @@ static void test_id3v1(void)
 	printf("  PASSED\n\n");
 }
 
-/* =========================================================
- * Test 2: ID3v2 tag parsing from synthetic data
- * ========================================================= */
 static void test_id3v2(void)
 {
 	printf("=== Test 2: ID3v2.3 parsing ===\n");
@@ -110,35 +91,30 @@ static void test_id3v2(void)
 	int fd = open(tmpfile, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 	assert(fd >= 0);
 
-	/* Build a minimal ID3v2.3 header + frames */
 	unsigned char header[10];
-	memcpy(header, "ID3", 3);   /* magic */
-	header[3] = 3;              /* version major: 2.3 */
-	header[4] = 0;              /* version minor */
-	header[5] = 0;              /* flags */
+	memcpy(header, "ID3", 3);
+	header[3] = 3;
+	header[4] = 0;
+	header[5] = 0;
 
-	/* We'll build frames in a buffer first, then compute size */
 	unsigned char frames[512];
 	int fpos = 0;
 
-	/* TIT2 frame: "Hello World" */
 	{
 		const char *text = "Hello World";
 		int tlen = strlen(text);
-		memcpy(frames + fpos, "TIT2", 4); fpos += 4;  /* frame id */
-		/* size (4 bytes big-endian): encoding byte + text */
+		memcpy(frames + fpos, "TIT2", 4); fpos += 4;
 		int fsize = 1 + tlen;
 		frames[fpos++] = (fsize >> 24) & 0xFF;
 		frames[fpos++] = (fsize >> 16) & 0xFF;
 		frames[fpos++] = (fsize >> 8) & 0xFF;
 		frames[fpos++] = fsize & 0xFF;
-		frames[fpos++] = 0; /* flags */
-		frames[fpos++] = 0; /* flags */
-		frames[fpos++] = 0x03; /* encoding: UTF-8 */
+		frames[fpos++] = 0;
+		frames[fpos++] = 0;
+		frames[fpos++] = 0x03;
 		memcpy(frames + fpos, text, tlen); fpos += tlen;
 	}
 
-	/* TPE1 frame: "Test Artist" */
 	{
 		const char *text = "Test Artist";
 		int tlen = strlen(text);
@@ -150,11 +126,10 @@ static void test_id3v2(void)
 		frames[fpos++] = fsize & 0xFF;
 		frames[fpos++] = 0;
 		frames[fpos++] = 0;
-		frames[fpos++] = 0x03; /* UTF-8 */
+		frames[fpos++] = 0x03;
 		memcpy(frames + fpos, text, tlen); fpos += tlen;
 	}
 
-	/* TCON frame: "(13)" → should resolve to "Pop" */
 	{
 		const char *text = "(13)";
 		int tlen = strlen(text);
@@ -166,11 +141,10 @@ static void test_id3v2(void)
 		frames[fpos++] = fsize & 0xFF;
 		frames[fpos++] = 0;
 		frames[fpos++] = 0;
-		frames[fpos++] = 0x03; /* UTF-8 */
+		frames[fpos++] = 0x03;
 		memcpy(frames + fpos, text, tlen); fpos += tlen;
 	}
 
-	/* TRCK frame: "7" */
 	{
 		const char *text = "7";
 		int tlen = strlen(text);
@@ -186,7 +160,6 @@ static void test_id3v2(void)
 		memcpy(frames + fpos, text, tlen); fpos += tlen;
 	}
 
-	/* Now write the header with syncsafe size */
 	int total_size = fpos;
 	header[6] = (total_size >> 21) & 0x7F;
 	header[7] = (total_size >> 14) & 0x7F;
@@ -196,13 +169,11 @@ static void test_id3v2(void)
 	write(fd, header, 10);
 	write(fd, frames, fpos);
 
-	/* Some fake audio */
 	char fake[64];
 	memset(fake, 0xFF, sizeof(fake));
 	write(fd, fake, sizeof(fake));
 	close(fd);
 
-	/* Parse */
 	fd = open(tmpfile, O_RDONLY);
 	assert(fd >= 0);
 
@@ -238,9 +209,6 @@ static void test_id3v2(void)
 	printf("  PASSED\n\n");
 }
 
-/* =========================================================
- * Test 3: ID3 genre lookup table
- * ========================================================= */
 static void test_id3_genre(void)
 {
 	printf("=== Test 3: ID3 genre table ===\n");
@@ -263,9 +231,6 @@ static void test_id3_genre(void)
 	printf("  PASSED\n\n");
 }
 
-/* =========================================================
- * Test 4: CUE sheet parsing
- * ========================================================= */
 static void test_cue(void)
 {
 	printf("=== Test 4: CUE sheet parsing ===\n");
@@ -315,54 +280,43 @@ static void test_cue(void)
 		       t->offset, t->length);
 	}
 
-	/* Verify track 1 */
 	struct cue_track *t1 = cue_get_track(sheet, 1);
 	assert(t1 != NULL);
 	assert(strcmp(t1->meta.title, "First Song") == 0);
-	assert(t1->offset < 0.01); /* 00:00:00 = 0.0 */
+	assert(t1->offset < 0.01);
 
-	/* Verify track 2 */
 	struct cue_track *t2 = cue_get_track(sheet, 2);
 	assert(t2 != NULL);
 	assert(strcmp(t2->meta.title, "Second Song") == 0);
 
-	/* Verify track 3 */
 	struct cue_track *t3 = cue_get_track(sheet, 3);
 	assert(t3 != NULL);
 	assert(strcmp(t3->meta.title, "Third Song") == 0);
 	assert(strcmp(t3->meta.performer, "Guest Singer") == 0);
 
-	/* Track 1 length should be calculated from track 2's index0 */
 	printf("  Track 1 length: %.2f seconds\n", t1->length);
-	assert(t1->length > 0); /* 3:24.00 frames */
+	assert(t1->length > 0);
 
 	cue_free(sheet);
 	printf("  PASSED\n\n");
 }
 
-/* =========================================================
- * Test 5: CUE file detection
- * ========================================================= */
 static void test_cue_utils(void)
 {
 	printf("=== Test 5: CUE utils ===\n");
 
 	assert(is_cue("album.cue") == 1);
-	assert(is_cue("album.CUE") == 0); /* case-sensitive */
+	assert(is_cue("album.CUE") == 0);
 	assert(is_cue("album.flac") == 0);
 	assert(is_cue("music.mp3") == 0);
 
 	printf("  is_cue detection: PASSED\n\n");
 }
 
-/* =========================================================
- * Test 6: keyval operations
- * ========================================================= */
 static void test_keyval(void)
 {
 	printf("=== Test 6: keyval operations ===\n");
 
-	/* Test growing_keyvals */
 	GROWING_KEYVALS(kv);
 
 	keyvals_add(&kv, "artist", strdup("Queen"));
@@ -385,7 +339,6 @@ static void test_keyval(void)
 	assert(album && strcmp(album, "A Night at the Opera") == 0);
 	assert(miss == NULL);
 
-	/* Terminate and use as flat keyvals */
 	keyvals_terminate(&kv);
 	const char *title = keyvals_get_val(kv.keyvals, "title");
 	printf("  title (flat): '%s'\n", title ? title : "(null)");
@@ -395,14 +348,10 @@ static void test_keyval(void)
 	printf("  PASSED\n\n");
 }
 
-/* =========================================================
- * Test 7: comment module (compilation detection, key mapping)
- * ========================================================= */
 static void test_comment(void)
 {
 	printf("=== Test 7: comment module ===\n");
 
-	/* Build a regular (non-compilation) track */
 	struct keyval regular[] = {
 		{ "artist", "Radiohead" },
 		{ "albumartist", "Radiohead" },
@@ -416,7 +365,6 @@ static void test_comment(void)
 	printf("  albumartist: '%s'\n", aa ? aa : "(null)");
 	assert(aa && strcmp(aa, "Radiohead") == 0);
 
-	/* Build a compilation track */
 	struct keyval compilation[] = {
 		{ "artist", "Various Artists" },
 		{ "album", "Summer Hits" },
@@ -428,7 +376,6 @@ static void test_comment(void)
 	assert(track_is_va_compilation(compilation) == 1);
 	printf("  compilation detection: PASSED\n");
 
-	/* Test date parsing */
 	struct keyval dated[] = {
 		{ "date", "2023-06-15" },
 		{ NULL, NULL }
@@ -437,7 +384,6 @@ static void test_comment(void)
 	printf("  date integer: %d (expected: 20230615)\n", date_int);
 	assert(date_int == 20230615);
 
-	/* Test comments_add with key mapping */
 	GROWING_KEYVALS(kv);
 	comments_add(&kv, "album_artist", strdup("Mapped Artist"));
 	keyvals_terminate(&kv);
@@ -450,9 +396,6 @@ static void test_comment(void)
 	printf("  PASSED\n\n");
 }
 
-/* =========================================================
- * Test 8: UTF-8 validation (uchar module)
- * ========================================================= */
 static void test_uchar(void)
 {
 	printf("=== Test 8: UTF-8 validation ===\n");
@@ -461,7 +404,6 @@ static void test_uchar(void)
 	assert(u_is_valid("日本語テスト") == 1);
 	assert(u_is_valid("Ünïcödé") == 1);
 
-	/* Invalid UTF-8 */
 	char invalid[] = { (char)0xFF, (char)0xFE, 0 };
 	assert(u_is_valid(invalid) == 0);
 
@@ -471,14 +413,10 @@ static void test_uchar(void)
 	printf("  Invalid bytes: PASSED\n\n");
 }
 
-/* =========================================================
- * Test 9: iconv conversion (convert module)
- * ========================================================= */
 static void test_convert(void)
 {
 	printf("=== Test 9: iconv UTF-8 encode ===\n");
 
-	/* ISO-8859-1 "café" = 63 61 66 E9 */
 	char latin1[] = { 0x63, 0x61, 0x66, (char)0xE9, 0 };
 	char *utf8 = NULL;
 	int rc = utf8_encode(latin1, "ISO-8859-1", &utf8);
@@ -488,16 +426,12 @@ static void test_convert(void)
 
 	assert(rc == 0);
 	assert(utf8 != NULL);
-	/* UTF-8 for "café": 63 61 66 C3 A9 */
 	assert(strcmp(utf8, "café") == 0);
 
 	free(utf8);
 	printf("  PASSED\n\n");
 }
 
-/* =========================================================
- * Test 10: read_all (file module)
- * ========================================================= */
 static void test_file(void)
 {
 	printf("=== Test 10: read_all ===\n");
@@ -528,7 +462,6 @@ static void test_file(void)
 	printf("  PASSED\n\n");
 }
 
-/* ========================================================= */
 
 int main(void)
 {

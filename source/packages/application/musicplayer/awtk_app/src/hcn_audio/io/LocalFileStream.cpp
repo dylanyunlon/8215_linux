@@ -1,7 +1,3 @@
-/*
- * LocalFileStream.cpp — Simple IDataStream backed by fopen/fread.
- * Stripped-down version for embedded Linux (no HTTP, no archive support).
- */
 
 #include "LocalFileStream.h"
 #include <cstring>
@@ -21,14 +17,12 @@ bool LocalFileStream::Open(const char* uri, hcnau::core::sdk::OpenFlags flags) {
 
     this->uri = uri;
 
-    /* extract extension for Type() */
     const char* dot = strrchr(uri, '.');
     this->extension = dot ? (dot + 1) : "";
 
     this->file = fopen(uri, "rb");
     if (!this->file) return false;
 
-    /* get file size */
     fseek(this->file, 0, SEEK_END);
     this->filesize = ftell(this->file);
     fseek(this->file, 0, SEEK_SET);
@@ -37,10 +31,6 @@ bool LocalFileStream::Open(const char* uri, hcnau::core::sdk::OpenFlags flags) {
 }
 
 bool LocalFileStream::Close() {
-    /* Thread-safe close: swap pointer to null first, then fclose.
-     * Prevents double-fclose race between Interrupt() (main thread)
-     * and decoder thread cleanup — both calling Close() simultaneously
-     * would cause free(): invalid pointer crash. */
     FILE* f = this->file;
     this->file = nullptr;
     if (f) {
@@ -52,11 +42,10 @@ bool LocalFileStream::Close() {
 hcnau::core::sdk::PositionType LocalFileStream::Read(
     void* buffer, hcnau::core::sdk::PositionType readBytes)
 {
-    FILE* f = this->file;  /* snapshot — may be nulled by Interrupt/Close */
+    FILE* f = this->file;
     if (!f) return 0;
     auto result = (hcnau::core::sdk::PositionType)fread(buffer, 1, (size_t)readBytes, f);
     if (result == 0 && (this->file == nullptr || ferror(f))) {
-        /* File closed by another thread, or I/O error (USB yanked) */
         return 0;
     }
     return result;

@@ -1,6 +1,3 @@
-/**
- * @file music_art.c
- */
 #include "music_art.h"
 #include "compat/awtk.h"
 #include "music_app.h"
@@ -11,12 +8,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "stb_image.h" /* declarations only: the implementation lives in libmusicplayer.so (img_blur.cpp) */
+#include "stb_image.h"
 
 #define MAX_SRC_PIXELS (2048 * 2048)
 #define PATH_MAX_LEN   MUSIC_MAX_PATH_LEN
 
-/* ------------------------------------------------------------------ pixels */
 static music_art_img_t *img_new(int px)
 {
     music_art_img_t *img = (music_art_img_t *)calloc(1, sizeof *img);
@@ -40,12 +36,11 @@ void music_art_free(music_art_img_t *img)
     free(img);
 }
 
-static void put_px(uint8_t *p, uint32_t rgb, uint8_t a)      /* ARGB8888, little endian: B G R A */
+static void put_px(uint8_t *p, uint32_t rgb, uint8_t a)
 {
     p[0] = (uint8_t)(rgb & 0xFF); p[1] = (uint8_t)((rgb >> 8) & 0xFF); p[2] = (uint8_t)((rgb >> 16) & 0xFF); p[3] = a;
 }
 
-/* anti-aliased rounded corners: scale alpha by the coverage of the corner circle */
 static void round_corners(uint8_t *pixels, int px, int r)
 {
     int x, y;
@@ -111,7 +106,7 @@ music_art_img_t *music_art_make_placeholder(int px, int radius, uint32_t bg_rgb,
         uint32_t r = (bg_rgb >> 16) & 0xFF, g = (bg_rgb >> 8) & 0xFF, b = bg_rgb & 0xFF;
         uint32_t dr = (disc_rgb >> 16) & 0xFF, dg = (disc_rgb >> 8) & 0xFF, db = disc_rgb & 0xFF;
         float k = 0.0f;
-        if (d <= rout && d >= rin) k = (d > rmid - 1.0f && d < rmid + 1.0f) ? 0.55f : 0.30f;    /* disc with a groove ring */
+        if (d <= rout && d >= rin) k = (d > rmid - 1.0f && d < rmid + 1.0f) ? 0.55f : 0.30f;
         r = (uint32_t)(r + (dr - (float)r) * k); g = (uint32_t)(g + (dg - (float)g) * k); b = (uint32_t)(b + (db - (float)b) * k);
         put_px(img->pixels + ((size_t)y * px + x) * 4, (r << 16) | (g << 8) | b, 255);
     }
@@ -125,7 +120,6 @@ music_art_img_t *music_art_make_backdrop(const music_art_img_t *src, int w, int 
     float grid[GH][GW][3];
     int sp, gx, gy, x, y;
     music_art_img_t *img;
-    /* the backdrop is not square: allocate w*h ARGB and fix the header by hand */
     if (!src || w <= 0 || h <= 0 || w > 4096 || h > 4096) return NULL;
     img = (music_art_img_t *)calloc(1, sizeof *img);
     if (!img) return NULL;
@@ -141,7 +135,7 @@ music_art_img_t *music_art_make_backdrop(const music_art_img_t *src, int w, int 
         float sum[3] = {0, 0, 0}; int n = 0;
         for (yy = y0; yy < y1; yy++) for (xx = x0; xx < x1; xx++) {
             const uint8_t *p = src->pixels + ((size_t)yy * sp + xx) * 4;
-            if (p[3] < 128) continue;                     /* skip transparent rounded corners */
+            if (p[3] < 128) continue;
             sum[0] += p[0]; sum[1] += p[1]; sum[2] += p[2]; n++;
         }
         for (x = 0; x < 3; x++) grid[gy][gx][x] = n ? sum[x] / n : 0.0f;
@@ -175,11 +169,10 @@ music_art_img_t *music_art_make_backdrop(const music_art_img_t *src, int w, int 
     return img;
 }
 
-/* ------------------------------------------------------------------ async loader + cache */
 typedef struct entry {
     char path[PATH_MAX_LEN];
     int px, radius;
-    music_art_img_t *img;                    /* NULL + used = "known to have no art" */
+    music_art_img_t *img;
     uint32_t stamp;
     bool used;
 } entry_t;
@@ -201,9 +194,9 @@ static uint32_t s_stamp;
 static pthread_mutex_t s_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t s_cv = PTHREAD_COND_INITIALIZER;
 static pthread_t s_thread;
-static req_t *s_queue;                       /* LIFO: the newest request is the most relevant (user is scrolling) */
+static req_t *s_queue;
 static char s_busy[PATH_MAX_LEN];
-static bool s_running, s_inited;             /* s_running: worker should run; s_inited: GUI side accepts results */
+static bool s_running, s_inited;
 static music_art_ready_cb s_ready; static void *s_ready_user;
 static music_art_evict_cb s_evict; static void *s_evict_user;
 
@@ -222,10 +215,10 @@ static ret_t deliver(const idle_info_t *info)
             if (!c->used) { if (!e) e = c; }
             else if (!oldest || c->stamp < oldest->stamp) oldest = c;
         }
-        if (e && e->used) {                                   /* same key: replace */
+        if (e && e->used) {
             if (e->img && s_evict) s_evict(e->img, s_evict_user);
             music_art_free(e->img);
-        } else if (!e) {                                      /* full: evict the least recently used */
+        } else if (!e) {
             e = oldest;
             if (e->img && s_evict) s_evict(e->img, s_evict_user);
             music_art_free(e->img);
@@ -235,7 +228,7 @@ static ret_t deliver(const idle_info_t *info)
         r->img = NULL;
         if (s_ready) s_ready(r->path, s_ready_user);
     }
-    music_art_free(r->img);                                   /* not taken (deinit'ed meanwhile) */
+    music_art_free(r->img);
     free(r);
     return RET_REMOVE;
 }

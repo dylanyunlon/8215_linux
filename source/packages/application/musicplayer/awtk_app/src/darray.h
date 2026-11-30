@@ -32,18 +32,6 @@
 #include <string.h>
 #include <stdio.h>
 
-/*
- * DARRAY_DEFINE(TypeName, ElemType)
- *
- * 展开后生成:
- *   typedef struct { ElemType *items; int count; int capacity; } TypeName;
- *
- * 以及一组 static inline 函数:
- *   TypeName_init, TypeName_destroy, TypeName_push, TypeName_get,
- *   TypeName_remove, TypeName_clear, TypeName_ensure_capacity
- *
- * 全部 static inline, 头文件 only, 零链接开销。
- */
 
 #define DARRAY_DEFINE(TypeName, ElemType)                                      \
                                                                                \
@@ -53,7 +41,7 @@ typedef struct {                                                               \
     int       capacity;                                                        \
 } TypeName;                                                                    \
                                                                                \
-/* 初始化, init_cap=0 则默认 16 */                                               \
+                                               \
 static inline int TypeName##_init(TypeName *a, int init_cap) {                 \
     if (init_cap <= 0) init_cap = 16;                                          \
     a->items = (ElemType *)calloc(init_cap, sizeof(ElemType));                 \
@@ -63,14 +51,14 @@ static inline int TypeName##_init(TypeName *a, int init_cap) {                 \
     return 0;                                                                  \
 }                                                                              \
                                                                                \
-/* 释放内存 */                                                                   \
+                                                                   \
 static inline void TypeName##_destroy(TypeName *a) {                           \
     if (a->items) { free(a->items); a->items = NULL; }                         \
     a->count = 0;                                                              \
     a->capacity = 0;                                                           \
 }                                                                              \
                                                                                \
-/* 确保至少还有 1 个空位, 不够则 2x 扩容 */                                          \
+                                          \
 static inline int TypeName##_ensure(TypeName *a) {                             \
     if (a->count < a->capacity) return 0;                                      \
     int new_cap = (a->capacity == 0) ? 16 : a->capacity * 2;                  \
@@ -88,7 +76,7 @@ static inline int TypeName##_ensure(TypeName *a) {                             \
     return 0;                                                                  \
 }                                                                              \
                                                                                \
-/* 追加元素 (拷贝 *elem 到末尾) */                                                 \
+                                                 \
 static inline int TypeName##_push(TypeName *a, const ElemType *elem) {         \
     if (TypeName##_ensure(a) != 0) return -1;                                  \
     memcpy(&a->items[a->count], (const void*)elem, sizeof(ElemType));          \
@@ -96,13 +84,13 @@ static inline int TypeName##_push(TypeName *a, const ElemType *elem) {         \
     return 0;                                                                  \
 }                                                                              \
                                                                                \
-/* O(1) 随机访问, 越界返回 NULL */                                                 \
+                                                 \
 static inline ElemType* TypeName##_get(TypeName *a, int idx) {                 \
     if (idx < 0 || idx >= a->count) return NULL;                               \
     return &a->items[idx];                                                     \
 }                                                                              \
                                                                                \
-/* 删除指定索引, 后续元素前移 O(n). 不缩容. */                                       \
+                                       \
 static inline int TypeName##_remove(TypeName *a, int idx) {                    \
     if (idx < 0 || idx >= a->count) return -1;                                 \
     if (idx < a->count - 1) {                                                  \
@@ -114,7 +102,7 @@ static inline int TypeName##_remove(TypeName *a, int idx) {                    \
     return 0;                                                                  \
 }                                                                              \
                                                                                \
-/* O(1) 末尾删除 */                                                              \
+                                                              \
 static inline int TypeName##_pop(TypeName *a) {                                \
     if (a->count <= 0) return -1;                                              \
     a->count--;                                                                \
@@ -122,7 +110,7 @@ static inline int TypeName##_pop(TypeName *a) {                                \
     return 0;                                                                  \
 }                                                                              \
                                                                                \
-/* 清空 (不释放内存, 下次 push 不需要 malloc) */                                     \
+                                     \
 static inline void TypeName##_clear(TypeName *a) {                             \
     if (a->count > 0) {                                                        \
         memset(a->items, 0, (size_t)a->count * sizeof(ElemType));              \
@@ -130,7 +118,7 @@ static inline void TypeName##_clear(TypeName *a) {                             \
     a->count = 0;                                                              \
 }                                                                              \
                                                                                \
-/* 线性查找, 用自定义比较函数. 返回索引, -1=未找到 */                                   \
+                                   \
 static inline int TypeName##_find(TypeName *a,                                 \
     int (*cmp)(const ElemType *elem, const void *key), const void *key) {      \
     int i;                                                                     \
@@ -140,7 +128,7 @@ static inline int TypeName##_find(TypeName *a,                                 \
     return -1;                                                                 \
 }                                                                              \
                                                                                \
-/* 排序, 用 qsort */                                                            \
+                                                            \
 static inline void TypeName##_sort(TypeName *a,                                \
     int (*cmp)(const void *, const void *)) {                                  \
     if (a->count > 1) {                                                        \
@@ -148,15 +136,9 @@ static inline void TypeName##_sort(TypeName *a,                                \
     }                                                                          \
 }
 
-/*
- * 便捷宏 — 遍历
- *   DARRAY_FOREACH(arr, MusicInfo, item) {
- *       printf("%s\n", item->title);
- *   }
- */
 #define DARRAY_FOREACH(arr, ElemType, var)                                      \
     for (ElemType *var = (arr).items,                                           \
          *_end_##var = (arr).items + (arr).count;                              \
          var < _end_##var; var++)
 
-#endif /* DARRAY_H */
+#endif

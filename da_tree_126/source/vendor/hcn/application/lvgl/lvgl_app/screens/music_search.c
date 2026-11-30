@@ -1,6 +1,3 @@
-/**
- * @file music_search.c
- */
 #include "music_search.h"
 #include "music_pinyin.h"
 #include "music_app.h"
@@ -20,7 +17,6 @@ int music_search_normalize(const char *in, char *out, size_t out_size)
     return (int)n;
 }
 
-/* ASCII case-insensitive substring; bytes >= 0x80 compare exactly (UTF-8 safe because lead/continuation bytes never collide) */
 static bool ci_contains(const char *hay, const char *needle)
 {
     size_t nl = strlen(needle), i, j;
@@ -64,7 +60,7 @@ int music_search_run(const char *raw_in, const MusicInfo **out, int max, bool *t
     if (raw_in == NULL || dev == NULL || dev->music_list == NULL || max <= 0) return 0;
     list = dev->music_list;
 
-    while (raw_in[a] == ' ') a++;                    /* trim */
+    while (raw_in[a] == ' ') a++;
     b = strlen(raw_in);
     while (b > a && raw_in[b - 1] == ' ') b--;
     if (b <= a) return 0;

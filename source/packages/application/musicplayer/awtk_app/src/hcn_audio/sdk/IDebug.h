@@ -1,4 +1,3 @@
-/* IDebug.h — shim, not used in embedded build */
 #pragma once
 namespace hcnau { namespace core { namespace sdk {
     class IDebug {

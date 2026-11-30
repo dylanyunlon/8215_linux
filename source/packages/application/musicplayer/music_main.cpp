@@ -1,22 +1,3 @@
-/*
- * music_main.cpp - Command-line music player for testing
- *
- * Usage:
- *   musicplayer_test <directory>
- *   e.g. musicplayer_test /mnt/usb
- *
- * Commands (stdin):
- *   p        - play / resume
- *   s        - pause
- *   t        - stop
- *   n        - next
- *   b        - previous (back)
- *   m        - cycle play mode
- *   l        - list all tracks
- *   i        - show current track info
- *   1-999    - play track number
- *   q        - quit
- */
 
 #include "music_scanner.h"
 #include "music_player.h"
@@ -26,7 +7,6 @@
 #include <string.h>
 #include <unistd.h>
 
-/* --- Callbacks --- */
 
 static void on_state_changed(PlayerState state, void *user_data)
 {
@@ -97,7 +77,6 @@ int main(int argc, char *argv[])
 
     const char *scan_dir = argv[1];
 
-    /* 1. Scan for music files */
     printf("=== Scanning: %s ===\n", scan_dir);
     MusicList *list = music_list_create(MUSIC_MAX_FILES);
     if (!list) {
@@ -112,10 +91,8 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    /* Save scan results to DB */
     music_db_save(list, MUSIC_DB_PATH);
 
-    /* 2. Create player */
     MusicPlayerContext *player = music_player_create();
     if (!player) {
         fprintf(stderr, "Failed to create music player\n");
@@ -123,24 +100,20 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    /* Set callbacks */
     music_player_set_state_callback(player, on_state_changed, NULL);
     music_player_set_track_callback(player, on_track_changed, NULL);
     music_player_set_position_callback(player, on_position_changed, NULL);
 
-    /* Load playlist */
     music_player_set_playlist(player, list);
 
     print_help();
 
-    /* 3. Command loop */
     char cmd[32];
     while (1) {
         printf("\n> ");
         fflush(stdout);
         if (!fgets(cmd, sizeof(cmd), stdin)) break;
 
-        /* Strip newline */
         char *nl = strchr(cmd, '\n');
         if (nl) *nl = '\0';
 
@@ -199,7 +172,6 @@ int main(int argc, char *argv[])
         }
     }
 
-    /* 4. Cleanup */
     music_player_destroy(player);
     music_list_destroy(list);
     printf("Bye.\n");

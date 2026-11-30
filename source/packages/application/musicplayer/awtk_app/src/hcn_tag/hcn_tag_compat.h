@@ -19,16 +19,8 @@
 #include <string.h>
 #include <errno.h>
 
-/* ===================================================================
- * From options.h
- * id3.c uses this as the fallback charset for ISO-8859-1 encoded tags.
- * Defined in hcn_tag_compat.c
- * =================================================================== */
 extern char *id3_default_charset;
 
-/* ===================================================================
- * From debug.h
- * =================================================================== */
 #ifdef HCN_TAG_DEBUG
   #define d_print(...) \
       do { fprintf(stderr, "[cmus:%s] ", __FUNCTION__); \
@@ -47,9 +39,6 @@ extern char *id3_default_charset;
         abort(); \
     } } while (0)
 
-/* ===================================================================
- * From utils.h
- * =================================================================== */
 #ifndef N_ELEMENTS
 #define N_ELEMENTS(array) (sizeof(array) / sizeof((array)[0]))
 #endif
@@ -80,9 +69,6 @@ static inline int is_freeform_true(const char *c)
 	       c[0] == 't' || c[0] == 'T';
 }
 
-/* ===================================================================
- * From path.h
- * =================================================================== */
 static inline const char *get_extension(const char *filename)
 {
 	const char *ext;
@@ -98,30 +84,17 @@ static inline const char *get_extension(const char *filename)
 	return NULL;
 }
 
-/* ===================================================================
- * From ui_curses.h
- * uchar.c references using_utf8 and charset for to_utf8().
- * Embedded system is always UTF-8.
- * =================================================================== */
 #ifndef using_utf8
 #define using_utf8 1
 #endif
 
-/* charset is declared extern in the original; we provide a local definition */
 static const char *const hcn_tag_charset = "UTF-8";
-/* Redirect the symbol uchar.c expects */
 #define charset hcn_tag_charset
 
-/* ===================================================================
- * Build configuration
- * AC8215 Linux BSP glibc has iconv, strdup, strndup.
- * We do NOT define HAVE_CONFIG so xmalloc.h/convert.c skip config/ includes.
- * =================================================================== */
 #ifndef HAVE_ICONV
 #define HAVE_ICONV 1
 #endif
 
-/* strdup/strndup: xmalloc.h checks these */
 #ifndef HAVE_STRDUP
 #define HAVE_STRDUP 1
 #endif
@@ -130,9 +103,8 @@ static const char *const hcn_tag_charset = "UTF-8";
 #define HAVE_STRNDUP 1
 #endif
 
-/* wcwidth: wcwidth_uchar.h checks this */
 #ifndef HAVE_WCWIDTH
 #define HAVE_WCWIDTH 1
 #endif
 
-#endif /* HCN_TAG_COMPAT_H */
+#endif

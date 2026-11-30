@@ -1,4 +1,3 @@
-/* DataStreamFactory.cpp — always LocalFileStream for embedded */
 #include "../pch.hpp"
 #include "DataStreamFactory.h"
 #include "LocalFileStream.h"
@@ -8,7 +7,6 @@ using namespace hcnau::core::sdk;
 
 using DataStreamPtr = DataStreamFactory::DataStreamPtr;
 
-/* Custom deleter that calls IDataStream::Release() */
 struct StreamDeleter {
     void operator()(IDataStream* s) { if (s) s->Release(); }
 };

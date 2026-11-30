@@ -82,22 +82,14 @@ void Player::Destroy() {
             return;
         }
 
-        /* Set Quit to signal decoder thread to exit */
         this->internalState = Player::Quit;
         this->writeToOutputCondition.notify_all();
     }
 
-    /* Interrupt stream FIRST — unblocks any fread/fseek that may be
-     * hanging on a removed USB device. Must be done BEFORE join(),
-     * otherwise join blocks forever waiting for the hung fread. */
     if (this->stream) {
         this->stream->Interrupt();
     }
 
-    /* Swap-and-null: grab the thread pointer and null it atomically.
-     * This prevents double-entry when Destroy() is called simultaneously
-     * from the decoder thread (error callback) and the usb_monitor thread
-     * (music_player_stop). Only the first caller sees a non-null pointer. */
     std::thread* t = this->thread;
     this->thread = nullptr;
 
@@ -111,8 +103,6 @@ void Player::Destroy() {
                 }
             }
         } catch (...) {
-            /* join/detach can throw if thread state is inconsistent
-             * (e.g. already joined by another caller). Safe to ignore. */
         }
         delete t;
     }
@@ -170,16 +160,6 @@ int Player::State() {
     return this->internalState;
 }
 
-/* ================================================================
- * THE DECODE THREAD — this is the core playback loop.
- *
- * Key design: backpressure via pendingBufferCount.
- *   - Each buffer sent to output increments pendingBufferCount.
- *   - OnBufferProcessed (called by AlsaOut after writei) decrements it.
- *   - When output's internal queue is full, Play() returns a wait time,
- *     and we sleep via condition_variable wait_for.
- *   - This naturally throttles decode speed to match playback speed.
- * ================================================================ */
 void hcnau::core::audio::playerThreadLoop(Player* player) {
     IBuffer* buffer = nullptr;
 
@@ -189,7 +169,6 @@ void hcnau::core::audio::playerThreadLoop(Player* player) {
             l->OnPlayerBuffered(player);
         }
 
-        /* wait until Play() is called (transitions from Idle to Playing) */
         {
             std::unique_lock<std::mutex> lock(player->queueMutex);
             while (player->internalState == Player::Idle) {
@@ -200,7 +179,6 @@ void hcnau::core::audio::playerThreadLoop(Player* player) {
         bool finished = false;
 
         while (!finished && !player->Exited()) {
-            /* === SEEK === */
             double seek = player->seekToPosition.load();
 
             if (seek != -1.0) {
@@ -225,7 +203,6 @@ void hcnau::core::audio::playerThreadLoop(Player* player) {
                 player->seekToPosition.exchange(-1.0);
             }
 
-            /* === DECODE === */
             if (!buffer) {
                 std::unique_lock<std::mutex> lock(player->queueMutex);
                 buffer = player->stream->GetNextProcessedOutputBuffer();
@@ -234,7 +211,6 @@ void hcnau::core::audio::playerThreadLoop(Player* player) {
                 }
             }
 
-            /* === OUTPUT === */
             if (buffer) {
                 OutputState playResult = player->output->Play(buffer, player);
 
@@ -267,7 +243,6 @@ void hcnau::core::audio::playerThreadLoop(Player* player) {
             }
         }
 
-        /* stream ended naturally (not stopped by user) */
         if (!player->Exited()) {
             for (Listener* l : player->Listeners()) {
                 player->streamState = StreamState::AlmostDone;
@@ -276,7 +251,6 @@ void hcnau::core::audio::playerThreadLoop(Player* player) {
         }
     }
     else {
-        /* stream failed to open */
         if (!player->Exited()) {
             for (Listener* l : player->Listeners()) {
                 player->streamState = StreamState::OpenFailed;
@@ -285,13 +259,11 @@ void hcnau::core::audio::playerThreadLoop(Player* player) {
         }
     }
 
-    /* release any unreturned buffer */
     if (buffer) {
         player->OnBufferProcessed(buffer);
         buffer = nullptr;
     }
 
-    /* wait for all pending buffers to drain */
     {
         std::unique_lock<std::mutex> lock(player->queueMutex);
         while (player->pendingBufferCount > 0) {
@@ -299,11 +271,6 @@ void hcnau::core::audio::playerThreadLoop(Player* player) {
         }
     }
 
-    /* Only drain ALSA if this track ended naturally (EOF).
-     * If we were Destroy()'d (user skipped track), do NOT drain —
-     * the output is shared (singleton AlsaOut) and the new Player
-     * is already using it.  Draining here would close the PCM handle
-     * underneath the new Player's decode thread. */
     if (!player->Exited()) {
         player->output->Drain();
     }
@@ -360,6 +327,5 @@ void Player::OnBufferProcessed(IBuffer* buffer) {
         }
     }
 
-    /* wake the decode thread — a buffer slot is now free */
     this->writeToOutputCondition.notify_all();
 }

@@ -1,10 +1,3 @@
-/**
- * @file img_blur.cpp
- * @brief Album art blur with preload cache.
- *
- * Cache keyed by MP3 filepath (stable key, same across temp file rotations).
- * On track change: if next track was preloaded → instant cache hit.
- */
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
@@ -32,7 +25,6 @@
 #define BLUR_MAX  128
 #define CACHE_MAX 4
 
-/*--- Scale helpers ---*/
 
 static void downscale(const uint8_t* src, int sw, int sh,
                       uint8_t* dst, int dw, int dh) {
@@ -69,7 +61,6 @@ static void upscale(const uint8_t* src, int sw, int sh,
     }
 }
 
-/*--- Core blur: image file → JPEG bytes in memory ---*/
 
 struct JpegBuf { uint8_t* data; int size; int cap; };
 
@@ -124,7 +115,6 @@ static uint8_t* blur_to_jpeg(const char* art_path, float sigma, int* out_size) {
     return NULL;
 }
 
-/*--- Cache (keyed by MP3 filepath) ---*/
 
 static std::mutex s_mtx;
 static std::unordered_map<std::string, std::vector<uint8_t>> s_cache;
@@ -152,15 +142,9 @@ static bool cache_has(const std::string& key) {
     return s_cache.count(key) > 0;
 }
 
-/*--- Public C API ---*/
 
 typedef void (*img_blur_done_cb)(const char* dst_path, void* user_data);
 
-/**
- * Async blur with cache. cache_key = MP3 filepath (stable).
- * art_path = temp JPEG file with album art.
- * dst_path = where to write blurred JPEG.
- */
 extern "C"
 void img_blur_album_art_async(const char* cache_key, const char* art_path,
                                const char* dst_path, float sigma,
@@ -190,10 +174,6 @@ void img_blur_album_art_async(const char* cache_key, const char* art_path,
     }).detach();
 }
 
-/**
- * Preload: extract art from MP3, blur it, cache under mp3_path key.
- * art_file = temp file with extracted APIC data.
- */
 extern "C"
 void img_blur_preload(const char* mp3_path, const char* art_file, float sigma)
 {
@@ -213,7 +193,6 @@ void img_blur_preload(const char* mp3_path, const char* art_file, float sigma)
     }).detach();
 }
 
-/* Legacy sync API (still works, no cache key) */
 extern "C"
 int img_blur_album_art(const char* src_path, const char* dst_path,
                        float sigma, int scale)

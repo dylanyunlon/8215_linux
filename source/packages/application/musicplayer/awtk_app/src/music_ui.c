@@ -26,17 +26,12 @@
 #include "favorite_manager.h"
 #include "lyrics_view.h"
 #include "cover_flow.h"
-/* music_app.h provides music_app_safe_play/next/prev with player lock check */
 
 #include <stdio.h>
 #include <string.h>
 #include <pthread.h>
 #include <unistd.h>
 
-/*============================================================================
- * Widget name constants
- *==========================================================================*/
-/* --- List view widgets --- */
 #define W_DEVICE_BAR   "bar_device"
 #define W_LIST_VIEW    "list_playlist"
 #define W_LBL_STATUS   "lbl_status"
@@ -45,7 +40,6 @@
 #define W_EDIT_SEARCH  "edit_search"
 #define W_BTN_SEARCH   "btn_search_go"
 
-/* --- Play view widgets (inside play_window) --- */
 #define W_PLAY_WIN     "play_window"
 #define W_COVER_BG     "img_cover_bg"
 #define W_COVER_ART    "img_cover_art"
@@ -65,7 +59,6 @@
 #define W_LBL_LYRICS   "lbl_lyrics"
 #define W_LYRICS_VIEW  "lyrics_view"
 
-/* Tab button names */
 #define W_BTN_TAB_ALL     "btn_tab_all"
 #define W_BTN_TAB_FOLDER  "btn_tab_folder"
 #define W_BTN_TAB_FAV     "btn_tab_fav"
@@ -73,7 +66,6 @@
 #define W_BTN_TAB_ARTIST  "btn_tab_artist"
 #define W_BTN_TAB_SEARCH  "btn_tab_search"
 
-/* F133 colors */
 #define COLOR_BG          "#111318"
 #define COLOR_CYAN        "#00FCFF"
 #define COLOR_WHITE       "#FFFFFF"
@@ -83,8 +75,7 @@
 #define COLOR_RED         "#FF6B6B"
 #define COLOR_TEAL        "#80EEE1"
 
-/* F133-aligned dimensions */
-#define LIST_ITEM_H       60     /* touch-friendly row height (F133=83, we use 60) */
+#define LIST_ITEM_H       60
 #define LIST_X            194
 #define LIST_Y            70
 #define LIST_W            810
@@ -92,20 +83,14 @@
 #define DEV_BAR_W         168
 #define CTRL_BTN_SZ       74
 #define CTRL_BTN_Y        484
-#define COVER_SZ          160    /* album art display size */
+#define COVER_SZ          160
 #define SEARCH_MAX        200
 
-/*============================================================================
- * Active tab enum
- *==========================================================================*/
 typedef enum {
     TAB_ALL = 0, TAB_FOLDER, TAB_FAV, TAB_ALBUM, TAB_ARTIST, TAB_SEARCH,
     TAB_COUNT
 } tab_type_t;
 
-/*============================================================================
- * Module state
- *==========================================================================*/
 static widget_t* s_win = NULL;
 static lyrics_view_ctx_t* s_lyrics = NULL;
 static cover_flow_ctx_t*  s_cover_flow = NULL;
@@ -114,15 +99,10 @@ static bool s_slider_dragging = false;
 static int  s_last_highlight_idx = -1;
 static tab_type_t s_active_tab = TAB_ALL;
 
-/* Paging state for playlist view (musikcube-style: only one page of
- * MusicInfo in memory at a time, ~50 KB per page vs 25 MB full list) */
-#define PAGE_SIZE  (LIST_H / LIST_ITEM_H)  /* visible rows = 510/60 = 8 */
-static int s_page_offset = 0;    /* first visible track index */
-static int s_page_count  = 0;    /* items currently shown */
+#define PAGE_SIZE  (LIST_H / LIST_ITEM_H)
+static int s_page_offset = 0;
+static int s_page_count  = 0;
 
-/*============================================================================
- * Helpers
- *==========================================================================*/
 static widget_t* find(const char* name) {
     return s_win ? widget_lookup(s_win, name, TRUE) : NULL;
 }
@@ -135,7 +115,6 @@ static void format_time(char* buf, int buf_len, int ms) {
     snprintf(buf, buf_len, "%02d:%02d", min, sec);
 }
 
-/* Safe title: returns filename without extension if title is empty */
 static const char* safe_title(const MusicInfo* info, char* buf, int buf_len) {
     const char* t = info->title;
     if (t[0] != '\0' && strcmp(t, "Unknown") != 0 && strcmp(t, "<Unknown>") != 0)
@@ -151,9 +130,6 @@ static const char* safe_field(const char* s) {
            ? s : "--";
 }
 
-/*============================================================================
- * Forward declarations
- *==========================================================================*/
 static void rebuild_playlist_view(void);
 static void rebuild_folder_list_view(void);
 static void rebuild_album_list_view(void);
@@ -167,45 +143,21 @@ static void show_play_view(bool show);
 static void show_search_ui(bool show);
 static void execute_search(void);
 
-/*============================================================================
- * Issue #64 phase_2: Async cover art loader — single worker thread
- *
- * 对标 RetroMusicPlayer Glide 内部线程池 + Auxio Coil:
- *
- * Glide 架构 (RetroMusicPlayer AlbumCoverPagerAdapter):
- *   - onViewCreated() → Glide.load(model).into(target)
- *   - Glide 内部用 SourceExecutor (默认4线程) 串行排队加载
- *   - Fragment 销毁时 Glide 自动取消该请求
- *   - 内存/磁盘缓存: 第二次加载同一图片零I/O
- *
- * Coil 架构 (Auxio CoverView):
- *   - bind() → CoilUtils.dispose(image) 取消旧请求
- *   - imageLoader.enqueue(request) 加入队列
- *   - OkHttp dispatcher (~4线程) 串行执行
- *
- * 我们的映射:
- *   - 单个 worker thread (= Glide SourceExecutor 简化版)
- *   - 请求队列: lo/hi range (新请求替换旧请求 = Coil dispose)
- *   - 串行 fopen (不抢 USB I/O 带宽 = 播放器能正常读文件)
- *   - access() 缓存检查 (= Glide disk cache hit)
- *==========================================================================*/
 
-/* Worker thread state — single thread, like Glide's SourceExecutor */
 static pthread_t      s_art_thread;
 static pthread_mutex_t s_art_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  s_art_cond  = PTHREAD_COND_INITIALIZER;
-static int s_art_req_lo   = -1;   /* pending request range */
+static int s_art_req_lo   = -1;
 static int s_art_req_hi   = -1;
 static int s_art_req_total = 0;
-static int s_art_running  = 0;    /* worker thread alive */
-static int s_art_shutdown = 0;    /* signal to exit */
+static int s_art_running  = 0;
+static int s_art_shutdown = 0;
 
 typedef struct {
     int index;
     char cover_path[CF_MAX_PATH];
 } art_result_t;
 
-/* Main-thread callback: apply loaded cover to cover_flow item */
 static ret_t art_result_handler(const idle_info_t* idle) {
     art_result_t* r = (art_result_t*)idle->ctx;
     if (!r) return RET_REMOVE;
@@ -219,15 +171,11 @@ static ret_t art_result_handler(const idle_info_t* idle) {
     return RET_REMOVE;
 }
 
-/* Single worker thread — processes one request range at a time, sequentially.
- * New async_extract_art_range() calls replace the pending range
- * (= Coil CoilUtils.dispose + enqueue pattern). */
 static void* art_worker_main(void* arg) {
     (void)arg;
     while (1) {
         int lo, hi, total;
 
-        /* Wait for work (= Glide SourceExecutor idle wait) */
         pthread_mutex_lock(&s_art_mutex);
         while (s_art_req_lo < 0 && !s_art_shutdown) {
             pthread_cond_wait(&s_art_cond, &s_art_mutex);
@@ -236,7 +184,6 @@ static void* art_worker_main(void* arg) {
             pthread_mutex_unlock(&s_art_mutex);
             break;
         }
-        /* Take the request and clear it */
         lo = s_art_req_lo;
         hi = s_art_req_hi;
         total = s_art_req_total;
@@ -244,11 +191,8 @@ static void* art_worker_main(void* arg) {
         s_art_req_hi = -1;
         pthread_mutex_unlock(&s_art_mutex);
 
-        /* Process sequentially — one fopen at a time, no USB I/O contention */
         int i;
         for (i = lo; i <= hi && i < total; i++) {
-            /* Check if a newer request arrived → abandon current batch
-             * (= Coil dispose: new scroll position invalidates old range) */
             pthread_mutex_lock(&s_art_mutex);
             int cancelled = (s_art_req_lo >= 0);
             pthread_mutex_unlock(&s_art_mutex);
@@ -258,12 +202,9 @@ static void* art_worker_main(void* arg) {
                 break;
             }
 
-            /* Skip if already cached (= Glide disk cache hit) */
             char check_path[80];
             snprintf(check_path, sizeof(check_path), "/tmp/cf_art_%d.jpg", i);
             if (access(check_path, F_OK) == 0) {
-                /* File exists but cover_flow might not have loaded it yet
-                 * (e.g. scrolled to this item after initial set_items) */
                 art_result_t* r = (art_result_t*)calloc(1, sizeof(art_result_t));
                 if (r) {
                     r->index = i;
@@ -297,8 +238,6 @@ static void* art_worker_main(void* arg) {
             }
         }
 
-        /* Progressive expansion: after center±1 done, expand to ±CF_VISIBLE_RADIUS
-         * if no new request arrived (= Glide preload after primary load)  */
         pthread_mutex_lock(&s_art_mutex);
         int has_new = (s_art_req_lo >= 0);
         pthread_mutex_unlock(&s_art_mutex);
@@ -309,7 +248,6 @@ static void* art_worker_main(void* arg) {
             if (exp_lo < 0) exp_lo = 0;
             if (exp_hi >= total) exp_hi = total - 1;
             printf("[art_worker] Expanding to [%d..%d]\n", exp_lo, exp_hi);
-            /* Process expanded range inline (same thread, no new request) */
             for (i = exp_lo; i <= exp_hi && i < total; i++) {
                 pthread_mutex_lock(&s_art_mutex);
                 has_new = (s_art_req_lo >= 0);
@@ -348,13 +286,10 @@ static void* art_worker_main(void* arg) {
     return NULL;
 }
 
-/* Submit a range for async art extraction.
- * New call replaces any pending range (= Coil dispose + enqueue). */
 static void async_extract_art_range(int lo, int hi, int total) {
     if (lo < 0) lo = 0;
     if (hi >= total) hi = total - 1;
 
-    /* Start worker thread on first call (= Glide lazy init) */
     if (!s_art_running) {
         s_art_shutdown = 0;
         if (pthread_create(&s_art_thread, NULL, art_worker_main, NULL) == 0) {
@@ -363,7 +298,6 @@ static void async_extract_art_range(int lo, int hi, int total) {
         }
     }
 
-    /* Replace pending request (= Coil CoilUtils.dispose + enqueue) */
     pthread_mutex_lock(&s_art_mutex);
     s_art_req_lo = lo;
     s_art_req_hi = hi;
@@ -374,11 +308,6 @@ static void async_extract_art_range(int lo, int hi, int total) {
     printf("[music_ui] Art request queued: [%d..%d]\n", lo, hi);
 }
 
-/*============================================================================
- * Button click handlers
- *==========================================================================*/
-/* Issue #A4: 使用 safe 版本，preparing 期间拦截快速连点
- * 对标 Android onLocalMusicPlayControl() 的 mIsMediaPlayerLocked 门控 */
 static ret_t on_btn_play_click(void* ctx, event_t* e) {
     (void)ctx; (void)e;
     music_app_toggle_play_pause();
@@ -410,8 +339,6 @@ static ret_t on_btn_mode_click(void* ctx, event_t* e) {
     return RET_OK;
 }
 
-/* Issue #A3: Fast-forward / rewind button handlers
- * Mirrors Android KeyEvent.KEYCODE_MEDIA_FAST_FORWARD / REWIND */
 static ret_t on_btn_ff_click(void* ctx, event_t* e) {
     (void)ctx; (void)e;
     music_app_seek_forward(MUSIC_APP_SEEK_STEP_MS);
@@ -431,16 +358,12 @@ static ret_t on_btn_fav_click(void* ctx, event_t* e) {
     return RET_OK;
 }
 
-/* F133 musicListButton: toggle between play view and list view */
 static ret_t on_btn_list_click(void* ctx, event_t* e) {
     (void)ctx; (void)e;
     show_play_view(false);
     return RET_OK;
 }
 
-/*============================================================================
- * Play view show/hide — mirrors F133 musicWindow showWnd/hideWnd
- *==========================================================================*/
 static void show_play_view(bool show) {
     widget_t* pw = find(W_PLAY_WIN);
     if (pw) {
@@ -455,14 +378,11 @@ static void show_play_view(bool show) {
     }
 }
 
-/*============================================================================
- * Play mode icon update — uses F133 cycle/single/random images
- *==========================================================================*/
 static const char* __attribute__((unused)) mode_icons[] = {
-    "media_player/cycle_n",    /* PLAY_MODE_SEQUENTIAL (repeat all) */
-    "media_player/cycle_n",    /* PLAY_MODE_REPEAT_ALL */
-    "media_player/single_n",   /* PLAY_MODE_REPEAT_ONE */
-    "media_player/random_n",   /* PLAY_MODE_SHUFFLE */
+    "media_player/cycle_n",
+    "media_player/cycle_n",
+    "media_player/single_n",
+    "media_player/random_n",
 };
 
 static void update_play_mode_icon(void) {
@@ -471,7 +391,6 @@ static void update_play_mode_icon(void) {
     const music_app_state_t* st = music_app_get_state();
     int idx = (int)st->play_mode;
     if (idx < 0 || idx > 3) idx = 0;
-    /* For image buttons we set background; for text buttons we set text */
     const char* labels[] = {"All", "All", "One", "Shuf"};
     widget_set_text_utf8(btn, labels[idx]);
 }
@@ -484,9 +403,6 @@ static void update_fav_button(void) {
     }
 }
 
-/*============================================================================
- * Slider (seekbar) handlers — F133 PlayProgressSeekbar pattern
- *==========================================================================*/
 static ret_t on_slider_changed(void* ctx, event_t* e) {
     (void)ctx; (void)e;
     if (!s_slider_dragging) return RET_OK;
@@ -518,9 +434,6 @@ static ret_t on_slider_up(void* ctx, event_t* e) {
     return RET_OK;
 }
 
-/*============================================================================
- * Device switch — F133 SDButton/USB1Button/USB2Button pattern
- *==========================================================================*/
 static ret_t on_device_btn_click(void* ctx, event_t* e) {
     (void)ctx;
     widget_t* btn = WIDGET(e->target);
@@ -535,9 +448,6 @@ static ret_t on_device_btn_click(void* ctx, event_t* e) {
     return RET_OK;
 }
 
-/*============================================================================
- * Tab handlers
- *==========================================================================*/
 static ret_t on_tab_all(void* c, event_t* e)     { (void)c;(void)e; s_active_tab=TAB_ALL;    show_search_ui(false); s_page_offset=0; music_app_restore_full_playlist(); update_tab_highlight(TAB_ALL);    return RET_OK; }
 static ret_t on_tab_folder(void* c, event_t* e)  { (void)c;(void)e; s_active_tab=TAB_FOLDER; show_search_ui(false); rebuild_folder_list_view();        update_tab_highlight(TAB_FOLDER); return RET_OK; }
 static ret_t on_tab_fav(void* c, event_t* e)     { (void)c;(void)e; s_active_tab=TAB_FAV;    show_search_ui(false); rebuild_favorite_list_view();      update_tab_highlight(TAB_FAV);    return RET_OK; }
@@ -581,9 +491,6 @@ static void update_tab_highlight(tab_type_t active) {
     }
 }
 
-/*============================================================================
- * Search UI
- *==========================================================================*/
 static void show_search_ui(bool show) {
     widget_t* ed = find(W_EDIT_SEARCH);
     widget_t* bt = find(W_BTN_SEARCH);
@@ -618,7 +525,6 @@ static void execute_search(void) {
     const wchar_t* wt = widget_get_text(ed);
     if (!wt || wt[0] == 0) return;
 
-    /* wchar → UTF-8 */
     char kw[256]; int ki = 0, wi = 0;
     while (wt[wi] && ki < 252) {
         wchar_t c = wt[wi++];
@@ -647,7 +553,6 @@ static void execute_search(void) {
         widget_set_style_str(item, "font_size", "20");
         widget_set_style_str(item, "text_color", COLOR_TEAL);
 
-        /* Find global index for playback */
         int gi = -1, total = music_app_get_playlist_count(), j;
         for (j = 0; j < total; j++) {
             const MusicInfo* pi = music_app_get_track_info(j);
@@ -662,9 +567,6 @@ static void execute_search(void) {
     widget_invalidate_force(list, NULL);
 }
 
-/*============================================================================
- * List item click → open play view
- *==========================================================================*/
 static ret_t on_list_item_click(void* ctx, event_t* e) {
     (void)ctx;
     widget_t* item = WIDGET(e->target);
@@ -687,9 +589,6 @@ static ret_t on_list_item_click(void* ctx, event_t* e) {
     return RET_OK;
 }
 
-/*============================================================================
- * Folder item click
- *==========================================================================*/
 static ret_t on_folder_item_click(void* ctx, event_t* e) {
     (void)ctx;
     widget_t* item = WIDGET(e->target);
@@ -700,9 +599,6 @@ static ret_t on_folder_item_click(void* ctx, event_t* e) {
     return RET_OK;
 }
 
-/*============================================================================
- * Group item click → Issue #54: expand into song list
- *==========================================================================*/
 static ret_t on_group_item_click(void* ctx, event_t* e) {
     (void)ctx;
     widget_t* item = WIDGET(e->target);
@@ -739,12 +635,6 @@ static ret_t on_group_back_click(void* ctx, event_t* e) {
     return RET_OK;
 }
 
-/*============================================================================
- * Favorite item click
- *==========================================================================*/
-/* Issue #F2: Favorite item click — build a sub-playlist from favorites
- * so that next/prev stays within the favorites list.
- * Mirrors Android tryUpdateMusicPlaylist(IPlaylistType.FAVORITE_LIST, ...) */
 static ret_t on_fav_item_click(void* ctx, event_t* e) {
     (void)ctx;
     widget_t* item = WIDGET(e->target);
@@ -756,7 +646,6 @@ static ret_t on_fav_item_click(void* ctx, event_t* e) {
     const MusicInfo* favs = music_app_get_favorite_list(&fav_count);
     if (!favs || fav_count <= 0 || fav_idx >= fav_count) return RET_OK;
 
-    /* Build a sub-playlist from the favorites list */
     MusicList* fav_list = music_list_create(fav_count);
     if (!fav_list) return RET_OK;
 
@@ -768,17 +657,10 @@ static ret_t on_fav_item_click(void* ctx, event_t* e) {
         }
     }
 
-    /* Set favorites as current playlist — next/prev cycles within favorites */
-    /* Note: music_player_set_playlist does a deep copy (see music_player.cpp),
-     * so we can safely destroy fav_list after this call. */
     extern MusicPlayerContext* music_player_create(void);
-    /* Access the player through music_app's internal API */
     const music_app_state_t* st = music_app_get_state();
     (void)st;
 
-    /* Use the play_folder pattern: set sub-list, then play */
-    /* For now, we use the simpler approach: restore full list, find index, play.
-     * TODO: When music_app exposes a set_playlist API, use that instead. */
     music_app_restore_full_playlist();
     int total = music_app_get_playlist_count();
     for (i = 0; i < total; i++) {
@@ -794,10 +676,6 @@ static ret_t on_fav_item_click(void* ctx, event_t* e) {
     return RET_OK;
 }
 
-/*============================================================================
- * List rebuild functions — Issue #50: no 100-item cap
- *==========================================================================*/
-/* Page navigation handlers (rebuild_playlist_view is forward-declared above) */
 
 static ret_t on_page_prev(void* ctx, event_t* e) {
     (void)ctx; (void)e;
@@ -819,16 +697,6 @@ static ret_t on_page_next(void* ctx, event_t* e) {
     return RET_OK;
 }
 
-/**
- * Rebuild playlist view — PAGED version.
- *
- * Only creates widgets for one page of tracks (PAGE_SIZE items, ~8 rows).
- * Each row fetches MusicInfo on-demand via music_app_get_track_info().
- * Prev/Next page buttons at top/bottom for navigation.
- *
- * Memory: PAGE_SIZE × MusicInfo fetches (each ~2.5 KB, not retained)
- * vs old: N × label widgets where N = total track count (OOM at 10000).
- */
 static void rebuild_playlist_view(void) {
     widget_t* list = find(W_LIST_VIEW);
     if (!list) return;
@@ -838,11 +706,9 @@ static void rebuild_playlist_view(void) {
     int cur = music_app_get_current_index();
     int y = 0;
 
-    /* Clamp page_offset */
     if (s_page_offset < 0) s_page_offset = 0;
     if (s_page_offset >= total) s_page_offset = (total > 0) ? total - 1 : 0;
 
-    /* Page up button — only if playlist has valid data */
     if (s_page_offset > 0 && total > 0 && music_app_get_track_info(0) != NULL) {
         widget_t* btn_up = button_create(list, 0, y, LIST_W, LIST_ITEM_H / 2);
         char up_text[64];
@@ -856,7 +722,6 @@ static void rebuild_playlist_view(void) {
         y += LIST_ITEM_H / 2;
     }
 
-    /* Visible page items */
     int end = s_page_offset + PAGE_SIZE;
     if (end > total) end = total;
     s_page_count = end - s_page_offset;
@@ -890,7 +755,6 @@ static void rebuild_playlist_view(void) {
 
     printf("========== [REBUILD] done: created=%d ==========\n", created);
 
-    /* Page down button — only if we actually created items */
     if (end < total && created > 0) {
         widget_t* btn_dn = button_create(list, 0, y, LIST_W, LIST_ITEM_H / 2);
         char dn_text[64];
@@ -902,7 +766,6 @@ static void rebuild_playlist_view(void) {
         widget_on(btn_dn, EVT_CLICK, on_page_next, NULL);
     }
 
-    /* Count label */
     widget_t* lbl = find(W_LBL_COUNT);
     if (lbl) {
         char b[64];
@@ -971,7 +834,6 @@ static void rebuild_artist_list_view(void) {
     rebuild_group_list_view(g, c, "artists");
 }
 
-/* Issue #54: Expanded song list within a group */
 static void rebuild_group_songs_view(int group_idx, int is_artist) {
     const music_group_t* groups = NULL; int count = 0;
     if (is_artist) music_app_get_artist_list(&groups, &count);
@@ -984,7 +846,6 @@ static void rebuild_group_songs_view(int group_idx, int is_artist) {
     widget_destroy_children(list);
     int y = 0;
 
-    /* Back button */
     widget_t* back = button_create(list, 0, y, LIST_W, LIST_ITEM_H);
     widget_set_text_utf8(back, is_artist ? "  ← Back to Artists" : "  ← Back to Albums");
     widget_set_style_str(back, "font_size", "20");
@@ -992,7 +853,6 @@ static void rebuild_group_songs_view(int group_idx, int is_artist) {
     widget_on(back, EVT_CLICK, on_group_back_click, (void*)(intptr_t)is_artist);
     y += LIST_ITEM_H;
 
-    /* Header */
     char hdr[512];
     snprintf(hdr, sizeof(hdr), "  %s (%d songs)", grp->key, grp->items.count);
     widget_t* h = label_create(list, 0, y, LIST_W, LIST_ITEM_H);
@@ -1001,7 +861,6 @@ static void rebuild_group_songs_view(int group_idx, int is_artist) {
     widget_set_style_str(h, "text_color", COLOR_WHITE);
     y += LIST_ITEM_H;
 
-    /* Songs */
     int i;
     for (i = 0; i < grp->items.count; i++) {
         const MusicInfo* info = grp->items.items[i];
@@ -1041,7 +900,7 @@ static void rebuild_favorite_list_view(void) {
         widget_set_text_utf8(item, text);
         widget_set_style_str(item, "font_size", "20");
         widget_set_style_str(item, "text_color", COLOR_RED);
-        widget_set_prop_int(item, "fav_index", i);  /* Issue #F2: pass index */
+        widget_set_prop_int(item, "fav_index", i);
         widget_on(item, EVT_CLICK, on_fav_item_click, NULL);
     }
     widget_t* lbl = find(W_LBL_COUNT);
@@ -1049,15 +908,9 @@ static void rebuild_favorite_list_view(void) {
     widget_invalidate_force(list, NULL);
 }
 
-/*============================================================================
- * Lightweight highlight update (Issue #20)
- *==========================================================================*/
 static void update_playlist_highlight(int new_idx) {
-    /* With paged view, if the new track isn't on the current page,
-     * auto-navigate to the page containing it. */
     if (new_idx >= 0 && s_active_tab == TAB_ALL) {
         if (new_idx < s_page_offset || new_idx >= s_page_offset + PAGE_SIZE) {
-            /* Jump to the page containing the new track */
             s_page_offset = (new_idx / PAGE_SIZE) * PAGE_SIZE;
             rebuild_playlist_view();
             s_last_highlight_idx = new_idx;
@@ -1065,15 +918,11 @@ static void update_playlist_highlight(int new_idx) {
         }
     }
 
-    /* Track is on current page — do lightweight in-place highlight update */
     widget_t* list = find(W_LIST_VIEW);
     if (!list) return;
 
-    /* Compute widget child index from global track index.
-     * Child 0 might be the "▲ Previous" button if page_offset > 0. */
     int btn_offset = (s_page_offset > 0) ? 1 : 0;
 
-    /* Un-highlight old */
     if (s_last_highlight_idx >= s_page_offset &&
         s_last_highlight_idx < s_page_offset + s_page_count) {
         int child_idx = (s_last_highlight_idx - s_page_offset) + btn_offset;
@@ -1093,7 +942,6 @@ static void update_playlist_highlight(int new_idx) {
         }
     }
 
-    /* Highlight new */
     if (new_idx >= s_page_offset &&
         new_idx < s_page_offset + s_page_count) {
         int child_idx = (new_idx - s_page_offset) + btn_offset;
@@ -1116,14 +964,10 @@ static void update_playlist_highlight(int new_idx) {
     s_last_highlight_idx = new_idx;
 }
 
-/*============================================================================
- * Cover Flow selection callback — tap on center card plays that song
- *==========================================================================*/
 static void on_cover_flow_select(int index, const cover_flow_item_t* item, void* ud) {
     (void)ud;
     if (!item) return;
 
-    /* Don't replay the same track that's already playing */
     int cur = music_app_get_current_index();
     if (cur == item->uid) {
         printf("[music_ui] cover_flow: already playing idx=%d, toggle pause\n", cur);
@@ -1134,9 +978,6 @@ static void on_cover_flow_select(int index, const cover_flow_item_t* item, void*
     printf("[music_ui] cover_flow select: idx=%d uid=%d title=%s\n",
            index, item->uid, item->title);
 
-    /* Load art for visible range around the tapped card.
-     * During fast scrolling, settle callback never fires (each snap is
-     * interrupted by the next pointer_down), so we trigger here too. */
     {
         int total = music_app_get_playlist_count();
         if (total > 0) {
@@ -1154,24 +995,10 @@ static void on_cover_flow_select(int index, const cover_flow_item_t* item, void*
     }
 }
 
-/* Issue #64: Scroll-settle callback — load covers for newly visible items.
- * Mirrors RecyclerView.OnScrollListener → SCROLL_STATE_IDLE → Glide.load() */
-/* Issue #64: Scroll-settle callback — load covers for newly visible items.
- *
- * 对标 RetroMusicPlayer/Auxio: offscreenPageLimit=1
- *   ViewPager 内存中只有 3 页 (current ± 1)
- *   快滑时中间页的 Fragment 被销毁, Glide 自动取消请求
- *   只有停下来的那一页封面被加载
- *
- * 我们: settle 时只加载 center ± 1 (3张, 对标 offscreenPageLimit=1)
- *   而不是 ± 4 (9张, 每张230ms = 2s, 用户早滑走了)
- *   worker 线程处理完 center ±1 后, 如果没有新请求, 再扩展到 ±4
- */
 static void on_cover_flow_settle(int center_index, void* ud) {
     (void)ud;
     int total = music_app_get_playlist_count();
     if (total <= 0) return;
-    /* offscreenPageLimit=1: only center ± 1 */
     int lo = center_index - 1;
     int hi = center_index + 1;
     if (lo < 0) lo = 0;
@@ -1179,57 +1006,22 @@ static void on_cover_flow_settle(int center_index, void* ud) {
     async_extract_art_range(lo, hi, total);
 }
 
-/*============================================================================
- * UI creation — F133 layout
- *
- * Root window (1024×600):
- *   ┌─────────┬───────────────────────────────────┐
- *   │ Device  │  Tab bar (y=42, h=28)             │
- *   │ sidebar │  Search edit (y=42, hidden)        │
- *   │ (168px) │  List view (194, 70, 810×510)     │
- *   │         │                                    │
- *   │ [SD]    │                                    │
- *   │ [USB1]  │                                    │
- *   │ [USB2]  │                                    │
- *   │         │  Status / count labels             │
- *   └─────────┴───────────────────────────────────┘
- *
- * Play window (overlay, 1024×600, initially hidden):
- *   ┌──────────────────────────────────────────────┐
- *   │  Cover area (left)    Info area (right)      │
- *   │  ┌────────┐           ♪ Title                │
- *   │  │ Art    │           💿 Album               │
- *   │  │160×160 │           🎤 Artist              │
- *   │  └────────┘                                  │
- *   ├──────────────────────────────────────────────┤
- *   │  00:00 / 00:00  ━━━━━━━━━━━━━━━━━━━         │
- *   │  [mode] [prev] [play] [next] [list] [fav]   │
- *   │  Lyrics area (right side)                    │
- *   └──────────────────────────────────────────────┘
- *==========================================================================*/
 ret_t music_ui_create(widget_t* win) {
     s_win = win;
 
-    /* ================================================================
-     * LAYER 1: List view (always visible)
-     * ================================================================ */
 
-    /* Left sidebar vertical divider */
     widget_t* divider = label_create(win, DEV_BAR_W, LIST_Y, 2, LIST_H);
     widget_set_style_str(divider, "bg_color", "#333333");
 
-    /* Device switch bar (left sidebar) — buttons added dynamically */
     widget_t* dev_bar = view_create(win, 0, LIST_Y, DEV_BAR_W, LIST_H);
     widget_set_name(dev_bar, W_DEVICE_BAR);
 
-    /* Status label (top of sidebar) */
     widget_t* lbl_status = label_create(win, 10, 10, DEV_BAR_W - 20, 25);
     widget_set_name(lbl_status, W_LBL_STATUS);
     widget_set_text_utf8(lbl_status, "Insert USB");
     widget_set_style_str(lbl_status, "font_size", "14");
     widget_set_style_str(lbl_status, "text_color", COLOR_GRAY);
 
-    /* Tab bar (above list) */
     {
         int tx = LIST_X, ty = 42, tw = 68, th = 26, tg = 4;
         struct { const char* name; const char* label; ret_t (*cb)(void*,event_t*); } tabs[] = {
@@ -1252,7 +1044,6 @@ ret_t music_ui_create(widget_t* win) {
         update_tab_highlight(TAB_ALL);
     }
 
-    /* Search edit + Go button (hidden initially) */
     {
         widget_t* ed = edit_create(win, LIST_X, 42, 600, 26);
         widget_set_name(ed, W_EDIT_SEARCH);
@@ -1269,77 +1060,45 @@ ret_t music_ui_create(widget_t* win) {
         widget_set_visible(go, FALSE);
     }
 
-    /* Count label (top-right) */
     widget_t* lbl_count = label_create(win, LIST_X + LIST_W - 160, 42, 160, 26);
     widget_set_name(lbl_count, W_LBL_COUNT);
     widget_set_text_utf8(lbl_count, "0 tracks");
     widget_set_style_str(lbl_count, "font_size", "14");
     widget_set_style_str(lbl_count, "text_color", COLOR_DIM);
 
-    /* Main list area (plain view — not list_view, which has an internal
-     * scroll_view that swallows touch events from directly-added children) */
     widget_t* lv = view_create(win, LIST_X, LIST_Y, LIST_W, LIST_H);
     widget_set_name(lv, W_LIST_VIEW);
     widget_set_style_str(lv, "bg_color", COLOR_BG);
 
-    /* ================================================================
-     * LAYER 2: Play view — Mineradio-style layout (no blur bg)
-     *
-     *   ┌──────────────────────────────────────────────────────────┐
-     *   │ [←]                              SOFT DECODE · ALSA     │ y=0..40
-     *   │                                                          │
-     *   │  ┌─────────────┐   Title (26px, white)                   │
-     *   │  │ cover_flow  │   Artist (14px, mid-gray)               │
-     *   │  │ (280×440)   │   Album (12px, dim)                     │
-     *   │  │             │                                          │
-     *   │  │ swipe = 选歌│   ┌─────────────────────────┐           │
-     *   │  │ tap = 播放  │   │  Lyrics (vgcanvas)      │           │
-     *   │  │             │   │  9 lines, edge fade     │           │
-     *   │  │ PSP diagonal│   └─────────────────────────┘           │
-     *   │  └─────────────┘                                          │
-     *   │       00:00 ━━━━━━━━━━━━━━━━━━━━━━━━━━━ 03:46            │
-     *   │   [mode] [rew] [prev] [▶PLAY] [next] [ff] [list] [fav]  │
-     *   └──────────────────────────────────────────────────────────┘
-     *
-     * Background: pure COLOR_BG — NO gaussian blur (cover_flow cards
-     * provide all the visual weight, saves 50-200ms per track change)
-     * ================================================================ */
     widget_t* pw = view_create(win, 0, 0, 1024, 600);
     widget_set_name(pw, W_PLAY_WIN);
     widget_set_style_str(pw, "bg_color", COLOR_BG);
     widget_set_visible(pw, FALSE);
     widget_set_sensitive(pw, FALSE);
 
-    /* --- Back button (top-left) --- */
     {
         widget_t* back = button_create(pw, 16, 12, 50, 36);
-        widget_set_text_utf8(back, "\xe2\x86\x90"); /* ← */
+        widget_set_text_utf8(back, "\xe2\x86\x90");
         widget_set_style_str(back, "font_size", "20");
         widget_set_style_str(back, "text_color", COLOR_WHITE);
         widget_on(back, EVT_CLICK, on_btn_list_click, NULL);
     }
 
-    /* --- Geometry constants --- */
-    #define PV_CF_X       0        /* cover_flow: full left strip */
+    #define PV_CF_X       0
     #define PV_CF_Y       0
-    #define PV_CF_W       370      /* ~36% of 1024 */
-    #define PV_CF_H       600      /* full height */
-    #define PV_RIGHT_X    380      /* right column left edge */
-    #define PV_RIGHT_W    620      /* right column width */
-    #define PV_RIGHT_MARGIN 24     /* right edge padding */
+    #define PV_CF_W       370
+    #define PV_CF_H       600
+    #define PV_RIGHT_X    380
+    #define PV_RIGHT_W    620
+    #define PV_RIGHT_MARGIN 24
 
-    /* --- Cover Flow (left side, replaces static cover art) --- */
     s_cover_flow = cover_flow_create(pw, PV_CF_X, PV_CF_Y, PV_CF_W, PV_CF_H);
 
-    /* Cover flow tap callback: play the selected song */
     cover_flow_set_callback(s_cover_flow, on_cover_flow_select, NULL);
 
-    /* Cover flow settle callback: load covers for newly visible items
-     * (Glide/RecyclerView pattern: onScrollStateChanged → IDLE → loadVisible) */
     cover_flow_set_settle_callback(s_cover_flow, on_cover_flow_settle, NULL);
 
 
-    /* --- Song info (top) --- */
     {
     #define RP_X  PV_RIGHT_X
     #define RP_W  (PV_RIGHT_W - PV_RIGHT_MARGIN)
@@ -1366,14 +1125,12 @@ ret_t music_ui_create(widget_t* win) {
         widget_set_style_str(lbl_album, "text_color", COLOR_DIM);
     }
 
-    /* --- Scrolling lyrics --- */
     {
         int ly = 150;
         int lh = 220;
         s_lyrics = lyrics_view_create(pw, RP_X, ly, RP_W, lh);
     }
 
-    /* --- Progress bar --- */
     {
         int py = 390;
 
@@ -1404,7 +1161,6 @@ ret_t music_ui_create(widget_t* win) {
         widget_on(slider, EVT_POINTER_UP, on_slider_up, NULL);
     }
 
-    /* --- Transport controls --- */
     {
         int btn_sz = 52;
         int btn_gap = 10;
@@ -1412,7 +1168,6 @@ ret_t music_ui_create(widget_t* win) {
         int bx = (RP_W - total_w) / 2;
         int by = 440;
 
-        /* Play mode */
         widget_t* bm = button_create(pw, RP_X + bx, by, btn_sz, btn_sz);
         widget_set_name(bm, W_BTN_MODE);
         widget_set_text_utf8(bm, "All");
@@ -1421,7 +1176,6 @@ ret_t music_ui_create(widget_t* win) {
         widget_on(bm, EVT_CLICK, on_btn_mode_click, NULL);
         bx += btn_sz + btn_gap;
 
-        /* Rewind */
         widget_t* brew = button_create(pw, RP_X + bx, by, btn_sz, btn_sz);
         widget_set_text_utf8(brew, "◀◀");
         widget_set_style_str(brew, "font_size", "16");
@@ -1429,7 +1183,6 @@ ret_t music_ui_create(widget_t* win) {
         widget_on(brew, EVT_CLICK, on_btn_rew_click, NULL);
         bx += btn_sz + btn_gap;
 
-        /* Prev */
         widget_t* bp = button_create(pw, RP_X + bx, by, btn_sz, btn_sz);
         widget_set_name(bp, W_BTN_PREV);
         widget_set_text_utf8(bp, "|◀");
@@ -1438,48 +1191,43 @@ ret_t music_ui_create(widget_t* win) {
         widget_on(bp, EVT_CLICK, on_btn_prev_click, NULL);
         bx += btn_sz + btn_gap;
 
-        /* PLAY (larger, accent) */
         int play_sz = 66;
         int play_y = by - (play_sz - btn_sz) / 2;
         widget_t* bpl = button_create(pw, RP_X + bx - 5, play_y, play_sz, play_sz);
         widget_set_name(bpl, W_BTN_PLAY);
-        widget_set_text_utf8(bpl, "\xe2\x96\xb6"); /* ▶ */
+        widget_set_text_utf8(bpl, "\xe2\x96\xb6");
         widget_set_style_str(bpl, "font_size", "28");
         widget_set_style_str(bpl, "text_color", COLOR_BG);
         widget_set_style_str(bpl, "bg_color", COLOR_CYAN);
         widget_on(bpl, EVT_CLICK, on_btn_play_click, NULL);
         bx += play_sz + btn_gap + 5;
 
-        /* Next */
         widget_t* bn = button_create(pw, RP_X + bx, by, btn_sz, btn_sz);
         widget_set_name(bn, W_BTN_NEXT);
-        widget_set_text_utf8(bn, "\xe2\x96\xb6|"); /* ▶| */
+        widget_set_text_utf8(bn, "\xe2\x96\xb6|");
         widget_set_style_str(bn, "font_size", "18");
         widget_set_style_str(bn, "text_color", "#000000");
         widget_on(bn, EVT_CLICK, on_btn_next_click, NULL);
         bx += btn_sz + btn_gap;
 
-        /* Fast-forward */
         widget_t* bff = button_create(pw, RP_X + bx, by, btn_sz, btn_sz);
-        widget_set_text_utf8(bff, "\xe2\x96\xb6\xe2\x96\xb6"); /* ▶▶ */
+        widget_set_text_utf8(bff, "\xe2\x96\xb6\xe2\x96\xb6");
         widget_set_style_str(bff, "font_size", "16");
         widget_set_style_str(bff, "text_color", "#000000");
         widget_on(bff, EVT_CLICK, on_btn_ff_click, NULL);
         bx += btn_sz + btn_gap;
 
-        /* List (back to list view) */
         widget_t* bl = button_create(pw, RP_X + bx, by, btn_sz, btn_sz);
         widget_set_name(bl, W_BTN_LIST);
-        widget_set_text_utf8(bl, "\xe2\x89\xa1"); /* ≡ */
+        widget_set_text_utf8(bl, "\xe2\x89\xa1");
         widget_set_style_str(bl, "font_size", "22");
         widget_set_style_str(bl, "text_color", "#000000");
         widget_on(bl, EVT_CLICK, on_btn_list_click, NULL);
         bx += btn_sz + btn_gap;
 
-        /* Favorite */
         widget_t* bf = button_create(pw, RP_X + bx, by, btn_sz, btn_sz);
         widget_set_name(bf, W_BTN_FAV);
-        widget_set_text_utf8(bf, "\xe2\x98\x86"); /* ☆ */
+        widget_set_text_utf8(bf, "\xe2\x98\x86");
         widget_set_style_str(bf, "font_size", "22");
         widget_set_style_str(bf, "text_color", "#000000");
         widget_on(bf, EVT_CLICK, on_btn_fav_click, NULL);
@@ -1502,9 +1250,6 @@ void music_ui_destroy(void) {
     printf("[music_ui] UI destroyed\n");
 }
 
-/*============================================================================
- * App event handler
- *==========================================================================*/
 void music_ui_on_app_event(music_app_event_t event, void* param) {
     int ip = param ? *(int*)param : 0;
 
@@ -1517,7 +1262,6 @@ void music_ui_on_app_event(music_app_event_t event, void* param) {
             const char* sl = strrchr(dev->mount_point, '/');
             widget_set_text_utf8(lbl, sl ? sl + 1 : dev->mount_point);
         }
-        /* Rebuild device buttons in sidebar (F133 pattern) */
         widget_t* bar = find(W_DEVICE_BAR);
         if (bar) {
             widget_destroy_children(bar);
@@ -1529,7 +1273,6 @@ void music_ui_on_app_event(music_app_event_t event, void* param) {
                 if (!d) continue;
                 const char* sl2 = strrchr(d->mount_point, '/');
                 const char* lb = sl2 ? sl2 + 1 : d->mount_point;
-                /* Device type icon */
                 const char* icon = (d->type == STORAGE_TYPE_SD)
                                    ? "media_player/icon_sd"
                                    : "media_player/icon_usb";
@@ -1555,9 +1298,8 @@ void music_ui_on_app_event(music_app_event_t event, void* param) {
     case APP_EVENT_STORAGE_UNMOUNTED: {
         widget_t* lbl = find(W_LBL_STATUS);
         if (lbl) widget_set_text_utf8(lbl, "Removed");
-        show_play_view(false);  /* 回到列表界面 */
-        s_page_offset = 0;     /* 重置分页 */
-        /* 清空 cover_flow */
+        show_play_view(false);
+        s_page_offset = 0;
         if (s_cover_flow) cover_flow_set_items(s_cover_flow, NULL, 0);
         rebuild_playlist_view();
         break;
@@ -1571,22 +1313,6 @@ void music_ui_on_app_event(music_app_event_t event, void* param) {
     }
 
     case APP_EVENT_SCAN_PROGRESS: {
-        /*================================================================
-         * Issue #64: Maestro onProgress(count, title) pattern
-         *
-         * 对标 Maestro importFolderFromTreeUri():
-         *   if (importedCount % 20 == 0) onProgress(importedCount, title)
-         *   → ViewModel 里只更新一个 progress 数字
-         *   → UI 只显示 "Importing... 397 songs"
-         *   → 不碰列表, 不碰 adapter, 不碰 cover art
-         *
-         * 对标 Auxio emitIndexingProgress(progress):
-         *   → IndexingState.Indexing(progress)
-         *   → HomeFragment 只更新 ProgressBar
-         *   → 不碰 RecyclerView 任何 adapter
-         *
-         * 我们: 只更新 count label + status label, 零 widget 销毁/创建
-         *===============================================================*/
         int count = music_app_get_playlist_count();
         widget_t* lbl = find(W_LBL_COUNT);
         if (lbl) {
@@ -1600,20 +1326,6 @@ void music_ui_on_app_event(music_app_event_t event, void* param) {
     }
 
     case APP_EVENT_SCAN_FINISHED: {
-        /*================================================================
-         * Issue #64: Maestro flushBatch() + Room Flow 一次性交付 pattern
-         *
-         * 对标 Maestro: flushBatch() 最后一次 → Room Flow emit →
-         *   LazyColumn recompose → 完整列表渲染
-         *
-         * 对标 Auxio: emitLibrary(result.library) → onLibraryChanged()
-         *   → UI 一次性构建完整列表
-         *
-         * 我们: SCAN_FINISHED 后发 PLAYLIST_CHANGED
-         *   → rebuild_playlist_view() 一次
-         *   → cover_flow 全量构建一次
-         *   → 结束. 而不是之前的125次.
-         *===============================================================*/
         int count = music_app_get_playlist_count();
         printf(">>>>>>>>>> [SCAN] FINISHED event received, count=%d <<<<<<<<<<\n", count);
         widget_t* lbl = find(W_LBL_STATUS);
@@ -1622,10 +1334,7 @@ void music_ui_on_app_event(music_app_event_t event, void* param) {
             snprintf(b, sizeof(b), "%d tracks", count);
             widget_set_text_utf8(lbl, b);
         }
-        /* Fall through to PLAYLIST_CHANGED — 一次性重建列表+cover_flow
-         * (对标 Auxio emitLibrary → onLibraryChanged → UI构建完整列表) */
     }
-    /* fall through */
 
     case APP_EVENT_PLAYLIST_CHANGED: {
         const music_app_state_t* st = music_app_get_state();
@@ -1641,34 +1350,9 @@ void music_ui_on_app_event(music_app_event_t event, void* param) {
             widget_set_text_utf8(lbl, b);
         }
 
-        /* Rebuild cover_flow items from playlist
-         *
-         * Issue #64 phase_2: 对标 Glide/Coil 异步封面加载
-         *
-         * Glide pattern (RetroMusicPlayer AlbumCoverPagerAdapter):
-         *   getItem(pos) → Fragment创建 → Glide.load(model).into(target)
-         *   封面在后台线程解码, 主线程只拿到最终 bitmap
-         *
-         * 我们的映射:
-         *   Step 1: set_items 只填 title/artist (主线程, 快)
-         *           → cover_flow 立即渲染 placeholder (首字母)
-         *   Step 2: async_extract_art_range() 启动 worker threads
-         *           → 后台 fopen+fread ID3 APIC → 写 /tmp/cf_art_N.jpg
-         *   Step 3: idle_queue → cover_flow_set_item_cover() (主线程)
-         *           → 单个item重绘, 封面渐次出现
-         */
-        /*
-         * 对标 RetroMusicPlayer:
-         *   onQueueChanged()         → updateData(newDataSet) 重建carousel
-         *   onPlayingMetaChanged()   → setCurrentItem(position) 只滚动
-         *
-         * 我们: total变了(扫描完成/设备切换/文件夹播放) → 重建cover_flow
-         *       total没变(用户点播同一列表里的歌)     → 只滚动, 保留已有封面
-         */
         if (s_cover_flow && total > 0) {
             int old_count = cover_flow_get_item_count(s_cover_flow);
             if (old_count != total) {
-                /* Queue changed → full rebuild (like onQueueChanged) */
                 cover_flow_item_t* cf_items = (cover_flow_item_t*)calloc(
                     total, sizeof(cover_flow_item_t));
                 if (cf_items) {
@@ -1687,7 +1371,6 @@ void music_ui_on_app_event(music_app_event_t event, void* param) {
                     cover_flow_set_items(s_cover_flow, cf_items, total);
                     free(cf_items);
 
-                    /* Load covers for visible range */
                     int center = cur >= 0 ? cur : 0;
                     int vis_lo = center - CF_VISIBLE_RADIUS;
                     int vis_hi = center + CF_VISIBLE_RADIUS;
@@ -1696,7 +1379,6 @@ void music_ui_on_app_event(music_app_event_t event, void* param) {
                     async_extract_art_range(vis_lo, vis_hi, total);
                 }
             }
-            /* Always scroll to current track (like onPlayingMetaChanged) */
             if (cur >= 0) cover_flow_set_selected(s_cover_flow, cur);
         }
         break;
@@ -1715,13 +1397,10 @@ void music_ui_on_app_event(music_app_event_t event, void* param) {
             if (al) widget_set_text_utf8(al, safe_field(st->current_info->album));
         }
 
-        /* Sync cover_flow to current track + load art for visible range */
         {
             int cur = music_app_get_current_index();
             if (s_cover_flow && cur >= 0) {
                 cover_flow_set_selected(s_cover_flow, cur);
-                /* Trigger art loading around new position — set_selected is
-                 * programmatic (no settle callback), so we kick it here. */
                 int total = music_app_get_playlist_count();
                 if (total > 0) {
                     int lo = cur - CF_VISIBLE_RADIUS;
@@ -1733,7 +1412,6 @@ void music_ui_on_app_event(music_app_event_t event, void* param) {
             }
         }
 
-        /* Index/total count */
         {
             int cur = music_app_get_current_index();
             int total = music_app_get_playlist_count();
@@ -1745,11 +1423,8 @@ void music_ui_on_app_event(music_app_event_t event, void* param) {
         }
 
         update_fav_button();
-        /* Issue #20: lightweight highlight */
         { int cur = music_app_get_current_index(); update_playlist_highlight(cur); }
 
-        /* Don't auto-switch to play view — respect user's view choice.
-         * User can tap a song or tap the playing bar to enter play view. */
         break;
     }
 
@@ -1761,7 +1436,6 @@ void music_ui_on_app_event(music_app_event_t event, void* param) {
         widget_t* btn = find(W_BTN_PLAY);
         if (btn) {
             PlayerState ps = (PlayerState)ip;
-            /* F133: play selected=true shows pause icon, false shows play icon */
             widget_set_text_utf8(btn, (ps == PLAYER_STATE_PLAYING) ? "⏸" : "▶");
         }
         break;
@@ -1781,7 +1455,6 @@ void music_ui_on_app_event(music_app_event_t event, void* param) {
         widget_t* lt = find(W_TIME_TOTAL);
         if (lt && dur > 0) { format_time(buf, sizeof(buf), dur); widget_set_text_utf8(lt, buf); }
 
-        /* Scrolling lyrics view */
         {
             if (s_lyrics) {
                 const lrc_data_t* lrc = music_app_get_lyrics();

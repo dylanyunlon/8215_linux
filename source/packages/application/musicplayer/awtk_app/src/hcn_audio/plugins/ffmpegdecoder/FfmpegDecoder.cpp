@@ -55,8 +55,6 @@ using namespace hcnau::core::sdk;
 
 static const char* TAG = "ffmpegdecoder";
 
-/* On embedded we don't have PluginFactory to call SetDebug(),
- * so initialize with a static StderrDebug instance. */
 #include "../StderrDebug.h"
 static StderrDebug s_stderrDebug;
 static IDebug* debug = &s_stderrDebug;
@@ -79,7 +77,7 @@ static std::string getAvError(int errnum) {
 static void logAvError(const std::string& method, int errnum) {
 #ifndef ENABLE_LOG_AVERROR_EOF
     if (errnum == AVERROR_EOF) {
-        return; /* these are generally legit; no need to pollute the log */
+        return;
     }
 #endif
     if (errnum != 0) {
@@ -302,7 +300,6 @@ void FfmpegDecoder::Reset() {
         this->ioContext = nullptr;
     }
     if (this->codecContext) {
-        // avcodec_flush_buffers(this->codecContext);
         auto stream = this->formatContext->streams[this->streamId];
         if (stream != nullptr) {
 #if LIBAVCODEC_VERSION_MAJOR >= 62
@@ -316,7 +313,6 @@ void FfmpegDecoder::Reset() {
     }
     if (this->formatContext) {
         avformat_close_input(&this->formatContext);
-        /* avformat_close_input already frees and NULLs formatContext */
         this->formatContext = nullptr;
     }
     if (this->outputFifo) {
@@ -379,9 +375,6 @@ bool FfmpegDecoder::InitializeResampler() {
 bool FfmpegDecoder::Open(hcnau::core::sdk::IDataStream *stream) {
     s_read_call_count = 0;
 
-    /* FFmpeg 3.4 (libavformat < 58) does NOT auto-register demuxers.
-     * Without this, av_find_input_format("mp3") returns NULL and
-     * avformat_open_input cannot detect any format. Safe to call repeatedly. */
 #if LIBAVFORMAT_VERSION_INT < AV_VERSION_INT(58, 0, 0)
     static bool s_registered = false;
     if (!s_registered) {
@@ -415,18 +408,11 @@ bool FfmpegDecoder::Open(hcnau::core::sdk::IDataStream *stream) {
             this->formatContext->pb = this->ioContext;
             this->formatContext->flags = AVFMT_FLAG_CUSTOM_IO;
 
-            /* Build a fake filename from the URI so FFmpeg can use the
-             * extension (.mp3, .flac, .wav, ...) to boost probe scores.
-             * The original code used probeData.filename = "" which gave
-             * zero extension bonus, causing probe failures on FFmpeg 3.4.5. */
             const char* uri = stream->Uri();
             const char* filename = (uri && uri[0]) ? uri : "stream.mp3";
             fprintf(stderr, "[ffmpegdecoder] stream size=%ld, uri=%s\n",
                     (long)stream->Length(), filename);
 
-            /* Manual probe: read a chunk, feed to av_probe_input_format.
-             * 256KB handles MP3s with large ID3v2 + album art (e.g. 18KB APIC).
-             * The filename extension provides score bonus in FFmpeg's probe. */
             const int probeSize = 256 * 1024;
             unsigned char* probe = (unsigned char*)av_malloc(probeSize + AVPROBE_PADDING_SIZE);
             memset(probe, 0, probeSize + AVPROBE_PADDING_SIZE);
@@ -438,22 +424,17 @@ bool FfmpegDecoder::Open(hcnau::core::sdk::IDataStream *stream) {
             probeData.buf_size = count;
             probeData.filename = filename;
 
-            /* Try av_probe_input_format3 with a low score threshold.
-             * av_probe_input_format (is_opened=1) requires score >= 25,
-             * but MP3 with large ID3v2+APIC on FFmpeg 3.4 can score below that. */
             int probeScore = 0;
             this->formatContext->iformat = av_probe_input_format3(&probeData, 1, &probeScore);
             fprintf(stderr, "[ffmpegdecoder] probe score=%d\n", probeScore);
 
             if (!this->formatContext->iformat) {
-                /* Fallback: force format from file extension */
                 const char* ext = strrchr(filename, '.');
                 if (ext) {
-                    ext++; /* skip the dot */
+                    ext++;
                     fprintf(stderr, "[ffmpegdecoder] probe failed, trying extension: %s\n", ext);
                     this->formatContext->iformat = av_find_input_format(ext);
                 }
-                /* Last resort: check ID3 header -> mp3 */
                 if (!this->formatContext->iformat && count >= 3 &&
                     probe[0] == 'I' && probe[1] == 'D' && probe[2] == '3') {
                     fprintf(stderr, "[ffmpegdecoder] ID3 header detected, forcing mp3\n");
@@ -469,8 +450,6 @@ bool FfmpegDecoder::Open(hcnau::core::sdk::IDataStream *stream) {
                 fprintf(stderr, "[ffmpegdecoder] WARNING: no format detected\n");
             }
 
-            /* Open with iformat pre-set and custom AVIO pb.
-             * Pass NULL as url — our AVIO callbacks handle all I/O. */
             stream->SetPosition(0);
             int openRet = avformat_open_input(&this->formatContext, NULL, NULL, NULL);
             if (openRet < 0) {
@@ -478,10 +457,6 @@ bool FfmpegDecoder::Open(hcnau::core::sdk::IDataStream *stream) {
                         "trying direct file open: %s\n",
                         getAvError(openRet).c_str(), uri);
 
-                /* avformat_open_input frees formatContext on failure.
-                 * Reallocate and try opening the file directly by path,
-                 * bypassing custom AVIO entirely. This works because the
-                 * file is on local disk. */
                 this->formatContext = avformat_alloc_context();
                 stream->SetPosition(0);
                 openRet = avformat_open_input(&this->formatContext, uri, NULL, NULL);
@@ -489,7 +464,6 @@ bool FfmpegDecoder::Open(hcnau::core::sdk::IDataStream *stream) {
                     std::string err = "direct open also failed: " + getAvError(openRet);
                     fprintf(stderr, "[ffmpegdecoder] %s\n", err.c_str());
                     ::debug->Error(TAG, err.c_str());
-                    /* formatContext is freed by avformat_open_input on failure */
                     this->formatContext = nullptr;
                     goto reset_and_fail;
                 }
@@ -651,8 +625,6 @@ bool FfmpegDecoder::ReadSendAndReceivePacket(AVPacket* packet) {
                     return false;
                 }
 
-                /* there may still be pending data in the resampler, go ahead
-                and write to the fifo right now so it doesn't back up */
                 this->DrainResamplerToFifoQueue();
 
                 decodedAtLeastOneFrame = true;
@@ -721,14 +693,6 @@ bool FfmpegDecoder::RefillFifoQueue() {
         int error = av_read_frame(this->formatContext, &packet);
 
         if (error >= 0) {
-            /* note that sometimes decoders seem to return packets that are
-            invalid. this can be observed when playing wav files that have
-            album art metadata, but may happen in other cases. if we detect
-            an invalid packet, simply discard it and get the next one. to make
-            things worse, some decoders (e.g. APE) always return packets in this
-            state. we're missing something, somewhere during codec init probably,
-            but after hours of messing around I can't figure it out. if you
-            are reading this comment and have any ideas, please let me know. */
             if (packet.pos == -1 &&
                 packet.duration <= 1 &&
                 !this->disableInvalidPacketDetection)
@@ -780,8 +744,6 @@ bool FfmpegDecoder::ReadFromFifoAndWriteToBuffer(IBuffer* buffer) {
 }
 
 void FfmpegDecoder::FlushAndFinalizeDecoder() {
-    /* reading from a packet with a null `data` pointer is a "flush" operation,
-    and the decoder will stop accepting new data */
     this->ReadSendAndReceivePacket(nullptr);
 }
 

@@ -21,7 +21,6 @@
 
 #include <stdint.h>
 
-/* flags for id3_read_tags */
 #define ID3_V1	(1 << 0)
 #define ID3_V2	(1 << 1)
 

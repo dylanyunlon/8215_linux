@@ -36,7 +36,7 @@ struct cue_meta {
 };
 
 struct cue_track {
-	char *file;	/* owned by cue_sheet */
+	char *file;
 	double offset;
 	double length;
 	size_t number;

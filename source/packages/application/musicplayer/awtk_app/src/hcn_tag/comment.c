@@ -157,8 +157,6 @@ error:
 	return strtod("NAN", NULL);
 }
 
-/* Return date as an integer in the form YYYYMMDD, for sorting purposes.
- * This function is not year 10000 compliant. */
 int comments_get_date(const struct keyval *comments, const char *key)
 {
 	const char *val;
@@ -171,7 +169,6 @@ int comments_get_date(const struct keyval *comments, const char *key)
 		return -1;
 
 	year = strtol(val, &endptr, 10);
-	/* Looking for a four-digit number */
 	if (year < 1000 || year > 9999)
 		return -1;
 	ival = year * 10000;
@@ -235,11 +232,9 @@ static struct {
 	{ "sourcemedia", "media" },
 	{ "MusicBrainz Track Id", "musicbrainz_trackid" },
 	{ "version", "subtitle" },
-	/* ffmpeg id3 */
 	{ "artist-sort", "artistsort" },
 	{ "TSO2", "albumartistsort" },
 	{ "album-sort", "albumsort" },
-	/* ffmpeg mp4 */
 	{ "sort_artist", "artistsort" },
 	{ "sort_album_artist", "albumartistsort" },
 	{ "sort_album", "albumsort" },
@@ -280,7 +275,6 @@ int comments_add(struct growing_keyvals *c, const char *key, char *val)
 			*slash = 0;
 	}
 
-	/* don't add duplicates */
 	if (keyvals_get_val_growing(c, key)) {
 		free(val);
 		return 0;

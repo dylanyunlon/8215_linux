@@ -21,28 +21,16 @@
 #include <pthread.h>
 #include <sys/stat.h>
 
-/* Define dynamic array type for favorites */
 DARRAY_DEFINE(FavArray, MusicInfo)
 
-/*============================================================================
- * Module state
- *==========================================================================*/
 static struct {
-    FavArray            arr;       /* was: MusicInfo items[128] */
+    FavArray            arr;
     favorite_callback_t callback;
     pthread_mutex_t     mutex;
     bool                inited;
 } s_fav;
 
-/*============================================================================
- * Internal helpers
- *==========================================================================*/
 
-/**
- * Reverse string comparison — matches Android MiscUtils.reverseEquals().
- * Compares from the end of the string, which is faster for filepaths
- * that share long common prefixes (e.g. /mnt/usb0/Music/...).
- */
 static bool reverse_path_equals(const char* a, const char* b) {
     if (a == NULL || b == NULL) return false;
     int la = (int)strlen(a);
@@ -72,10 +60,6 @@ static void notify(favorite_op_t op, const MusicInfo* info, int index) {
     }
 }
 
-/*============================================================================
- * Persistence — simple TSV format
- * Each line: filepath\ttitle\tartist\talbum
- *==========================================================================*/
 
 static void load_from_db(void) {
     FILE* fp = fopen(FAVORITE_DB_PATH, "r");
@@ -92,11 +76,9 @@ static void load_from_db(void) {
         item.media_type = MEDIA_TYPE_MUSIC;
         item.uid = s_fav.arr.count;
 
-        /* Parse: filepath\ttitle\tartist\talbum */
         char* p = line;
         char* tab;
 
-        /* filepath */
         tab = strchr(p, '\t');
         if (tab) {
             *tab = '\0';
@@ -108,7 +90,6 @@ static void load_from_db(void) {
             continue;
         }
 
-        /* title */
         tab = strchr(p, '\t');
         if (tab) {
             *tab = '\0';
@@ -120,7 +101,6 @@ static void load_from_db(void) {
             continue;
         }
 
-        /* artist */
         tab = strchr(p, '\t');
         if (tab) {
             *tab = '\0';
@@ -132,10 +112,8 @@ static void load_from_db(void) {
             continue;
         }
 
-        /* album */
         snprintf(item.album, sizeof(item.album), "%s", p);
 
-        /* Extract filename from filepath */
         const char* slash = strrchr(item.filepath, '/');
         snprintf(item.filename, sizeof(item.filename), "%s",
                  slash ? slash + 1 : item.filepath);
@@ -147,15 +125,12 @@ static void load_from_db(void) {
     printf("[favorite] Loaded %d favorites from DB\n", s_fav.arr.count);
 }
 
-/*============================================================================
- * Public API
- *==========================================================================*/
 
 int favorite_init(favorite_callback_t cb) {
     if (s_fav.inited) return -1;
 
     memset(&s_fav, 0, sizeof(s_fav));
-    FavArray_init(&s_fav.arr, 32);  /* start small, grows as needed */
+    FavArray_init(&s_fav.arr, 32);
     pthread_mutex_init(&s_fav.mutex, NULL);
     s_fav.callback = cb;
 
@@ -179,25 +154,22 @@ bool favorite_add(const MusicInfo* info) {
 
     pthread_mutex_lock(&s_fav.mutex);
 
-    /* Already exists? */
     if (find_by_path(info->filepath) >= 0) {
         pthread_mutex_unlock(&s_fav.mutex);
         return false;
     }
 
-    /* Soft limit warning (Android: MAX_FAVORITE_INFO_THRESHOLD) */
     if (s_fav.arr.count >= FAVORITE_SOFT_LIMIT) {
         pthread_mutex_unlock(&s_fav.mutex);
         notify(FAVORITE_OP_MAX_LIMIT, NULL, -1);
         return false;
     }
 
-    /* Copy into list via darray push (auto-grows if needed) */
     MusicInfo copy = *info;
     copy.uid = s_fav.arr.count;
     if (FavArray_push(&s_fav.arr, &copy) != 0) {
         pthread_mutex_unlock(&s_fav.mutex);
-        return false; /* OOM */
+        return false;
     }
     int idx = s_fav.arr.count - 1;
 
@@ -220,7 +192,6 @@ bool favorite_remove(const char* filepath) {
 
     MusicInfo removed = s_fav.arr.items[idx];
 
-    /* Remove via darray (handles memmove internally) */
     FavArray_remove(&s_fav.arr, idx);
 
     pthread_mutex_unlock(&s_fav.mutex);
@@ -241,22 +212,16 @@ bool favorite_contains(const char* filepath) {
 bool favorite_toggle(const MusicInfo* info) {
     if (!info || info->filepath[0] == '\0') return false;
 
-    /* Issue #22 fix: Hold mutex throughout check+action to prevent TOCTOU race.
-     * If two threads toggle the same track simultaneously, one might add
-     * a duplicate. By holding the lock for the entire operation, the
-     * check-and-modify is atomic. */
     pthread_mutex_lock(&s_fav.mutex);
 
     int idx = find_by_path(info->filepath);
     if (idx >= 0) {
-        /* Already favorited → remove */
         MusicInfo removed = s_fav.arr.items[idx];
         FavArray_remove(&s_fav.arr, idx);
         pthread_mutex_unlock(&s_fav.mutex);
         notify(FAVORITE_OP_REMOVE, &removed, idx);
-        return false;  /* Now un-favorited */
+        return false;
     } else {
-        /* Not favorited → add */
         if (s_fav.arr.count >= FAVORITE_SOFT_LIMIT) {
             pthread_mutex_unlock(&s_fav.mutex);
             notify(FAVORITE_OP_MAX_LIMIT, NULL, -1);
@@ -271,7 +236,7 @@ bool favorite_toggle(const MusicInfo* info) {
         int new_idx = s_fav.arr.count - 1;
         pthread_mutex_unlock(&s_fav.mutex);
         notify(FAVORITE_OP_ADD, info, new_idx);
-        return true;   /* Now favorited */
+        return true;
     }
 }
 
@@ -306,7 +271,6 @@ int favorite_validate(const MusicList* music_list) {
     int removed_count = 0;
     int i = 0;
     while (i < s_fav.arr.count) {
-        /* Check if this favorite's file exists in the scan result */
         bool found = false;
         int j;
         for (j = 0; j < music_list->count; j++) {
@@ -318,10 +282,8 @@ int favorite_validate(const MusicList* music_list) {
         }
 
         if (!found) {
-            /* File no longer exists — remove from favorites */
             FavArray_remove(&s_fav.arr, i);
             removed_count++;
-            /* Don't increment i — re-check the item that shifted into this slot */
         } else {
             i++;
         }

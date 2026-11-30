@@ -50,10 +50,8 @@ class AlsaOut : public hcnau::core::sdk::IOutput {
         AlsaOut();
         virtual ~AlsaOut();
 
-        /* IPlugin */
         const char* Name() override { return "AlsaOut"; }
 
-        /* IOutput */
         void Release() override;
         void Pause() override ;
         void Resume() override;

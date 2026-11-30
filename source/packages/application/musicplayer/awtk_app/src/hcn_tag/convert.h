@@ -19,9 +19,8 @@
 #ifndef HCN_TAG_CONVERT_H
 #define HCN_TAG_CONVERT_H
 
-#include <sys/types.h> /* ssize_t */
+#include <sys/types.h>
 
-/* Returns length of *outbuf in bytes (without closing '\0'), -1 on error. */
 ssize_t convert(const char *inbuf, ssize_t inbuf_size,
 		char **outbuf, ssize_t outbuf_estimate,
 		const char *tocode, const char *fromcode);

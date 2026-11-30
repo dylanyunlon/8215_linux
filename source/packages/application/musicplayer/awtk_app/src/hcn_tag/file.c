@@ -43,7 +43,6 @@ ssize_t read_all(int fd, void *buf, size_t count)
 			return -1;
 		}
 		if (rc == 0) {
-			/* eof */
 			break;
 		}
 		pos += rc;
@@ -84,7 +83,6 @@ char *mmap_file(const char *filename, ssize_t *size)
 	if (fstat(fd, &st) == -1)
 		goto close_err;
 
-	/* can't mmap empty files */
 	buf = NULL;
 	if (st.st_size) {
 		buf = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
