@@ -1,7 +1,3 @@
-/**
- * @file ui_shared_apps.c
- * @brief Registration and lifecycle for apps shared by both UI variants.
- */
 
 #include "ui_shared_apps.h"
 #include "displayfocusmanager.h"
@@ -19,7 +15,7 @@
 #endif
 
 #ifdef HCN_APP_HAVE_MUSIC
-#include "music_adapter.h"
+#include "music_logic.h"
 #include "frameworks/music_focus.h"
 #include "screens/ui_Music.h"
 #include <stdio.h>
@@ -132,12 +128,11 @@ int hcn_ui_shared_apps_init(void)
     bt_focus_adapter_init();
 #endif
 #ifdef HCN_APP_HAVE_MUSIC
-    /* hooks run on the GUI thread, in this order: audio focus first, then the screen */
     music_focus_init();
-    music_adapter_add_event_hook(music_focus_on_app_event);
-    music_adapter_add_event_hook(ui_Music_on_app_event);
-    if (music_adapter_init() != 0) {
-        fprintf(stderr, "[ui] music adapter init failed, music screen stays empty\n");
+    music_logic_add_listener(music_focus_on_event);
+    music_logic_add_listener(ui_Music_on_event);
+    if (music_logic_open() != 0) {
+        fprintf(stderr, "[ui] music logic open failed, music screen stays empty\n");
     }
 #endif
     return APP_OK;
@@ -181,8 +176,8 @@ void hcn_ui_shared_apps_open_music(void)
 void hcn_ui_shared_apps_deinit(void)
 {
 #ifdef HCN_APP_HAVE_MUSIC
-    music_adapter_deinit();
-    music_adapter_clear_event_hooks();
+    music_logic_close();
+    music_logic_clear_listeners();
     music_focus_deinit();
 #endif
 #ifdef HCN_APP_HAVE_BT

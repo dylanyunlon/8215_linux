@@ -1,4 +1,5 @@
 #include "music_focus.h"
+#include "music_logic.h"
 #include "audiofocusmanager.h"
 #include "app_common.h"
 #include "lvgl/lvgl.h"
@@ -20,7 +21,7 @@ static bool s_inited;
 static bool s_held;
 static bool s_paused_by_focus;
 static bool s_policy_started;
-static PlayerState s_state = PLAYER_STATE_IDLE;
+static hcn_music_state_t s_state = HCN_MUSIC_ST_IDLE;
 static lv_timer_t *s_release_timer;
 
 static void set_policy(bool started)
@@ -61,7 +62,7 @@ static void on_release_timer(lv_timer_t *t)
 {
     (void)t;
     s_release_timer = NULL;
-    if (s_state == PLAYER_STATE_STOPPED || s_state == PLAYER_STATE_IDLE) release_focus_now();
+    if (s_state == HCN_MUSIC_ST_STOPPED || s_state == HCN_MUSIC_ST_IDLE) release_focus_now();
 }
 
 static void schedule_release(void)
@@ -97,22 +98,22 @@ static void on_focus_changed(const audio_focus_change_info_t *info, void *user_d
         set_policy(true);
         if (s_paused_by_focus) {
             s_paused_by_focus = false;
-            music_app_resume();
+            hcn_music_resume(music_logic_handle());
             MUSIC_FOCUS_LOG("resumed after focus grant");
         }
         break;
     case FOCUS_LOST_TRANSIENT:
     case FOCUS_LOST_TRANSIENT_MAY_DUCK:
         set_policy(false);
-        if (s_state == PLAYER_STATE_PLAYING || music_app_get_state()->player_state == PLAYER_STATE_PLAYING) {
-            music_app_pause();
+        if (s_state == HCN_MUSIC_ST_PLAYING || music_logic_status()->state == HCN_MUSIC_ST_PLAYING) {
+            hcn_music_pause(music_logic_handle());
             s_paused_by_focus = true;
             MUSIC_FOCUS_LOG("paused by transient focus loss");
         }
         break;
     case FOCUS_LOST:
         set_policy(false);
-        if (s_state == PLAYER_STATE_PLAYING || music_app_get_state()->player_state == PLAYER_STATE_PLAYING) music_app_pause();
+        if (s_state == HCN_MUSIC_ST_PLAYING || music_logic_status()->state == HCN_MUSIC_ST_PLAYING) hcn_music_pause(music_logic_handle());
         s_held = false;
         s_paused_by_focus = false;
         MUSIC_FOCUS_LOG("lost permanently");
@@ -126,7 +127,7 @@ int music_focus_init(void)
 {
     if (s_inited) return 0;
     s_held = s_paused_by_focus = s_policy_started = false;
-    s_state = PLAYER_STATE_IDLE;
+    s_state = HCN_MUSIC_ST_IDLE;
     audiofocusmanager_register_focus_callback(MUSIC_FOCUS_ID, on_focus_changed, NULL);
     s_inited = true;
     return 0;
@@ -140,18 +141,18 @@ void music_focus_deinit(void)
     s_inited = false;
 }
 
-void music_focus_on_app_event(music_app_event_t event, void *param)
+void music_focus_on_event(hcn_music_event_t event, int32_t arg)
 {
-    PlayerState st;
-    if (!s_inited || event != APP_EVENT_STATE_CHANGED) return;
-    st = (PlayerState)(param ? *(int *)param : 0);
+    hcn_music_state_t st;
+    if (!s_inited || event != HCN_MUSIC_EV_STATE) return;
+    st = (hcn_music_state_t)arg;
     s_state = st;
-    if (st == PLAYER_STATE_PLAYING) {
+    if (st == HCN_MUSIC_ST_PLAYING) {
         if (!request_focus()) {
-            music_app_pause();
+            hcn_music_pause(music_logic_handle());
             s_paused_by_focus = s_held;
         }
-    } else if (st == PLAYER_STATE_STOPPED || st == PLAYER_STATE_IDLE) {
+    } else if (st == HCN_MUSIC_ST_STOPPED || st == HCN_MUSIC_ST_IDLE) {
         schedule_release();
     }
 }

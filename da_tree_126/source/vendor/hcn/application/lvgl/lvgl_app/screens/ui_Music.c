@@ -3,7 +3,7 @@
 #include "ui_Music_cf.h"
 #include "music_art.h"
 #include "music_search.h"
-#include "favorite_manager.h"
+#include "music_logic.h"
 #include "displayfocusmanager.h"
 
 #include <stdio.h>
@@ -23,6 +23,7 @@
 #define LIST_H 408
 #define SEARCH_BAR_H 48
 #define KB_H 206
+#define SEEK_STEP_MS 5000
 
 typedef enum { TAB_ALL = 0, TAB_FAV, TAB_FOLDER, TAB_ALBUM, TAB_ARTIST, TAB_SEARCH, TAB_COUNT } tab_t;
 
@@ -35,8 +36,8 @@ typedef enum { RK_TRACK, RK_ENTRY, RK_BACK } rowkind_t;
 typedef struct {
     rowkind_t kind;
     char lead[16];
-    char title[MUSIC_MAX_TAG_LEN + 8];
-    char sub[2 * MUSIC_MAX_TAG_LEN + 8];
+    char title[HCN_MUSIC_TAG_MAX + 8];
+    char sub[2 * HCN_MUSIC_TAG_MAX + 8];
     char dur[16];
     bool current, fav;
 } rowdata_t;
@@ -49,7 +50,7 @@ typedef struct {
 static struct {
     lv_obj_t *scr;
     lv_obj_t *backdrop, *dim, *left_panel;
-    lv_obj_t *src_label, *dev_chip[MAX_STORAGE_DEVICES], *dev_chip_lbl[MAX_STORAGE_DEVICES];
+    lv_obj_t *src_label, *dev_chip[HCN_MUSIC_MAX_DEVICES], *dev_chip_lbl[HCN_MUSIC_MAX_DEVICES];
     lv_obj_t *cover, *cover_ph, *lyr_pill, *lyr_pill_lbl, *cf_pill, *cf_pill_lbl, *title, *sub, *slider, *t_cur, *t_total;
     lv_obj_t *btn_fav, *btn_play, *btn_mode, *mode_one;
     lv_obj_t *play_icon, *fav_icon, *mode_icon;
@@ -60,17 +61,20 @@ static struct {
     lv_obj_t *vlist, *vspacer, *lyrics, *fade_top, *fade_bot, *empty;
     lv_obj_t *ta, *kb, *btn_clear, *search_count;
     bool kb_visible;
-    const MusicInfo *search_res[MUSIC_SEARCH_MAX];
+    int search_res[MUSIC_SEARCH_MAX];
+    hcn_music_query_t *all_q;
+    hcn_music_query_t *all_full_q;
+    hcn_music_query_t *list_q;
+    char group_name[HCN_MUSIC_TAG_MAX];
     int search_n;
     bool search_trunc;
     row_t rows[ROW_POOL];
     tab_t tab;
     lmode_t lmode;
     pane_t pane;
-    int group_idx;
     bool group_is_artist;
     int lrc_cur;
-    const lrc_data_t *lrc_shown;
+    hcn_music_lyrics_t *lrc_shown;
     int lrc_n;
     lv_obj_t *lrc_lbl[MAX_LYRIC_LABELS];
 } S;
@@ -111,16 +115,22 @@ static void fmt_time(char *buf, size_t n, int ms)
 
 static const char *safe_str(const char *s, const char *fallback) { return (s && s[0]) ? s : fallback; }
 
-static const char *title_of(const MusicInfo *mi, char *buf, size_t n)
+static const char *base_name(const char *path)
 {
-    if (mi->title[0]) return mi->title;
-    snprintf(buf, n, "%s", safe_str(mi->filename, "未知歌曲"));
+    const char *s = path ? strrchr(path, '/') : NULL;
+    return s ? s + 1 : (path ? path : "");
+}
+
+static const char *title_of(const hcn_music_track_t *t, char *buf, size_t n)
+{
+    if (t->title[0]) return t->title;
+    snprintf(buf, n, "%s", safe_str(base_name(t->path), "未知歌曲"));
     return buf;
 }
 
-static void sub_of(const MusicInfo *mi, char *buf, size_t n)
+static void sub_of(const hcn_music_track_t *t, char *buf, size_t n)
 {
-    snprintf(buf, n, "%s · %s", safe_str(mi->artist, "未知艺术家"), safe_str(mi->album, "未知专辑"));
+    snprintf(buf, n, "%s · %s", safe_str(t->artist, "未知艺术家"), safe_str(t->album, "未知专辑"));
 }
 
 static void press_style(lv_obj_t *o, lv_color_t pressed_bg)
@@ -132,13 +142,13 @@ static void press_style(lv_obj_t *o, lv_color_t pressed_bg)
 
 static bool is_current_path(const char *path)
 {
-    const music_app_state_t *st = music_app_get_state();
-    return st->current_info && path && strcmp(st->current_info->filepath, path) == 0;
+    const hcn_music_status_t *st = music_logic_status();
+    return st->track.path[0] && path && strcmp(st->track.path, path) == 0;
 }
 
 static bool sub_playlist_active(void)
 {
-    return music_app_get_state()->playlist_type != PLAYLIST_TYPE_DEVICE;
+    return music_logic_status()->queue_kind != HCN_MUSIC_QUEUE_DEVICE;
 }
 
 static int header_rows(void)
@@ -148,25 +158,62 @@ static int header_rows(void)
     return 0;
 }
 
-static const music_group_t *group_at(bool artist, int idx, int *n_out)
+static bool group_get(bool artist, int idx, hcn_music_group_t *out)
 {
-    const music_group_t *g = NULL;
-    int n = 0;
-    if (artist) music_app_get_artist_list(&g, &n); else music_app_get_album_list(&g, &n);
-    if (n_out) *n_out = n;
-    return (g && idx >= 0 && idx < n) ? &g[idx] : NULL;
+    return music_logic_is_open() && idx >= 0 &&
+           hcn_music_group_range(music_logic_handle(), artist ? HCN_MUSIC_GROUP_ARTIST : HCN_MUSIC_GROUP_ALBUM,
+                                 HCN_MUSIC_DEVICE_ANY, idx, 1, out) == 1;
+}
+
+static int group_total(hcn_music_group_kind_t kind)
+{
+    int n = music_logic_is_open() ? hcn_music_group_count(music_logic_handle(), kind, HCN_MUSIC_DEVICE_ANY) : 0;
+    return n > 0 ? n : 0;
+}
+
+static void list_q_close(void)
+{
+    hcn_music_query_close(S.list_q);
+    S.list_q = NULL;
+}
+
+static void list_q_refresh(void)
+{
+    hcn_music_scope_t scope;
+    const char *key = NULL;
+    list_q_close();
+    if (!music_logic_is_open()) return;
+    if (S.lmode == LM_FAV) scope = HCN_MUSIC_SCOPE_FAVORITES;
+    else if (S.lmode == LM_GROUP) { scope = S.group_is_artist ? HCN_MUSIC_SCOPE_ARTIST : HCN_MUSIC_SCOPE_ALBUM; key = S.group_name; }
+    else return;
+    if (hcn_music_query_open(music_logic_handle(), scope, key, HCN_MUSIC_DEVICE_ANY, 0, &S.list_q) != HCN_MUSIC_OK) S.list_q = NULL;
+}
+
+static void all_q_close(void)
+{
+    hcn_music_query_close(S.all_q);
+    S.all_q = NULL;
+    hcn_music_query_close(S.all_full_q);
+    S.all_full_q = NULL;
+}
+
+static void all_q_refresh(void)
+{
+    all_q_close();
+    if (!music_logic_is_open()) return;
+    if (hcn_music_query_open(music_logic_handle(), HCN_MUSIC_SCOPE_ALL, NULL, HCN_MUSIC_DEVICE_ANY, HCN_MUSIC_QUERY_LIGHT, &S.all_q) != HCN_MUSIC_OK) S.all_q = NULL;
+    if (hcn_music_query_open(music_logic_handle(), HCN_MUSIC_SCOPE_ALL, NULL, HCN_MUSIC_DEVICE_ANY, 0, &S.all_full_q) != HCN_MUSIC_OK) S.all_full_q = NULL;
 }
 
 static int data_count(void)
 {
-    int n = 0;
     switch (S.lmode) {
-    case LM_TRACKS:  return music_app_get_playlist_count();
-    case LM_FAV:     music_app_get_favorite_list(&n); return n;
-    case LM_FOLDERS: { const char **f = NULL; music_app_get_folder_list(&f, &n); return n; }
-    case LM_ALBUMS:  group_at(false, 0, &n); return n;
-    case LM_ARTISTS: group_at(true, 0, &n); return n;
-    case LM_GROUP:   { const music_group_t *g = group_at(S.group_is_artist, S.group_idx, NULL); return g ? g->items.count : 0; }
+    case LM_TRACKS:  return music_logic_status()->count;
+    case LM_FAV:     return S.list_q ? hcn_music_query_count(S.list_q) : 0;
+    case LM_FOLDERS: return group_total(HCN_MUSIC_GROUP_FOLDER);
+    case LM_ALBUMS:  return group_total(HCN_MUSIC_GROUP_ALBUM);
+    case LM_ARTISTS: return group_total(HCN_MUSIC_GROUP_ARTIST);
+    case LM_GROUP:   return S.list_q ? hcn_music_query_count(S.list_q) : 0;
     case LM_SEARCH:  return S.search_n;
     }
     return 0;
@@ -174,14 +221,14 @@ static int data_count(void)
 
 static int list_count(void) { return data_count() + header_rows(); }
 
-static void fill_track(rowdata_t *rd, const MusicInfo *mi, int number)
+static void fill_track(rowdata_t *rd, const hcn_music_track_t *t, int number)
 {
     rd->kind = RK_TRACK;
-    snprintf(rd->title, sizeof rd->title, "%s", mi->title[0] ? mi->title : safe_str(mi->filename, "未知歌曲"));
-    snprintf(rd->sub, sizeof rd->sub, "%s · %s", safe_str(mi->artist, "未知艺术家"), safe_str(mi->album, "未知专辑"));
-    if (mi->duration_ms > 0) fmt_time(rd->dur, sizeof rd->dur, mi->duration_ms);
-    rd->current = is_current_path(mi->filepath);
-    rd->fav = favorite_contains(mi->filepath);
+    snprintf(rd->title, sizeof rd->title, "%s", t->title[0] ? t->title : safe_str(base_name(t->path), "未知歌曲"));
+    snprintf(rd->sub, sizeof rd->sub, "%s · %s", safe_str(t->artist, "未知艺术家"), safe_str(t->album, "未知专辑"));
+    if (t->duration_ms > 0) fmt_time(rd->dur, sizeof rd->dur, t->duration_ms);
+    rd->current = is_current_path(t->path);
+    rd->fav = (t->flags & HCN_MUSIC_TRK_FAVORITE) != 0;
     if (rd->current) snprintf(rd->lead, sizeof rd->lead, "%s", LV_SYMBOL_PLAY);
     else snprintf(rd->lead, sizeof rd->lead, "%d", number);
 }
@@ -189,15 +236,16 @@ static void fill_track(rowdata_t *rd, const MusicInfo *mi, int number)
 static bool row_fill(int row, rowdata_t *rd)
 {
     int hdr = header_rows(), i = row - hdr;
+    hcn_music_track_t t;
+    hcn_music_group_t g;
     memset(rd, 0, sizeof *rd);
-    if (row < 0) return false;
+    if (row < 0 || !music_logic_is_open()) return false;
 
     if (row < hdr) {
         rd->kind = RK_BACK;
         snprintf(rd->lead, sizeof rd->lead, "%s", LV_SYMBOL_LEFT);
         if (S.lmode == LM_GROUP) {
-            const music_group_t *g = group_at(S.group_is_artist, S.group_idx, NULL);
-            snprintf(rd->title, sizeof rd->title, "%s", g ? safe_str(g->key, "未知") : "");
+            snprintf(rd->title, sizeof rd->title, "%s", S.list_q ? safe_str(S.group_name, "未知") : "");
             snprintf(rd->sub, sizeof rd->sub, "返回%s列表", S.group_is_artist ? "歌手" : "专辑");
         } else {
             snprintf(rd->title, sizeof rd->title, "正在播放筛选列表");
@@ -206,41 +254,37 @@ static bool row_fill(int row, rowdata_t *rd)
         return true;
     }
     switch (S.lmode) {
-    case LM_TRACKS: { const MusicInfo *mi = music_app_get_track_info(i); if (!mi) return false; fill_track(rd, mi, i + 1); return true; }
-    case LM_FAV: {
-        int n = 0; const MusicInfo *f = music_app_get_favorite_list(&n);
-        if (!f || i >= n) return false;
-        fill_track(rd, &f[i], i + 1); return true;
-    }
+    case LM_TRACKS:
+        if (hcn_music_query_get(music_logic_queue(), i, &t) != HCN_MUSIC_OK) return false;
+        fill_track(rd, &t, i + 1); return true;
+    case LM_FAV:
+        if (!S.list_q || hcn_music_query_get(S.list_q, i, &t) != HCN_MUSIC_OK) return false;
+        fill_track(rd, &t, i + 1); return true;
     case LM_FOLDERS: {
-        const char **f = NULL; int n = 0; const char *slash, *name;
-        music_app_get_folder_list(&f, &n);
-        if (!f || i >= n || !f[i]) return false;
+        const char *slash, *name;
+        if (hcn_music_group_range(music_logic_handle(), HCN_MUSIC_GROUP_FOLDER, HCN_MUSIC_DEVICE_ANY, i, 1, &g) != 1) return false;
         rd->kind = RK_ENTRY;
-        slash = strrchr(f[i], '/'); name = (slash && slash[1]) ? slash + 1 : f[i];
+        slash = strrchr(g.name, '/'); name = (slash && slash[1]) ? slash + 1 : g.name;
         snprintf(rd->lead, sizeof rd->lead, "%s", LV_SYMBOL_DIRECTORY);
         snprintf(rd->title, sizeof rd->title, "%s", name);
-        snprintf(rd->sub, sizeof rd->sub, "%s", f[i]);
+        snprintf(rd->sub, sizeof rd->sub, "%s", g.name);
         return true;
     }
     case LM_ALBUMS:
-    case LM_ARTISTS: {
-        const music_group_t *g = group_at(S.lmode == LM_ARTISTS, i, NULL);
-        if (!g) return false;
+    case LM_ARTISTS:
+        if (!group_get(S.lmode == LM_ARTISTS, i, &g)) return false;
         rd->kind = RK_ENTRY;
         snprintf(rd->lead, sizeof rd->lead, "%s", LV_SYMBOL_AUDIO);
-        snprintf(rd->title, sizeof rd->title, "%s", safe_str(g->key, "未知"));
-        snprintf(rd->sub, sizeof rd->sub, "%d 首", g->items.count);
+        snprintf(rd->title, sizeof rd->title, "%s", safe_str(g.name, "未知"));
+        snprintf(rd->sub, sizeof rd->sub, "%d 首", g.track_count);
         return true;
-    }
-    case LM_GROUP: {
-        const music_group_t *g = group_at(S.group_is_artist, S.group_idx, NULL);
-        if (!g || i >= g->items.count || !g->items.items[i]) return false;
-        fill_track(rd, g->items.items[i], i + 1); return true;
-    }
+    case LM_GROUP:
+        if (!S.list_q || hcn_music_query_get(S.list_q, i, &t) != HCN_MUSIC_OK) return false;
+        fill_track(rd, &t, i + 1); return true;
     case LM_SEARCH:
-        if (i < 0 || i >= S.search_n) return false;
-        fill_track(rd, S.search_res[i], i + 1); return true;
+        if (i < 0 || i >= S.search_n || !S.all_full_q) return false;
+        if (hcn_music_query_get(S.all_full_q, S.search_res[i], &t) != HCN_MUSIC_OK) return false;
+        fill_track(rd, &t, i + 1); return true;
     }
     return false;
 }
@@ -301,57 +345,49 @@ static void on_row_clicked(lv_event_t *e)
 {
     row_t *r = (row_t *)lv_event_get_user_data(e);
     int hdr = header_rows(), i;
-    if (!r || r->bound < 0) return;
+    hcn_music_t *h = music_logic_handle();
+    if (!r || r->bound < 0 || !h) return;
     i = r->bound - hdr;
 
     if (r->bound < hdr) {
         if (S.lmode == LM_GROUP) set_lmode(S.group_is_artist ? LM_ARTISTS : LM_ALBUMS, true);
-        else { music_app_restore_full_playlist(); vlist_reload(true); sync_status(); }
+        else { hcn_music_queue_restore(h); vlist_reload(true); sync_status(); }
         return;
     }
     switch (S.lmode) {
-    case LM_TRACKS: music_app_safe_play(i); break;
-    case LM_FAV: {
-        int n = 0, total, k;
-        const MusicInfo *f = music_app_get_favorite_list(&n);
-        char path[MUSIC_MAX_PATH_LEN];
-        if (!f || i < 0 || i >= n) break;
-        snprintf(path, sizeof path, "%s", f[i].filepath);
-        music_app_restore_full_playlist();
-        total = music_app_get_playlist_count();
-        for (k = 0; k < total; k++) {
-            const MusicInfo *p = music_app_get_track_info(k);
-            if (p && strcmp(p->filepath, path) == 0) { music_app_safe_play(k); break; }
-        }
+    case LM_TRACKS: hcn_music_play(h, i); break;
+    case LM_FAV:
+        if (S.list_q) hcn_music_play_query(h, S.list_q, i);
         break;
-    }
     case LM_FOLDERS: {
-        const char **f = NULL; int n = 0;
-        music_app_get_folder_list(&f, &n);
-        if (f && i >= 0 && i < n && f[i]) { music_app_play_folder(f[i]); S.tab = TAB_ALL; set_lmode(LM_TRACKS, true); }
+        hcn_music_group_t g;
+        hcn_music_query_t *fq = NULL;
+        if (i >= 0 && hcn_music_group_range(h, HCN_MUSIC_GROUP_FOLDER, HCN_MUSIC_DEVICE_ANY, i, 1, &g) == 1) {
+            if (hcn_music_query_open(h, HCN_MUSIC_SCOPE_FOLDER, g.name, HCN_MUSIC_DEVICE_ANY, 0, &fq) == HCN_MUSIC_OK) {
+                hcn_music_play_query(h, fq, 0);
+                hcn_music_query_close(fq);
+            }
+            S.tab = TAB_ALL;
+            set_lmode(LM_TRACKS, true);
+        }
         break;
     }
     case LM_ALBUMS:
-    case LM_ARTISTS:
+    case LM_ARTISTS: {
+        hcn_music_group_t g;
         S.group_is_artist = (S.lmode == LM_ARTISTS);
-        S.group_idx = i;
-        set_lmode(LM_GROUP, true);
-        break;
-    case LM_GROUP: {
-        const music_group_t *g = group_at(S.group_is_artist, S.group_idx, NULL);
-        if (g) music_app_play_group(g, i);
-        break;
-    }
-    case LM_SEARCH: {
-        const MusicInfo *mi = (i >= 0 && i < S.search_n) ? S.search_res[i] : NULL;
-        const storage_device_state_t *dev = music_app_get_device(music_app_get_state()->current_device_idx);
-        if (mi && dev && dev->music_list && mi >= dev->music_list->items && mi < dev->music_list->items + dev->music_list->count) {
-            int idx = (int)(mi - dev->music_list->items);
-            music_app_restore_full_playlist();
-            music_app_safe_play(idx);
+        if (group_get(S.group_is_artist, i, &g)) {
+            snprintf(S.group_name, sizeof S.group_name, "%s", g.name);
+            set_lmode(LM_GROUP, true);
         }
         break;
     }
+    case LM_GROUP:
+        if (S.list_q) hcn_music_play_query(h, S.list_q, i);
+        break;
+    case LM_SEARCH:
+        if (i >= 0 && i < S.search_n && S.all_full_q) hcn_music_play_query(h, S.all_full_q, S.search_res[i]);
+        break;
     }
 }
 
@@ -438,12 +474,17 @@ static void cover_clear(void)
 
 static void cover_sync(void)
 {
-    const uint8_t *data = NULL;
-    int size = 0;
+    uint8_t *data = NULL;
+    size_t size = 0;
+    const hcn_music_status_t *st = music_logic_status();
 
     cover_clear();
-    if (!S.cover || music_app_get_album_art(&data, &size) != 0 || !data || size <= 0) return;
-    S.cover_img = music_art_decode(data, size, COVER_PX, 0);
+    if (!S.cover || !st->track.path[0] || hcn_music_get_art(st->track.path, &data, &size, NULL) != HCN_MUSIC_OK || !data || size == 0) {
+        hcn_music_free(data);
+        return;
+    }
+    S.cover_img = music_art_decode(data, (int)size, COVER_PX, 0);
+    hcn_music_free(data);
     if (!S.cover_img) return;
     lv_image_set_src(S.cover, &S.cover_img->dsc);
     lv_obj_remove_flag(S.cover, LV_OBJ_FLAG_HIDDEN);
@@ -465,23 +506,30 @@ static void lyrics_clear(void)
     lv_obj_clean(S.lyrics);
     S.lrc_n = 0;
     S.lrc_cur = -1;
+    hcn_music_lyrics_close(S.lrc_shown);
     S.lrc_shown = NULL;
 }
 
 static void lyrics_rebuild(void)
 {
-    const lrc_data_t *lrc = music_app_get_lyrics();
+    const hcn_music_status_t *st = music_logic_status();
+    hcn_music_lyrics_t *lrc = st->track.path[0] ? hcn_music_lyrics_open(st->track.path) : NULL;
+    int total = lrc ? hcn_music_lyrics_count(lrc) : 0;
     lyrics_clear();
-    if (!lrc || lrc->count <= 0) {
+    if (total <= 0) {
         lv_obj_t *l = label(S.lyrics, F_BODY, C_MUTED, "暂无歌词");
+        hcn_music_lyrics_close(lrc);
         lv_obj_set_width(l, 500);
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_pad_top(l, 150, 0);
         return;
     }
     S.lrc_shown = lrc;
-    for (int i = 0; i < lrc->count && i < MAX_LYRIC_LABELS; i++) {
-        lv_obj_t *l = label(S.lyrics, F_BODY, C_MUTED, lrc->lines[i].text[0] ? lrc->lines[i].text : " ");
+    for (int i = 0; i < total && i < MAX_LYRIC_LABELS; i++) {
+        const char *txt = "";
+        lv_obj_t *l;
+        hcn_music_lyrics_line(lrc, i, NULL, &txt);
+        l = label(S.lyrics, F_BODY, C_MUTED, (txt && txt[0]) ? txt : " ");
         lv_obj_set_width(l, 500);
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_pad_ver(l, 12, 0);
@@ -496,7 +544,7 @@ static void lyrics_seek(int pos_ms)
 {
     int line;
     if (!S.lrc_shown || S.lrc_n == 0) return;
-    line = music_app_get_lyrics_line(pos_ms);
+    line = hcn_music_lyrics_find(S.lrc_shown, pos_ms);
     if (line < 0 || line >= S.lrc_n || line == S.lrc_cur) return;
     if (S.lrc_cur >= 0 && S.lrc_cur < S.lrc_n) lyric_line_style(S.lrc_lbl[S.lrc_cur], false);
     S.lrc_cur = line;
@@ -511,57 +559,59 @@ static void lyrics_seek(int pos_ms)
 
 static void sync_play_state(void)
 {
-    const music_app_state_t *st = music_app_get_state();
-    lv_label_set_text(S.play_icon, st->player_state == PLAYER_STATE_PLAYING ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+    const hcn_music_status_t *st = music_logic_status();
+    lv_label_set_text(S.play_icon, st->state == HCN_MUSIC_ST_PLAYING ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
 }
 
 static void sync_mode(void)
 {
     static const char *icons[] = {LV_SYMBOL_LIST, LV_SYMBOL_LOOP, LV_SYMBOL_LOOP, LV_SYMBOL_SHUFFLE};
-    PlayMode m = music_app_get_state()->play_mode;
-    lv_label_set_text(S.mode_icon, icons[(int)m & 3]);
-    lv_obj_set_style_text_color(S.mode_icon, m == PLAY_MODE_SEQUENTIAL ? C_MUTED : C_ACCENT, 0);
-    if (m == PLAY_MODE_REPEAT_ONE) lv_obj_remove_flag(S.mode_one, LV_OBJ_FLAG_HIDDEN);
+    int m = music_logic_status()->mode;
+    lv_label_set_text(S.mode_icon, icons[m & 3]);
+    lv_obj_set_style_text_color(S.mode_icon, m == HCN_MUSIC_MODE_SEQUENCE ? C_MUTED : C_ACCENT, 0);
+    if (m == HCN_MUSIC_MODE_LOOP_ONE) lv_obj_remove_flag(S.mode_one, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(S.mode_one, LV_OBJ_FLAG_HIDDEN);
 }
 
 static void sync_fav(void)
 {
-    bool fav = music_app_get_state()->current_info && music_app_is_favorite();
+    const hcn_music_status_t *st = music_logic_status();
+    bool fav = st->track.path[0] && (st->track.flags & HCN_MUSIC_TRK_FAVORITE);
     lv_label_set_text(S.fav_icon, fav ? "♥" : "♡");
     lv_obj_set_style_text_color(S.fav_icon, fav ? C_ACCENT : C_MUTED, 0);
 }
 
 static void sync_position(void)
 {
-    const music_app_state_t *st = music_app_get_state();
+    const hcn_music_status_t *st = music_logic_status();
     char b[16];
     if (S.dragging) return;
-    if (st->current_duration_ms > 0) lv_slider_set_range(S.slider, 0, st->current_duration_ms);
-    lv_slider_set_value(S.slider, st->current_position_ms, LV_ANIM_OFF);
-    fmt_time(b, sizeof b, st->current_position_ms);
+    if (st->duration_ms > 0) lv_slider_set_range(S.slider, 0, st->duration_ms);
+    lv_slider_set_value(S.slider, st->position_ms, LV_ANIM_OFF);
+    fmt_time(b, sizeof b, st->position_ms);
     lv_label_set_text(S.t_cur, b);
-    fmt_time(b, sizeof b, st->current_duration_ms);
+    fmt_time(b, sizeof b, st->duration_ms);
     lv_label_set_text(S.t_total, b);
-    lyrics_seek(st->current_position_ms);
+    lyrics_seek(st->position_ms);
 }
 
 static void sync_pane(void);
 
 static void sync_meta(void)
 {
-    const music_app_state_t *st = music_app_get_state();
-    char tb[MUSIC_MAX_TAG_LEN + 8], sb[2 * MUSIC_MAX_TAG_LEN + 8];
+    const hcn_music_status_t *st = music_logic_status();
+    char tb[HCN_MUSIC_TAG_MAX + 8], sb[2 * HCN_MUSIC_TAG_MAX + 8];
     bool had_pane = (S.pane != PANE_LIST);
-    if (st->current_info) {
-        lv_label_set_text(S.title, title_of(st->current_info, tb, sizeof tb));
-        sub_of(st->current_info, sb, sizeof sb);
+    bool has = st->track.path[0] != 0;
+    if (has) {
+        lv_label_set_text(S.title, title_of(&st->track, tb, sizeof tb));
+        sub_of(&st->track, sb, sizeof sb);
         lv_label_set_text(S.sub, sb);
     } else {
         lv_label_set_text(S.title, "未在播放");
         lv_label_set_text(S.sub, "选择右侧歌曲开始播放");
     }
-    if (st->current_info) { lv_obj_remove_flag(S.lyr_pill, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(S.cf_pill, LV_OBJ_FLAG_HIDDEN); }
+    if (has) { lv_obj_remove_flag(S.lyr_pill, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(S.cf_pill, LV_OBJ_FLAG_HIDDEN); }
     else { lv_obj_add_flag(S.lyr_pill, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(S.cf_pill, LV_OBJ_FLAG_HIDDEN); S.pane = PANE_LIST; }
     cover_sync();
     lyrics_rebuild();
@@ -572,35 +622,35 @@ static void sync_meta(void)
 
 static void on_dev_chip(lv_event_t *e)
 {
-    music_app_switch_device((int)(intptr_t)lv_event_get_user_data(e));
+    hcn_music_device_select(music_logic_handle(), (int32_t)(intptr_t)lv_event_get_user_data(e));
 }
 
 static void sync_devices(void)
 {
-    const music_app_state_t *st = music_app_get_state();
-    int total = music_app_get_device_count(), mounted = 0, idx[MAX_STORAGE_DEVICES], i, w, x;
-    for (i = 0; i < total && i < MAX_STORAGE_DEVICES; i++) {
-        const storage_device_state_t *d = music_app_get_device(i);
-        if (d && d->mounted) idx[mounted++] = i;
+    const hcn_music_status_t *st = music_logic_status();
+    int total = music_logic_device_count(), mounted = 0, idx[HCN_MUSIC_MAX_DEVICES], i, w, x;
+    hcn_music_device_t d;
+    for (i = 0; i < total && i < HCN_MUSIC_MAX_DEVICES; i++) {
+        if (music_logic_device(i, &d)) idx[mounted++] = i;
     }
     if (mounted < 2) {
-        for (i = 0; i < MAX_STORAGE_DEVICES; i++) lv_obj_add_flag(S.dev_chip[i], LV_OBJ_FLAG_HIDDEN);
+        for (i = 0; i < HCN_MUSIC_MAX_DEVICES; i++) lv_obj_add_flag(S.dev_chip[i], LV_OBJ_FLAG_HIDDEN);
         lv_obj_remove_flag(S.src_label, LV_OBJ_FLAG_HIDDEN);
         return;
     }
     lv_obj_add_flag(S.src_label, LV_OBJ_FLAG_HIDDEN);
     w = mounted <= 2 ? 200 : 150;
     x = SCR_W - 24 - mounted * (w + 8) + 8;
-    for (i = 0; i < MAX_STORAGE_DEVICES; i++) {
+    for (i = 0; i < HCN_MUSIC_MAX_DEVICES; i++) {
         lv_obj_t *c = S.dev_chip[i];
         if (i >= mounted) { lv_obj_add_flag(c, LV_OBJ_FLAG_HIDDEN); continue; }
+        if (!music_logic_device(idx[i], &d)) { lv_obj_add_flag(c, LV_OBJ_FLAG_HIDDEN); continue; }
         {
-            const storage_device_state_t *d = music_app_get_device(idx[i]);
-            bool cur = idx[i] == st->current_device_idx;
+            bool cur = idx[i] == st->device_id;
             char b[64];
-            int cnt = d->music_list ? d->music_list->count : 0;
-            if (d->scanning) snprintf(b, sizeof b, "%s · 扫描中", d->type == STORAGE_TYPE_SD ? "SD卡" : "U盘");
-            else snprintf(b, sizeof b, "%s · %d 首", d->type == STORAGE_TYPE_SD ? "SD卡" : "U盘", cnt);
+            const char *kind = d.kind == HCN_MUSIC_DEVKIND_SD ? "SD卡" : "U盘";
+            if (d.state == HCN_MUSIC_DEV_SCANNING) snprintf(b, sizeof b, "%s · 扫描中", kind);
+            else snprintf(b, sizeof b, "%s · %d 首", kind, d.track_count);
             lv_label_set_text(S.dev_chip_lbl[i], b);
             lv_obj_set_width(S.dev_chip_lbl[i], w - 24);
             lv_obj_set_style_text_color(S.dev_chip_lbl[i], cur ? C_ACCENT : C_MUTED, 0);
@@ -616,25 +666,27 @@ static void sync_devices(void)
 
 static void sync_status(void)
 {
-    const music_app_state_t *st = music_app_get_state();
-    const storage_device_state_t *dev = music_app_get_device(st->current_device_idx);
+    const hcn_music_status_t *st = music_logic_status();
+    hcn_music_device_t dev;
+    bool have = music_logic_device(st->device_id, &dev);
+    bool scanning = have && dev.state == HCN_MUSIC_DEV_SCANNING;
     int count = data_count();
     char b[96];
     const char *msg = NULL;
 
     sync_devices();
-    if (!dev || !dev->mounted) {
+    if (!have) {
         lv_label_set_text(S.src_label, "未检测到存储设备");
         msg = "未检测到 U 盘或 SD 卡\n请插入存有音乐的存储设备";
     } else {
-        const char *kind = dev->type == STORAGE_TYPE_SD ? "SD卡" : "U盘";
+        const char *kind = dev.kind == HCN_MUSIC_DEVKIND_SD ? "SD卡" : "U盘";
         const char *scope = "";
-        if (st->playlist_type == PLAYLIST_TYPE_FOLDER) scope = " · 文件夹";
-        else if (st->playlist_type == PLAYLIST_TYPE_ALBUM) scope = " · 专辑";
-        else if (st->playlist_type == PLAYLIST_TYPE_ARTIST) scope = " · 歌手";
-        else if (st->playlist_type == PLAYLIST_TYPE_FAVORITE) scope = " · 收藏";
-        if (dev->scanning) snprintf(b, sizeof b, "%s · 正在扫描 %d 首", kind, music_app_get_playlist_count());
-        else snprintf(b, sizeof b, "%s · %d 首%s", kind, music_app_get_playlist_count(), scope);
+        if (st->queue_kind == HCN_MUSIC_QUEUE_FOLDER) scope = " · 文件夹";
+        else if (st->queue_kind == HCN_MUSIC_QUEUE_ALBUM) scope = " · 专辑";
+        else if (st->queue_kind == HCN_MUSIC_QUEUE_ARTIST) scope = " · 歌手";
+        else if (st->queue_kind == HCN_MUSIC_QUEUE_FAVORITES) scope = " · 收藏";
+        if (scanning) snprintf(b, sizeof b, "%s · 正在扫描 %d 首", kind, st->count);
+        else snprintf(b, sizeof b, "%s · %d 首%s", kind, st->count, scope);
         lv_label_set_text(S.src_label, b);
         if (S.lmode == LM_SEARCH) {
             const char *q = lv_textarea_get_text(S.ta);
@@ -643,10 +695,10 @@ static void sync_status(void)
         } else if (count == 0) {
             switch (S.lmode) {
             case LM_FAV:     msg = "还没有收藏的歌曲\n点按 ♡ 收藏当前歌曲"; break;
-            case LM_FOLDERS: msg = dev->scanning ? "正在扫描音乐…" : "没有文件夹"; break;
+            case LM_FOLDERS: msg = scanning ? "正在扫描音乐…" : "没有文件夹"; break;
             case LM_ALBUMS:
-            case LM_ARTISTS: msg = dev->scanning ? "正在扫描音乐…" : "暂无分类信息"; break;
-            default:         msg = dev->scanning ? "正在扫描音乐…" : "没有找到音乐文件"; break;
+            case LM_ARTISTS: msg = scanning ? "正在扫描音乐…" : "暂无分类信息"; break;
+            default:         msg = scanning ? "正在扫描音乐…" : "没有找到音乐文件"; break;
             }
         }
     }
@@ -692,7 +744,7 @@ static void sync_pane(void)
         lv_obj_remove_flag(S.fade_top, LV_OBJ_FLAG_HIDDEN);
         lv_obj_remove_flag(S.fade_bot, LV_OBJ_FLAG_HIDDEN);
         S.lrc_cur = -1;
-        lyrics_seek(music_app_get_state()->current_position_ms);
+        lyrics_seek(music_logic_status()->position_ms);
     } else {
         lv_obj_add_flag(S.lyrics, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(S.fade_top, LV_OBJ_FLAG_HIDDEN);
@@ -723,6 +775,7 @@ static void set_lmode(lmode_t m, bool to_top)
     S.lmode = m;
     S.pane = PANE_LIST;
     if (m != LM_SEARCH) S.kb_visible = false;
+    list_q_refresh();
     vlist_reload(to_top);
     sync_pane();
 }
@@ -730,8 +783,17 @@ static void set_lmode(lmode_t m, bool to_top)
 static void search_update(void)
 {
     const char *q = S.ta ? lv_textarea_get_text(S.ta) : "";
-    S.search_n = music_search_run(q, S.search_res, MUSIC_SEARCH_MAX, &S.search_trunc);
+    if (!S.all_q) all_q_refresh();
+    S.search_n = music_search_run(S.all_q, q, S.search_res, MUSIC_SEARCH_MAX, &S.search_trunc);
     if (S.lmode == LM_SEARCH) { vlist_reload(true); sync_status(); }
+}
+
+static void data_changed(void)
+{
+    all_q_refresh();
+    list_q_refresh();
+    if (S.lmode == LM_GROUP && !S.list_q) S.lmode = S.group_is_artist ? LM_ARTISTS : LM_ALBUMS;
+    search_update();
 }
 
 static void sync_all(void)
@@ -745,27 +807,34 @@ static void sync_all(void)
 }
 
 static void on_back(lv_event_t *e) { LV_UNUSED(e); displayfocusmanager_go_home(); }
-static void on_prev(lv_event_t *e) { LV_UNUSED(e); music_app_safe_prev(); }
-static void on_next(lv_event_t *e) { LV_UNUSED(e); music_app_safe_next(); }
+static void on_prev(lv_event_t *e) { LV_UNUSED(e); hcn_music_prev(music_logic_handle()); }
+static void on_next(lv_event_t *e) { LV_UNUSED(e); hcn_music_next(music_logic_handle()); }
 static void seek_step(bool forward)
 {
     if (lv_tick_elaps(S.last_seek) < SEEK_REPEAT_MS) return;
     S.last_seek = lv_tick_get();
-    if (forward) music_app_seek_forward(MUSIC_APP_SEEK_STEP_MS); else music_app_seek_backward(MUSIC_APP_SEEK_STEP_MS);
+    hcn_music_seek_by(music_logic_handle(), forward ? SEEK_STEP_MS : -SEEK_STEP_MS);
 }
 static void on_prev_hold(lv_event_t *e) { LV_UNUSED(e); seek_step(false); }
 static void on_next_hold(lv_event_t *e) { LV_UNUSED(e); seek_step(true); }
-static void on_mode(lv_event_t *e) { LV_UNUSED(e); music_app_cycle_play_mode(); sync_mode(); }
+static void on_mode(lv_event_t *e)
+{
+    LV_UNUSED(e);
+    hcn_music_set_mode(music_logic_handle(), (hcn_music_mode_t)((music_logic_status()->mode + 1) & 3));
+    sync_mode();
+}
 static void on_fav(lv_event_t *e)
 {
     LV_UNUSED(e);
-    if (music_app_get_state()->current_info) music_app_toggle_favorite();
+    if (music_logic_status()->track.path[0]) hcn_music_toggle_favorite(music_logic_handle());
 }
 static void on_play(lv_event_t *e)
 {
+    const hcn_music_status_t *st;
     LV_UNUSED(e);
-    if (music_app_get_state()->current_info == NULL && music_app_get_playlist_count() > 0) music_app_safe_play(0);
-    else music_app_toggle_play_pause();
+    st = music_logic_status();
+    if (!st->track.path[0] && st->count > 0) hcn_music_play(music_logic_handle(), 0);
+    else hcn_music_toggle(music_logic_handle());
 }
 static void on_tab(lv_event_t *e)
 {
@@ -795,7 +864,7 @@ static void on_slider(lv_event_t *e)
         fmt_time(b, sizeof b, lv_slider_get_value(S.slider));
         lv_label_set_text(S.t_cur, b);
     } else if (c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST) {
-        if (S.dragging) { S.dragging = false; music_app_seek(lv_slider_get_value(S.slider)); }
+        if (S.dragging) { S.dragging = false; hcn_music_seek(music_logic_handle(), lv_slider_get_value(S.slider)); }
     }
 }
 static void show_kb(bool show)
@@ -1090,7 +1159,7 @@ void ui_Music_screen_init(lv_obj_t **screen)
     lv_obj_set_width(S.src_label, 420);
     lv_obj_set_style_text_align(S.src_label, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_pos(S.src_label, SCR_W - 24 - 420, 24);
-    for (int i = 0; i < MAX_STORAGE_DEVICES; i++) {
+    for (int i = 0; i < HCN_MUSIC_MAX_DEVICES; i++) {
         lv_obj_t *c = plain(S.scr, 0, 14, 200, 44);
         press_style(c, C_RAISED);
         lv_obj_set_style_radius(c, 22, 0);
@@ -1117,6 +1186,10 @@ void ui_Music_screen_init(lv_obj_t **screen)
 void ui_Music_screen_destroy(void)
 {
     if (S.scr) lv_obj_delete(S.scr);
+    list_q_close();
+    all_q_close();
+    hcn_music_lyrics_close(S.lrc_shown);
+    S.lrc_shown = NULL;
     music_cf_destroy();
     music_art_set_ready_cb(NULL, NULL);
     music_art_deinit();
@@ -1131,43 +1204,42 @@ void ui_Music_refresh(void)
     if (S.scr) sync_all();
 }
 
-void ui_Music_on_app_event(music_app_event_t event, void *param)
+void ui_Music_on_event(hcn_music_event_t event, int32_t arg)
 {
-    (void)param;
+    (void)arg;
     if (!S.scr) return;
-    if (!is_visible() && event != APP_EVENT_STATE_CHANGED && event != APP_EVENT_TRACK_CHANGED) return;
+    if (!is_visible() && event != HCN_MUSIC_EV_STATE && event != HCN_MUSIC_EV_TRACK) return;
 
     switch (event) {
-    case APP_EVENT_STORAGE_MOUNTED:
-    case APP_EVENT_STORAGE_UNMOUNTED:
-    case APP_EVENT_SCAN_STARTED:
-    case APP_EVENT_SCAN_FINISHED:
-    case APP_EVENT_PLAYLIST_CHANGED:
-        if (S.lmode == LM_GROUP && !group_at(S.group_is_artist, S.group_idx, NULL)) S.lmode = S.group_is_artist ? LM_ARTISTS : LM_ALBUMS;
-        search_update();
+    case HCN_MUSIC_EV_DEVICE_ADDED:
+    case HCN_MUSIC_EV_DEVICE_REMOVED:
+    case HCN_MUSIC_EV_SCAN_STARTED:
+    case HCN_MUSIC_EV_SCAN_DONE:
+    case HCN_MUSIC_EV_PLAYLIST:
+        data_changed();
         vlist_reload(false);
         sync_pane();
-        if (event == APP_EVENT_STORAGE_UNMOUNTED) sync_meta();
+        if (event == HCN_MUSIC_EV_DEVICE_REMOVED) sync_meta();
         music_cf_refresh();
         break;
-    case APP_EVENT_SCAN_PROGRESS:
+    case HCN_MUSIC_EV_SCAN_PROGRESS:
         sync_status();
         break;
-    case APP_EVENT_TRACK_CHANGED:
+    case HCN_MUSIC_EV_TRACK:
         if (is_visible()) { sync_meta(); vlist_sync(true); music_cf_refresh(); }
         sync_play_state();
         break;
-    case APP_EVENT_STATE_CHANGED:
+    case HCN_MUSIC_EV_STATE:
         sync_play_state();
         break;
-    case APP_EVENT_POSITION_CHANGED:
+    case HCN_MUSIC_EV_POSITION:
         sync_position();
         break;
-    case APP_EVENT_FAVORITE_CHANGED:
+    case HCN_MUSIC_EV_FAVORITE:
         sync_fav();
-        if (S.lmode == LM_FAV) { vlist_reload(false); sync_status(); } else vlist_sync(true);
+        if (S.lmode == LM_FAV) { list_q_refresh(); vlist_reload(false); sync_status(); } else vlist_sync(true);
         break;
-    case APP_EVENT_ERROR:
+    case HCN_MUSIC_EV_ERROR:
         lv_label_set_text(S.sub, "播放出错，请重试或选择其它歌曲");
         break;
     default:

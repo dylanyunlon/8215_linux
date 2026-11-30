@@ -6,7 +6,7 @@ extern "C" {
 #endif
 
 #include "lvgl/lvgl.h"
-#include "music_app.h"
+#include "hcn_music.h"
 
 extern lv_obj_t *ui_Music;
 
@@ -15,7 +15,7 @@ void ui_Music_screen_destroy(void);
 
 void ui_Music_refresh(void);
 
-void ui_Music_on_app_event(music_app_event_t event, void *param);
+void ui_Music_on_event(hcn_music_event_t event, int32_t arg);
 
 #ifdef __cplusplus
 }

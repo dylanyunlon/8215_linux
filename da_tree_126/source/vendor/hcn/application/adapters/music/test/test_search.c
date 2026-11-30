@@ -1,13 +1,12 @@
-#include "compat/awtk.h"
-#include "music_app.h"
+#include "hcn_music.h"
 #include "../../../lvgl/lvgl_app/screens/music_pinyin.h"
 #include "../../../lvgl/lvgl_app/screens/music_search.h"
 #include <stdio.h>
 #include <string.h>
 
-static MusicInfo T[300]; static MusicList LIST; static storage_device_state_t DEV; static music_app_state_t ST;
-const music_app_state_t *music_app_get_state(void) { return &ST; }
-const storage_device_state_t *music_app_get_device(int i) { return i == 0 ? &DEV : NULL; }
+static hcn_music_track_t T[300]; static int NT;
+static bool get_track(void *ctx, int i, hcn_music_track_t *out) { (void)ctx; if (i < 0 || i >= NT) return false; *out = T[i]; return true; }
+static int run(const char *raw, int *res, int max, bool *trunc) { return music_search_run_with(NT, get_track, NULL, raw, res, max, trunc); }
 
 static int g_checks;
 #define YES(t, q) do { g_checks++; if (!music_pinyin_match((t), (q))) { printf("FAIL expected match: '%s' ~ '%s' (line %d)\n", t, q, __LINE__); return 1; } } while (0)
@@ -17,12 +16,12 @@ static int g_checks;
 static void set(int i, const char *title, const char *artist, const char *album, const char *file)
 {
     snprintf(T[i].title, sizeof T[i].title, "%s", title); snprintf(T[i].artist, sizeof T[i].artist, "%s", artist);
-    snprintf(T[i].album, sizeof T[i].album, "%s", album); snprintf(T[i].filename, sizeof T[i].filename, "%s", file);
+    snprintf(T[i].album, sizeof T[i].album, "%s", album); snprintf(T[i].path, sizeof T[i].path, "/mnt/usb0/dir/%s", file);
 }
 
 int main(void)
 {
-    char buf[64]; const MusicInfo *res[MUSIC_SEARCH_MAX]; bool trunc;
+    char buf[64]; int res[MUSIC_SEARCH_MAX]; bool trunc;
 
     YES("周杰伦", "zjl"); YES("周杰伦", "jl"); YES("周杰伦", "z"); YES("周杰伦", "l");
     NO("周杰伦", "zl");
@@ -56,21 +55,29 @@ int main(void)
     set(2, "Blinding Lights", "The Weeknd", "After Hours", "03.mp3");
     set(3, "成都", "赵雷", "无法长大", "04.mp3");
     set(4, "音乐盒", "未知", "", "ylh_demo.mp3");
-    LIST.items = T; LIST.count = 300; LIST.capacity = 300; DEV.music_list = &LIST; DEV.mounted = true;
-    EQ(music_search_run("zjl", res, MUSIC_SEARCH_MAX, &trunc), 2); EQ(trunc, 0);
-    EQ(res[0] == &T[0] && res[1] == &T[1], 1);
-    EQ(music_search_run("  ZJL  ", res, MUSIC_SEARCH_MAX, &trunc), 2);
-    EQ(music_search_run("blinding", res, MUSIC_SEARCH_MAX, &trunc), 1);
-    EQ(music_search_run("after hours", res, MUSIC_SEARCH_MAX, &trunc), 1);
-    EQ(music_search_run("cd", res, MUSIC_SEARCH_MAX, &trunc), 1);
-    EQ(music_search_run("ylh", res, MUSIC_SEARCH_MAX, &trunc), 1);
-    EQ(music_search_run("晴天", res, MUSIC_SEARCH_MAX, &trunc), 1);
-    EQ(music_search_run("", res, MUSIC_SEARCH_MAX, &trunc), 0);
-    EQ(music_search_run("   ", res, MUSIC_SEARCH_MAX, &trunc), 0);
-    EQ(music_search_run("zzzzzz", res, MUSIC_SEARCH_MAX, &trunc), 0);
-    EQ(music_search_run("track", res, 10, &trunc), 10); EQ(trunc, 1);
-    EQ(music_search_run("track", res, MUSIC_SEARCH_MAX, &trunc), 200); EQ(trunc, 1);
-    DEV.music_list = NULL; EQ(music_search_run("zjl", res, MUSIC_SEARCH_MAX, &trunc), 0);
+    NT = 300;
+    EQ(run("zjl", res, MUSIC_SEARCH_MAX, &trunc), 2); EQ(trunc, 0);
+    EQ(res[0] == 0 && res[1] == 1, 1);
+    EQ(run("  ZJL  ", res, MUSIC_SEARCH_MAX, &trunc), 2);
+    EQ(run("blinding", res, MUSIC_SEARCH_MAX, &trunc), 1);
+    EQ(run("after hours", res, MUSIC_SEARCH_MAX, &trunc), 1);
+    EQ(run("cd", res, MUSIC_SEARCH_MAX, &trunc), 1);
+    EQ(run("ylh", res, MUSIC_SEARCH_MAX, &trunc), 1);
+    EQ(run("晴天", res, MUSIC_SEARCH_MAX, &trunc), 1);
+    EQ(run("", res, MUSIC_SEARCH_MAX, &trunc), 0);
+    EQ(run("   ", res, MUSIC_SEARCH_MAX, &trunc), 0);
+    EQ(run("zzzzzz", res, MUSIC_SEARCH_MAX, &trunc), 0);
+    EQ(run("track", res, 10, &trunc), 10); EQ(trunc, 1);
+    EQ(run("track", res, MUSIC_SEARCH_MAX, &trunc), 200); EQ(trunc, 1);
+    NT = 0; EQ(run("zjl", res, MUSIC_SEARCH_MAX, &trunc), 0);
+    NT = 300; EQ(music_search_run_with(300, NULL, NULL, "zjl", res, MUSIC_SEARCH_MAX, &trunc), 0);
+    EQ(music_search_run(NULL, "zjl", res, MUSIC_SEARCH_MAX, &trunc), 0);
+    EQ(music_search_track_matches(&T[4], "ylh", "ylh"), 1);
+    EQ(music_search_track_matches(&T[4], "demo", "demo"), 1);
+    EQ(music_search_track_matches(&T[4], "dir", "dir"), 0);
     printf("SEARCH TESTS PASS (%d checks)\n", g_checks);
     return 0;
 }
+
+int hcn_music_query_count(const hcn_music_query_t *q) { (void)q; return 0; }
+int hcn_music_query_get(hcn_music_query_t *q, int index, hcn_music_track_t *out) { (void)q; (void)index; (void)out; return HCN_MUSIC_ENOENT; }

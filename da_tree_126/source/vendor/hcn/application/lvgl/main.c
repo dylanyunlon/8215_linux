@@ -1,17 +1,6 @@
 
-/**
- * @file main
- *
- * HCN LVGL application entry.
- *   - display: LVGL + GLFW/EGL texture
- *   - full mode: vs_init -> dashboard_bridge -> hcn_ui_boot -> main loop
- *   - demo mode: LVGL UI only
- */
 
-/*********************
- *      INCLUDES
- *********************/
-#define _DEFAULT_SOURCE /* needed for usleep() */
+#define _DEFAULT_SOURCE
 #include <stdlib.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -24,26 +13,20 @@
 #include <lvgl/src/drivers/evdev/lv_evdev.h>
 
 #ifdef HCN_APP_FULL
-/* full 模式：vehicle_services C 门面 + MVVM ViewModel（UI↔中间件数据交互层） */
 #include "vehicle_services.h"
 #include "MVVM/viewModel/dashboard_vm.h"
 #include "lvgl_app/frameworks/dashboard_bridge.h"
 #endif
 
-/* 蓝牙适配层（HCN_APP_HAVE_BT 由顶层 CMake HCN_APP_BT 开关注入）：
- * 主循环协作轮询 bt_app_poll（事件队列消费）+ bt_focus_adapter_poll */
 #ifdef HCN_APP_HAVE_BT
 #include "bt_app.h"
 #include "lvgl_app/frameworks/bt_focus_adapter.h"
 #endif
 
-/* 本地音乐适配层（HCN_APP_HAVE_MUSIC 由顶层 CMake HCN_APP_MUSIC 注入）：
- * 主循环协作轮询 music_adapter_poll —— music_app 的 idle_queue/timer 回调都在这里的 GUI 线程执行 */
 #ifdef HCN_APP_HAVE_MUSIC
-#include "music_adapter.h"
+#include "lvgl_app/frameworks/music_logic.h"
 #endif
 
-/* CarPlay 复合适配层（LVGL_BUILD_CARPLAY 由顶层 CMake HCN_APP_CARPLAY 注入） */
 #ifdef LVGL_BUILD_CARPLAY
 #include "carplayapp_if.h"
 #endif
@@ -52,14 +35,8 @@
 #include <linux/fb.h>
 #include <sys/ioctl.h>
 
-/**********************
- *  STATIC PROTOTYPES
- **********************/
 static void hcn_app_log_print(lv_log_level_t level, const char *buf);
 
-/**********************
- *  VARIABLES
- **********************/
 static lv_display_t *s_display = NULL;
 extern lv_img_dsc_t mouse_cursor_icon;
 
@@ -127,10 +104,9 @@ static void getScreenSize(int *x , int *y) {
 
 int main(int argc, char **argv)
 {
-  (void)argc; /*Unused*/
-  (void)argv; /*Unused*/
+  (void)argc;
+  (void)argv;
 
-  /*Initialize LVGL*/
   writeBootProf("hcn_application main enter");
   openlog("hcn_application", LOG_PID, LOG_USER);
   writeBootProf("hcn_application before lv_init");
@@ -139,7 +115,6 @@ int main(int argc, char **argv)
 
 #if 1
     writeBootProf("hcn_application before lv_glfw_window_create");
-    /* create a window and initialize OpenGL */
 
     int width = 0 ;
     int height = 0;
@@ -147,17 +122,14 @@ int main(int argc, char **argv)
 
     lv_glfw_window_t * window = lv_glfw_window_create(width, height, false);
 
-    /* create a display that flushes to a texture */
     lv_display_t * texture = lv_opengles_texture_create(width, height);
     lv_display_set_default(texture);
     s_display = texture;
 
-    /* add the texture to the window */
     unsigned int texture_id = lv_opengles_texture_get_texture_id(texture);
     lv_glfw_texture_t * window_texture = lv_glfw_window_add_texture(window, texture_id, width, height);
 
     writeBootProf("hcn_application before lv_glfw_texture_get_mouse_indev");
-    /* get the mouse indev of the window texture */
     lv_indev_t * mouse = lv_glfw_texture_get_mouse_indev(window_texture);
     if(mouse != NULL) {
       lv_indev_set_display(mouse, s_display);
@@ -170,9 +142,6 @@ int main(int argc, char **argv)
 #endif
 
 #ifdef HCN_APP_FULL
-  /* 启动数据通路：vs_init 引导中间件并注册 vehicle_param 回调；
-   * dashboard_bridge 订阅 vs_signal_e，由主循环把变更写回 dashboard_model。
-   * 置于 hcn_ui_boot 之前，保证 UI 首帧即有初始快照（vs_init 幂等）。 */
   writeBootProf("hcn_application before vs_init");
   if (vs_init() != 0) {
       syslog(LOG_ERR, "[hcn-app] vehicle services init failed, continue in UI-only mode");
@@ -195,23 +164,17 @@ int main(int argc, char **argv)
 
   fprintf(stderr, "[main] enter ui loop\n");
   while(1) {
-    /* Periodically call the lv_task handler.
-     * It could be done in a timer interrupt or an OS task too.*/
     lv_timer_handler();
 #ifdef HCN_APP_FULL
-    /* MVVM 派发：将 dashboard_model 变更(CAN 线程写入置脏)冲刷到 LVGL View。
-     * emitter 派发固定在 GUI 线程(本循环)执行。 */
     dashboard_bridge_poll();
     dashboard_vm_flush();
 #endif
 #ifdef HCN_APP_HAVE_BT
-    /* 蓝牙：事件队列消费（SDK 回调线程 → GUI 线程快照合并）+ 焦点桥轮询 */
     bt_app_poll();
     bt_focus_adapter_poll();
 #endif
 #ifdef HCN_APP_HAVE_MUSIC
-    /* 本地音乐：USB/扫描/播放线程投递的事件与定时器在 GUI 线程派发 */
-    music_adapter_poll();
+    music_logic_poll();
 #endif
 #ifdef LVGL_BUILD_CARPLAY
     {

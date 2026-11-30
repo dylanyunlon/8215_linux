@@ -760,7 +760,9 @@ int hcn_music_play_query(hcn_music_t *h, const hcn_music_query_t *q, int index)
 
     if (!is_handle(h) || !q)
         return HCN_MUSIC_EINVAL;
-    if (index < 0 || index >= hcn_music_query_count(q))
+    if (index < 0)
+        return HCN_MUSIC_EINVAL;
+    if (q->scope != HCN_MUSIC_SCOPE_FOLDER && index >= hcn_music_query_count(q))
         return HCN_MUSIC_EINVAL;
 
     switch (q->scope) {
@@ -931,16 +933,16 @@ int hcn_music_get_art(const char *path, uint8_t **data, size_t *size, const char
     if (st && st->current_info && strcmp(st->current_info->filepath, path) == 0) {
         const uint8_t *cur = NULL;
         int cs = 0;
-        if (music_app_get_album_art(&cur, &cs) == 0 && cur && cs > 0) {
-            buf = (uint8_t *)malloc((size_t)cs);
-            if (!buf)
-                return HCN_MUSIC_ENOMEM;
-            memcpy(buf, cur, (size_t)cs);
-            sz = cs;
-        }
-    }
-    if (!buf)
+        if (music_app_get_album_art(&cur, &cs) != 0 || !cur || cs <= 0)
+            return HCN_MUSIC_ENOENT;
+        buf = (uint8_t *)malloc((size_t)cs);
+        if (!buf)
+            return HCN_MUSIC_ENOMEM;
+        memcpy(buf, cur, (size_t)cs);
+        sz = cs;
+    } else {
         return hcn_music_extract_art(path, data, size, mime);
+    }
     *data = buf;
     *size = (size_t)sz;
     if (mime)

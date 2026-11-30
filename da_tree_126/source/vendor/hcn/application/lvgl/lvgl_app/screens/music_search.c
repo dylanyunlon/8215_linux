@@ -1,6 +1,6 @@
 #include "music_search.h"
 #include "music_pinyin.h"
-#include "music_app.h"
+#include "music_logic.h"
 
 #include <string.h>
 
@@ -41,24 +41,23 @@ static bool field_matches(const char *field, const char *raw, const char *query)
     return query[0] != 0 && music_pinyin_match(field, query);
 }
 
-bool music_search_track_matches(const MusicInfo *mi, const char *raw, const char *query)
+bool music_search_track_matches(const hcn_music_track_t *t, const char *raw, const char *query)
 {
-    return field_matches(mi->title, raw, query) || field_matches(mi->artist, raw, query) ||
-           field_matches(mi->album, raw, query) || field_matches(mi->filename, raw, query);
+    const char *slash = strrchr(t->path, '/');
+    const char *filename = slash ? slash + 1 : t->path;
+    return field_matches(t->title, raw, query) || field_matches(t->artist, raw, query) ||
+           field_matches(t->album, raw, query) || field_matches(filename, raw, query);
 }
 
-int music_search_run(const char *raw_in, const MusicInfo **out, int max, bool *truncated)
+int music_search_run_with(int total, music_search_get_fn get, void *ctx, const char *raw_in, int *out, int max, bool *truncated)
 {
     char raw[128], query[128];
-    const music_app_state_t *st = music_app_get_state();
-    const storage_device_state_t *dev = music_app_get_device(st->current_device_idx);
-    const MusicList *list;
+    hcn_music_track_t t;
     size_t a = 0, b;
     int n = 0, i;
 
     if (truncated) *truncated = false;
-    if (raw_in == NULL || dev == NULL || dev->music_list == NULL || max <= 0) return 0;
-    list = dev->music_list;
+    if (raw_in == NULL || get == NULL || total <= 0 || max <= 0) return 0;
 
     while (raw_in[a] == ' ') a++;
     b = strlen(raw_in);
@@ -68,11 +67,22 @@ int music_search_run(const char *raw_in, const MusicInfo **out, int max, bool *t
     memcpy(raw, raw_in + a, b - a); raw[b - a] = 0;
     music_search_normalize(raw, query, sizeof query);
 
-    for (i = 0; i < list->count; i++) {
-        const MusicInfo *mi = &list->items[i];
-        if (!music_search_track_matches(mi, raw, query)) continue;
+    for (i = 0; i < total; i++) {
+        if (!get(ctx, i, &t)) continue;
+        if (!music_search_track_matches(&t, raw, query)) continue;
         if (n >= max) { if (truncated) *truncated = true; break; }
-        out[n++] = mi;
+        out[n++] = i;
     }
     return n;
+}
+
+static bool query_get(void *ctx, int index, hcn_music_track_t *out)
+{
+    return hcn_music_query_get((hcn_music_query_t *)ctx, index, out) == HCN_MUSIC_OK;
+}
+
+int music_search_run(hcn_music_query_t *all, const char *raw, int *out, int max, bool *truncated)
+{
+    int total = all ? hcn_music_query_count(all) : 0;
+    return music_search_run_with(total, query_get, all, raw, out, max, truncated);
 }

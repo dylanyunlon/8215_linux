@@ -1,7 +1,7 @@
 #ifndef MUSIC_FOCUS_H
 #define MUSIC_FOCUS_H
 
-#include "music_app.h"
+#include "hcn_music.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -9,7 +9,7 @@ extern "C" {
 
 int  music_focus_init(void);
 void music_focus_deinit(void);
-void music_focus_on_app_event(music_app_event_t event, void *param);
+void music_focus_on_event(hcn_music_event_t event, int32_t arg);
 
 #ifdef __cplusplus
 }

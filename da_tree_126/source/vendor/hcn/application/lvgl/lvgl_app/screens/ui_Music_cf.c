@@ -1,9 +1,10 @@
 #include "ui_Music_cf.h"
 #include "ui_Music_style.h"
-#include "music_app.h"
+#include "music_logic.h"
 #include "music_art.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -33,23 +34,36 @@ static float opa_of(float d)     { float a = fabsf(d); float o = 1.0f - 0.24f * 
 static float y_of(float d)       { float a = fabsf(d); float y = SPACING * 0.62f * a / (1.0f + 0.18f * a); return d < 0 ? -y : y; }
 static float x_of(float d)       { return -d * 16.0f; }
 
-static int count_tracks(void) { return music_app_get_playlist_count(); }
+static int count_tracks(void)
+{
+    int n = hcn_music_query_count(music_logic_queue());
+    return n > 0 ? n : 0;
+}
+
+static int cur_index(void) { return music_logic_status()->index; }
+
+static const char *track_name(const hcn_music_track_t *t)
+{
+    const char *s = strrchr(t->path, '/');
+    return s ? s + 1 : t->path;
+}
 
 static void caption_update(int j)
 {
-    const MusicInfo *mi = (j >= 0 && j < count_tracks()) ? music_app_get_track_info(j) : NULL;
+    hcn_music_track_t t;
+    bool have = j >= 0 && j < count_tracks() && hcn_music_query_get(music_logic_queue(), j, &t) == HCN_MUSIC_OK;
     char b[64];
-    if (!mi) {
+    if (!have) {
         lv_label_set_text(C.lbl_idx, ""); lv_label_set_text(C.lbl_title, ""); lv_label_set_text(C.lbl_sub, "");
         lv_obj_add_flag(C.lbl_now, LV_OBJ_FLAG_HIDDEN);
         return;
     }
     snprintf(b, sizeof b, "%d / %d", j + 1, count_tracks());
     lv_label_set_text(C.lbl_idx, b);
-    lv_label_set_text(C.lbl_title, mi->title[0] ? mi->title : (mi->filename[0] ? mi->filename : "未知歌曲"));
-    snprintf(b, sizeof b, "%s", mi->artist[0] ? mi->artist : "未知艺术家");
+    lv_label_set_text(C.lbl_title, t.title[0] ? t.title : (track_name(&t)[0] ? track_name(&t) : "未知歌曲"));
+    snprintf(b, sizeof b, "%s", t.artist[0] ? t.artist : "未知艺术家");
     lv_label_set_text(C.lbl_sub, b);
-    if (j == music_app_get_current_index()) lv_obj_remove_flag(C.lbl_now, LV_OBJ_FLAG_HIDDEN);
+    if (j == cur_index()) lv_obj_remove_flag(C.lbl_now, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(C.lbl_now, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -80,10 +94,10 @@ static void layout(void)
         lv_obj_t *card = C.cards[slot];
         if (j < 0 || j >= n) { lv_obj_add_flag(card, LV_OBJ_FLAG_HIDDEN); continue; }
         {
-            const MusicInfo *mi = music_app_get_track_info(j);
+            hcn_music_track_t t;
             const music_art_img_t *art = NULL;
             bool known = false;
-            if (mi && mi->filepath[0]) art = music_art_get(mi->filepath, CARD_PX, CARD_RADIUS, &known);
+            if (hcn_music_query_get(music_logic_queue(), j, &t) == HCN_MUSIC_OK && t.path[0]) art = music_art_get(t.path, CARD_PX, CARD_RADIUS, &known);
             {
                 const void *want = art ? (const void *)&art->dsc : (const void *)&C.placeholder->dsc;
                 if (lv_image_get_src(card) != want) lv_image_set_src(card, want);
@@ -172,7 +186,7 @@ static void on_short_click(lv_event_t *e)
     }
     if (best_k == 99) return;
     if (best_k == 0 || best_d < 0.5f) {
-        if (c != music_app_get_current_index()) music_app_safe_play(c);
+        if (c != cur_index()) hcn_music_play(music_logic_handle(), c);
     } else {
         animate_to((float)(c + best_k));
     }
@@ -255,7 +269,7 @@ void music_cf_set_visible(bool visible)
     if (!C.cont) return;
     C.visible = visible;
     if (visible) {
-        int cur = music_app_get_current_index();
+        int cur = cur_index();
         lv_obj_remove_flag(C.cont, LV_OBJ_FLAG_HIDDEN);
         C.pos = cur >= 0 ? (float)cur : 0.0f;
         C.track_seen = cur;
@@ -272,7 +286,7 @@ void music_cf_refresh(void)
 {
     int cur;
     if (!C.cont || !C.visible) return;
-    cur = music_app_get_current_index();
+    cur = cur_index();
     if (cur != C.track_seen && cur >= 0 && !C.pressed) { C.track_seen = cur; animate_to((float)cur); }
     else layout();
 }

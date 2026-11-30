@@ -1,6 +1,6 @@
 #include "music_art.h"
 #include "compat/awtk.h"
-#include "music_app.h"
+#include "hcn_music.h"
 
 #include <math.h>
 #include <pthread.h>
@@ -11,7 +11,7 @@
 #include "stb_image.h"
 
 #define MAX_SRC_PIXELS (2048 * 2048)
-#define PATH_MAX_LEN   MUSIC_MAX_PATH_LEN
+#define PATH_MAX_LEN   HCN_MUSIC_PATH_MAX
 
 static music_art_img_t *img_new(int px)
 {
@@ -239,7 +239,7 @@ static void *worker(void *arg)
     for (;;) {
         req_t *rq;
         result_t *res;
-        uint8_t *data = NULL; int size = 0;
+        uint8_t *data = NULL; size_t size = 0;
         music_art_img_t *img = NULL;
 
         pthread_mutex_lock(&s_mu);
@@ -249,9 +249,9 @@ static void *worker(void *arg)
         snprintf(s_busy, sizeof s_busy, "%s", rq->path);
         pthread_mutex_unlock(&s_mu);
 
-        if (music_app_extract_art(rq->path, &data, &size) == 0 && data && size > 0)
-            img = music_art_decode(data, size, rq->px, rq->radius);
-        free(data);
+        if (hcn_music_extract_art(rq->path, &data, &size, NULL) == HCN_MUSIC_OK && data && size > 0)
+            img = music_art_decode(data, (int)size, rq->px, rq->radius);
+        hcn_music_free(data);
 
         res = (result_t *)calloc(1, sizeof *res);
         if (res) {
