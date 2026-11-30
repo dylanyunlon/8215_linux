@@ -26,6 +26,19 @@ static int g_nrec;
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static hcn_music_t *H;
 static int g_fail, g_checks, g_skip;
+static int g_manual;
+static pthread_t g_pump;
+static int g_pump_run;
+
+static void *pump_loop(void *arg)
+{
+    (void)arg;
+    while (__atomic_load_n(&g_pump_run, __ATOMIC_ACQUIRE)) {
+        hcn_music_poll(H);
+        usleep(5000);
+    }
+    return NULL;
+}
 
 #ifdef HCN_HAVE_MUSIC_LIST_APPEND
 #define GROUP_PLAY_WORKS 1
@@ -164,8 +177,15 @@ static void test_lifecycle_and_scan(void)
     memset(&cfg, 0, sizeof(cfg));
     cfg.size = sizeof(cfg);
     cfg.cb = on_event;
+    g_manual = getenv("HCN_TEST_MANUAL") && atoi(getenv("HCN_TEST_MANUAL"));
+    cfg.flags = g_manual ? HCN_MUSIC_CFG_MANUAL_POLL : 0;
     H = hcn_music_open(&cfg, &err);
     CHECK(H != NULL && err == 0);
+    if (H && g_manual) {
+        __atomic_store_n(&g_pump_run, 1, __ATOMIC_RELEASE);
+        pthread_create(&g_pump, NULL, pump_loop, NULL);
+    }
+    CHECK(!H || hcn_music_poll(H) == (g_manual ? 0 : HCN_MUSIC_ESTATE));
     CHECK(hcn_music_device_count(H) == 0);
 
     m = mark();
@@ -604,7 +624,11 @@ int main(void)
     test_transport();
     test_cue_second_device();
     test_device_select_and_unplug();
+    if (g_manual) {
+        __atomic_store_n(&g_pump_run, 0, __ATOMIC_RELEASE);
+        pthread_join(g_pump, NULL);
+    }
     hcn_music_close(H);
-    printf("hcn_music stack: %d checks, %d failed, %d skipped\n", g_checks, g_fail, g_skip);
+    printf("hcn_music stack (%s): %d checks, %d failed, %d skipped\n", g_manual ? "manual poll" : "own thread", g_checks, g_fail, g_skip);
     return g_fail ? 1 : 0;
 }

@@ -20,6 +20,15 @@ _Static_assert((int)HCN_MUSIC_MODE_LOOP_ALL == (int)PLAY_MODE_REPEAT_ALL, "mode"
 _Static_assert((int)HCN_MUSIC_MODE_LOOP_ONE == (int)PLAY_MODE_REPEAT_ONE, "mode");
 _Static_assert((int)HCN_MUSIC_MODE_SHUFFLE == (int)PLAY_MODE_SHUFFLE, "mode");
 
+_Static_assert((int)HCN_MUSIC_QUEUE_DEVICE == (int)PLAYLIST_TYPE_DEVICE, "queue");
+_Static_assert((int)HCN_MUSIC_QUEUE_FOLDER == (int)PLAYLIST_TYPE_FOLDER, "queue");
+_Static_assert((int)HCN_MUSIC_QUEUE_FAVORITES == (int)PLAYLIST_TYPE_FAVORITE, "queue");
+_Static_assert((int)HCN_MUSIC_QUEUE_ALBUM == (int)PLAYLIST_TYPE_ALBUM, "queue");
+_Static_assert((int)HCN_MUSIC_QUEUE_ARTIST == (int)PLAYLIST_TYPE_ARTIST, "queue");
+_Static_assert((int)HCN_MUSIC_DEVKIND_USB == (int)STORAGE_TYPE_USB, "kind");
+_Static_assert((int)HCN_MUSIC_DEVKIND_SD == (int)STORAGE_TYPE_SD, "kind");
+_Static_assert((int)HCN_MUSIC_DEVKIND_FLASH == (int)STORAGE_TYPE_FLASH, "kind");
+
 #define DISPATCH_PERIOD_NS (10 * 1000 * 1000)
 
 struct hcn_music {
@@ -28,10 +37,12 @@ struct hcn_music {
     pthread_t th;
     int th_started;
     int run;
+    int manual;
 };
 
 static struct hcn_music g_h;
 static int g_open;
+static __thread int tl_in_poll;
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 
 static int is_handle(const hcn_music_t *h)
@@ -139,16 +150,23 @@ hcn_music_t *hcn_music_open(const hcn_music_cfg_t *cfg, int *err)
         rc = HCN_MUSIC_EINVAL;
     } else if (cfg && (cfg->db_path || cfg->audio_dev || cfg->max_tracks)) {
         rc = HCN_MUSIC_ENOTSUP;
+    } else if (cfg && (cfg->flags & ~HCN_MUSIC_CFG_MANUAL_POLL)) {
+        rc = HCN_MUSIC_EINVAL;
     } else if (g_open) {
         rc = HCN_MUSIC_ESTATE;
     } else {
         g_h.cb = cfg ? cfg->cb : NULL;
         g_h.user = cfg ? cfg->cb_user : NULL;
         g_h.th_started = 0;
+        g_h.manual = cfg && (cfg->flags & HCN_MUSIC_CFG_MANUAL_POLL) ? 1 : 0;
         music_adapter_clear_event_hooks();
         music_adapter_add_event_hook(on_app_event);
         if (music_adapter_init() != 0) {
             rc = HCN_MUSIC_EIO;
+        } else if (g_h.manual) {
+            __atomic_store_n(&g_h.run, 0, __ATOMIC_RELEASE);
+            __atomic_store_n(&g_open, 1, __ATOMIC_RELEASE);
+            ret = &g_h;
         } else {
             __atomic_store_n(&g_h.run, 1, __ATOMIC_RELEASE);
             if (pthread_create(&g_h.th, NULL, dispatch_loop, NULL) != 0) {
@@ -171,15 +189,28 @@ hcn_music_t *hcn_music_open(const hcn_music_cfg_t *cfg, int *err)
 void hcn_music_close(hcn_music_t *h)
 {
     pthread_mutex_lock(&g_mu);
-    if (is_handle(h) && !(g_h.th_started && pthread_equal(pthread_self(), g_h.th))) {
+    if (is_handle(h) && !tl_in_poll && !(g_h.th_started && pthread_equal(pthread_self(), g_h.th))) {
         __atomic_store_n(&g_h.run, 0, __ATOMIC_RELEASE);
-        pthread_join(g_h.th, NULL);
+        if (g_h.th_started)
+            pthread_join(g_h.th, NULL);
         g_h.th_started = 0;
         music_adapter_deinit();
         music_adapter_clear_event_hooks();
         __atomic_store_n(&g_open, 0, __ATOMIC_RELEASE);
     }
     pthread_mutex_unlock(&g_mu);
+}
+
+int hcn_music_poll(hcn_music_t *h)
+{
+    if (!is_handle(h))
+        return HCN_MUSIC_EINVAL;
+    if (!g_h.manual)
+        return HCN_MUSIC_ESTATE;
+    tl_in_poll++;
+    music_adapter_poll();
+    tl_in_poll--;
+    return HCN_MUSIC_OK;
 }
 
 int hcn_music_suspend(hcn_music_t *h)
@@ -227,6 +258,7 @@ int hcn_music_device_get(hcn_music_t *h, int index, hcn_music_device_t *out)
     memset(out, 0, sizeof(*out));
     out->size = sizeof(*out);
     out->id = index;
+    out->kind = (int32_t)d->type;
     out->state = d->scanning ? HCN_MUSIC_DEV_SCANNING
                : d->scan_done ? HCN_MUSIC_DEV_READY : HCN_MUSIC_DEV_IDLE;
     out->track_count = d->music_list ? d->music_list->count : 0;
@@ -338,6 +370,7 @@ int hcn_music_get_status(hcn_music_t *h, hcn_music_status_t *out)
     out->position_ms = st->current_position_ms;
     out->duration_ms = st->current_duration_ms;
     out->backend = HCN_MUSIC_BACKEND_NONE;
+    out->queue_kind = (int32_t)st->playlist_type;
     if (st->current_info) {
         fill_track(&out->track, st->current_info, st->current_device_idx);
         if (music_app_is_favorite())
@@ -891,11 +924,29 @@ int hcn_music_get_art(const char *path, uint8_t **data, size_t *size, const char
             sz = cs;
         }
     }
-    if (!buf) {
-        if (music_app_extract_art(path, &buf, &sz) != 0 || !buf || sz <= 0) {
-            free(buf);
-            return HCN_MUSIC_ENOENT;
-        }
+    if (!buf)
+        return hcn_music_extract_art(path, data, size, mime);
+    *data = buf;
+    *size = (size_t)sz;
+    if (mime)
+        *mime = sniff_mime(buf, (size_t)sz);
+    return HCN_MUSIC_OK;
+}
+
+int hcn_music_extract_art(const char *path, uint8_t **data, size_t *size, const char **mime)
+{
+    uint8_t *buf = NULL;
+    int sz = 0;
+
+    if (!path || !path[0] || !data || !size)
+        return HCN_MUSIC_EINVAL;
+    *data = NULL;
+    *size = 0;
+    if (mime)
+        *mime = NULL;
+    if (music_app_extract_art(path, &buf, &sz) != 0 || !buf || sz <= 0) {
+        free(buf);
+        return HCN_MUSIC_ENOENT;
     }
     *data = buf;
     *size = (size_t)sz;

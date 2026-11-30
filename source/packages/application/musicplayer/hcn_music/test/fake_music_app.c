@@ -86,6 +86,9 @@ void fake_set_device(int mounted, int scanning, int scan_done, int count)
     g_dev.music_list = &g_ml;
 }
 
+void fake_set_queue_kind(int kind) { g_state.playlist_type = (playlist_type_t)kind; }
+void fake_set_device_type(int type) { g_dev.type = (storage_type_t)type; }
+
 int music_app_init(music_app_ui_callback_t ui_cb)
 {
     fake.init_calls++;
@@ -129,3 +132,24 @@ void music_app_stop(void) { fake.stop_calls++; }
 void music_app_toggle_play_pause(void) { fake.toggle_calls++; }
 void music_app_seek(int position_ms) { fake.last_seek = position_ms; }
 void music_app_set_play_mode(PlayMode mode) { fake.last_mode = (int)mode; g_state.play_mode = mode; }
+
+void music_app_get_album_list(const music_group_t **g, int *n) { if (g) *g = NULL; if (n) *n = 0; }
+void music_app_get_artist_list(const music_group_t **g, int *n) { if (g) *g = NULL; if (n) *n = 0; }
+void music_app_get_folder_list(const char ***f, int *n) { if (f) *f = NULL; if (n) *n = 0; }
+const MusicInfo *music_app_get_track_info(int index) { (void)index; return NULL; }
+const MusicInfo *music_app_get_favorite_list(int *n) { if (n) *n = 0; return NULL; }
+int music_app_search(const char *kw, const MusicInfo **res, int max) { (void)kw; (void)res; (void)max; return 0; }
+void music_app_switch_device(int idx) { fake.switch_calls++; fake.last_switch = idx; }
+void music_app_seek_forward(int step) { fake.fwd = step; }
+void music_app_seek_backward(int step) { fake.bwd = step; }
+void music_app_restore_full_playlist(void) { fake.restore_full++; }
+void music_app_play_folder(const char *p) { (void)p; }
+void music_app_play_group(const music_group_t *g, int index) { (void)g; (void)index; }
+const lrc_data_t *music_app_get_lyrics(void) { return NULL; }
+int music_app_get_album_art(const uint8_t **d, int *s) { (void)d; (void)s; return -1; }
+int music_app_extract_art(const char *p, uint8_t **d, int *s) { (void)p; (void)d; (void)s; fake.extract_calls++; return -1; }
+bool favorite_contains(const char *p) { (void)p; return false; }
+bool favorite_add(const MusicInfo *m) { (void)m; return false; }
+bool favorite_remove(const char *p) { (void)p; return false; }
+void favorite_save(void) {}
+int music_parse_id3v2(const char *filepath, MusicInfo *info) { (void)filepath; (void)info; return -1; }

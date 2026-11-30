@@ -59,6 +59,22 @@ typedef enum {
 } hcn_music_mode_t;
 
 typedef enum {
+    HCN_MUSIC_QUEUE_DEVICE    = 0,
+    HCN_MUSIC_QUEUE_FOLDER    = 1,
+    HCN_MUSIC_QUEUE_FAVORITES = 2,
+    HCN_MUSIC_QUEUE_ALBUM     = 3,
+    HCN_MUSIC_QUEUE_ARTIST    = 4
+} hcn_music_queue_kind_t;
+
+typedef enum {
+    HCN_MUSIC_DEVKIND_USB   = 0,
+    HCN_MUSIC_DEVKIND_SD    = 1,
+    HCN_MUSIC_DEVKIND_FLASH = 2
+} hcn_music_dev_kind_t;
+
+#define HCN_MUSIC_CFG_MANUAL_POLL 0x1u
+
+typedef enum {
     HCN_MUSIC_EV_STATE = 0,
     HCN_MUSIC_EV_TRACK,
     HCN_MUSIC_EV_POSITION,
@@ -103,6 +119,7 @@ typedef struct {
     uint32_t size;
     int32_t  id;
     int32_t  state;
+    int32_t  kind;
     int32_t  track_count;
     char     mount_point[HCN_MUSIC_PATH_MAX];
     char     label[HCN_MUSIC_LABEL_MAX];
@@ -117,6 +134,7 @@ typedef struct {
     int32_t  position_ms;
     int32_t  duration_ms;
     int32_t  backend;
+    int32_t  queue_kind;
     hcn_music_track_t track;
 } hcn_music_status_t;
 
@@ -164,6 +182,7 @@ HCN_MUSIC_API uint32_t    hcn_music_backends_built(void);
 
 HCN_MUSIC_API hcn_music_t* hcn_music_open(const hcn_music_cfg_t* cfg, int* err);
 HCN_MUSIC_API void         hcn_music_close(hcn_music_t* h);
+HCN_MUSIC_API int          hcn_music_poll(hcn_music_t* h);
 HCN_MUSIC_API int          hcn_music_suspend(hcn_music_t* h);
 HCN_MUSIC_API int          hcn_music_wake(hcn_music_t* h);
 
@@ -213,6 +232,8 @@ HCN_MUSIC_API int hcn_music_favorite_get(hcn_music_t* h, const char* path);
 HCN_MUSIC_API int  hcn_music_read_tags(const char* path, hcn_music_track_t* out);
 HCN_MUSIC_API int  hcn_music_get_art(const char* path, uint8_t** data, size_t* size,
                                      const char** mime);
+HCN_MUSIC_API int  hcn_music_extract_art(const char* path, uint8_t** data, size_t* size,
+                                         const char** mime);
 HCN_MUSIC_API void hcn_music_free(void* p);
 
 HCN_MUSIC_API hcn_music_lyrics_t* hcn_music_lyrics_open(const char* track_path);

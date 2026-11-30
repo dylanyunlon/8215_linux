@@ -6,6 +6,7 @@
 
 #include <pthread.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -287,6 +288,122 @@ static void test_status(void)
     hcn_music_close(h);
 }
 
+static void test_status_kinds_and_actions(void)
+{
+    int err, i;
+    hcn_music_t *h;
+    hcn_music_status_t st;
+    hcn_music_device_t dev;
+    hcn_music_query_t *q = NULL;
+    uint8_t *data = (uint8_t *)1;
+    size_t sz = 9;
+    const char *mime = "x";
+
+    fake_reset();
+    h = open_default(&err);
+    CHECK(h != NULL);
+
+    for (i = HCN_MUSIC_QUEUE_DEVICE; i <= HCN_MUSIC_QUEUE_ARTIST; i++) {
+        fake_set_queue_kind(i);
+        st.size = sizeof(st);
+        CHECK(hcn_music_get_status(h, &st) == 0 && st.queue_kind == i);
+    }
+
+    fake.dev_count = 1;
+    for (i = HCN_MUSIC_DEVKIND_USB; i <= HCN_MUSIC_DEVKIND_FLASH; i++) {
+        fake_set_device_type(i);
+        fake_set_device(1, 0, 1, 3);
+        dev.size = sizeof(dev);
+        CHECK(hcn_music_device_get(h, 0, &dev) == 0 && dev.kind == i);
+    }
+
+    CHECK(hcn_music_seek_by(h, 5000) == 0 && fake.fwd == 5000 && fake.bwd == 0);
+    CHECK(hcn_music_seek_by(h, -3000) == 0 && fake.bwd == 3000);
+    fake.fwd = fake.bwd = 0;
+    CHECK(hcn_music_seek_by(h, 0) == 0 && fake.fwd == 0 && fake.bwd == 0);
+
+    CHECK(hcn_music_device_select(h, 0) == 0 && fake.switch_calls == 1 && fake.last_switch == 0);
+    CHECK(hcn_music_device_select(h, 1) == HCN_MUSIC_ENOENT && fake.switch_calls == 1);
+    CHECK(hcn_music_device_select(h, -1) == HCN_MUSIC_ENOENT);
+    CHECK(hcn_music_queue_restore(h) == 0 && fake.restore_full == 1);
+    CHECK(hcn_music_queue_restore(NULL) == HCN_MUSIC_EINVAL);
+
+    CHECK(hcn_music_extract_art(NULL, &data, &sz, &mime) == HCN_MUSIC_EINVAL);
+    CHECK(hcn_music_extract_art("/x.mp3", &data, &sz, &mime) == HCN_MUSIC_ENOENT);
+    CHECK(data == NULL && sz == 0 && mime == NULL && fake.extract_calls == 1);
+
+    CHECK(hcn_music_query_open(h, HCN_MUSIC_SCOPE_RECENT, NULL, HCN_MUSIC_DEVICE_ANY, 0, &q) == HCN_MUSIC_ENOTSUP && q == NULL);
+    CHECK(hcn_music_query_open(h, HCN_MUSIC_SCOPE_FOLDER, NULL, HCN_MUSIC_DEVICE_ANY, 0, &q) == HCN_MUSIC_EINVAL);
+    CHECK(hcn_music_query_open(h, (hcn_music_scope_t)99, NULL, HCN_MUSIC_DEVICE_ANY, 0, &q) == HCN_MUSIC_EINVAL);
+    CHECK(hcn_music_query_open(h, HCN_MUSIC_SCOPE_FAVORITES, NULL, HCN_MUSIC_DEVICE_ANY, 0, &q) == 0 && q);
+    CHECK(hcn_music_query_count(q) == 0);
+    hcn_music_query_close(q);
+    CHECK(hcn_music_query_open(h, HCN_MUSIC_SCOPE_QUEUE, NULL, HCN_MUSIC_DEVICE_ANY, 0, &q) == 0 && q);
+    CHECK(hcn_music_query_count(q) == fake.playlist_count);
+    hcn_music_query_close(q);
+
+    CHECK(hcn_music_lyrics_open("/x.mp3") == NULL);
+    hcn_music_close(h);
+}
+
+static void test_manual_poll(void)
+{
+    hcn_music_cfg_t cfg;
+    hcn_music_t *h;
+    pthread_t self = pthread_self();
+    int err = 0, n0;
+
+    fake_reset();
+    clear_events();
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.size = sizeof(cfg);
+    cfg.cb = on_event;
+    cfg.flags = 0x80;
+    CHECK(hcn_music_open(&cfg, &err) == NULL && err == HCN_MUSIC_EINVAL);
+    CHECK(fake.init_calls == 0);
+
+    cfg.flags = HCN_MUSIC_CFG_MANUAL_POLL;
+    h = hcn_music_open(&cfg, &err);
+    CHECK(h != NULL && err == 0);
+
+    fake_emit(APP_EVENT_TRACK_CHANGED, 4);
+    fake_emit(APP_EVENT_STATE_CHANGED, PLAYER_STATE_PLAYING);
+    usleep(80000);
+    pthread_mutex_lock(&g_mu);
+    n0 = g_nrec;
+    pthread_mutex_unlock(&g_mu);
+    CHECK(n0 == 0);
+
+    CHECK(hcn_music_poll(h) == 0);
+    pthread_mutex_lock(&g_mu);
+    CHECK(g_nrec == 2);
+    CHECK(g_rec[0].ev == HCN_MUSIC_EV_TRACK && g_rec[0].arg == 4);
+    CHECK(g_rec[1].ev == HCN_MUSIC_EV_STATE && g_rec[1].arg == HCN_MUSIC_ST_PLAYING);
+    CHECK(pthread_equal(g_rec[0].tid, self) && pthread_equal(g_rec[1].tid, self));
+    pthread_mutex_unlock(&g_mu);
+    CHECK(hcn_music_poll(h) == 0);
+    CHECK(hcn_music_poll(NULL) == HCN_MUSIC_EINVAL);
+
+    clear_events();
+    __atomic_store_n(&g_h, h, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_close_on_ev, HCN_MUSIC_EV_TRACK, __ATOMIC_RELEASE);
+    fake_emit(APP_EVENT_TRACK_CHANGED, 1);
+    CHECK(hcn_music_poll(h) == 0);
+    __atomic_store_n(&g_close_on_ev, -1, __ATOMIC_RELEASE);
+    CHECK(fake.deinit_calls == 0);
+    CHECK(hcn_music_pause(h) == 0);
+
+    hcn_music_close(h);
+    CHECK(fake.deinit_calls == 1);
+    CHECK(hcn_music_poll(h) == HCN_MUSIC_EINVAL);
+    __atomic_store_n(&g_h, NULL, __ATOMIC_RELEASE);
+
+    h = open_default(&err);
+    CHECK(h != NULL);
+    CHECK(hcn_music_poll(h) == HCN_MUSIC_ESTATE);
+    hcn_music_close(h);
+}
+
 static void test_close_from_callback(void)
 {
     int err;
@@ -306,7 +423,7 @@ static void test_close_from_callback(void)
     g_h = NULL;
 }
 
-static void test_stubs(void)
+static void test_unsupported_and_edges(void)
 {
     int err;
     hcn_music_t *h;
@@ -316,24 +433,46 @@ static void test_stubs(void)
     size_t sz = 9;
     const char *mime = "x";
     int32_t id;
+    FILE *f;
 
     fake_reset();
     h = open_default(&err);
     CHECK(h != NULL);
-    CHECK(hcn_music_query_open(h, HCN_MUSIC_SCOPE_ALL, NULL, HCN_MUSIC_DEVICE_ANY, 0, &q) == HCN_MUSIC_ENOTSUP && q == NULL);
-    CHECK(hcn_music_group_count(h, HCN_MUSIC_GROUP_ALBUM, 0) == HCN_MUSIC_ENOTSUP);
-    CHECK(hcn_music_set_queue(h, NULL) == HCN_MUSIC_ENOTSUP);
-    CHECK(hcn_music_play_query(h, NULL, 0) == HCN_MUSIC_ENOTSUP);
-    CHECK(hcn_music_favorite_set(h, "/a", 1) == HCN_MUSIC_ENOTSUP);
-    CHECK(hcn_music_favorite_get(h, "/a") == HCN_MUSIC_ENOTSUP);
+
     CHECK(hcn_music_device_attach(h, "/mnt/x", "x", &id) == HCN_MUSIC_ENOTSUP);
     CHECK(hcn_music_device_detach(h, 0) == HCN_MUSIC_ENOTSUP);
     CHECK(hcn_music_scan_cancel(h, 0) == HCN_MUSIC_ENOTSUP);
-    CHECK(hcn_music_read_tags("/a", &t) == HCN_MUSIC_ENOTSUP);
-    CHECK(hcn_music_get_art("/a", &data, &sz, &mime) == HCN_MUSIC_ENOTSUP && data == NULL && sz == 0 && mime == NULL);
-    CHECK(hcn_music_lyrics_open("/a") == NULL);
+
+    CHECK(hcn_music_query_open(h, HCN_MUSIC_SCOPE_ALL, NULL, HCN_MUSIC_DEVICE_ANY, 0, &q) == HCN_MUSIC_ENOENT && q == NULL);
+    CHECK(hcn_music_query_open(NULL, HCN_MUSIC_SCOPE_ALL, NULL, HCN_MUSIC_DEVICE_ANY, 0, &q) == HCN_MUSIC_EINVAL);
     CHECK(hcn_music_query_count(NULL) == HCN_MUSIC_EINVAL);
+    CHECK(hcn_music_query_get(NULL, 0, &t) == HCN_MUSIC_EINVAL);
+    CHECK(hcn_music_query_range(NULL, 0, 1, &t) == HCN_MUSIC_EINVAL);
     hcn_music_query_close(NULL);
+
+    CHECK(hcn_music_group_count(h, HCN_MUSIC_GROUP_ALBUM, HCN_MUSIC_DEVICE_ANY) == HCN_MUSIC_ENOENT);
+    CHECK(hcn_music_group_count(NULL, HCN_MUSIC_GROUP_ALBUM, HCN_MUSIC_DEVICE_ANY) == HCN_MUSIC_EINVAL);
+    CHECK(hcn_music_set_queue(h, NULL) == HCN_MUSIC_EINVAL);
+    CHECK(hcn_music_play_query(h, NULL, 0) == HCN_MUSIC_EINVAL);
+
+    CHECK(hcn_music_favorite_set(h, "/a", 1) == HCN_MUSIC_ENOENT);
+    CHECK(hcn_music_favorite_set(h, "", 1) == HCN_MUSIC_EINVAL);
+    CHECK(hcn_music_favorite_set(h, "/a", 0) == HCN_MUSIC_OK);
+    CHECK(hcn_music_favorite_get(h, "/a") == 0);
+
+    CHECK(hcn_music_read_tags("/no/such/file.mp3", &t) == HCN_MUSIC_ENOENT);
+    CHECK(hcn_music_read_tags(NULL, &t) == HCN_MUSIC_EINVAL);
+    f = fopen("/tmp/hcn_core_tagfile.mp3", "w");
+    fputs("x", f);
+    fclose(f);
+    CHECK(hcn_music_read_tags("/tmp/hcn_core_tagfile.mp3", &t) == HCN_MUSIC_EDECODE);
+    remove("/tmp/hcn_core_tagfile.mp3");
+
+    CHECK(hcn_music_get_art("/a", &data, &sz, &mime) == HCN_MUSIC_ENOENT && data == NULL && sz == 0 && mime == NULL);
+    CHECK(hcn_music_get_art(NULL, &data, &sz, &mime) == HCN_MUSIC_EINVAL);
+    CHECK(hcn_music_lyrics_open("/a") == NULL);
+    CHECK(hcn_music_lyrics_count(NULL) == HCN_MUSIC_EINVAL);
+    CHECK(hcn_music_lyrics_find(NULL, 0) == -1);
     hcn_music_lyrics_close(NULL);
     hcn_music_free(NULL);
     hcn_music_close(h);
@@ -345,8 +484,10 @@ int main(void)
     test_events_and_threads();
     test_controls();
     test_status();
+    test_status_kinds_and_actions();
+    test_manual_poll();
     test_close_from_callback();
-    test_stubs();
+    test_unsupported_and_edges();
     printf("hcn_music core: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

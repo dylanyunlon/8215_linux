@@ -27,10 +27,12 @@ for f in $CSRC; do
 done
 g++ -std=c++14 $DEFS -g -O1 -w -pthread $SAN $INC -c "$MP/music_scanner.cpp" -o "$OUT/$MODE/music_scanner.o"
 g++ $SAN -o "$OUT/$MODE/test_stack" $OBJS "$OUT/$MODE/music_scanner.o" -lpthread
-echo "== $MODE"
-LOG="$OUT/$MODE/run.log"
+FAILED=0
+for MAN in 0 1; do
+echo "== $MODE (manual_poll=$MAN)"
+LOG="$OUT/$MODE/run$MAN.log"
 set +e
-(cd "$HERE" && ASAN_OPTIONS=halt_on_error=0:detect_leaks=1 HCN_TEST_DIR="$HERE" "$OUT/$MODE/test_stack") > "$LOG" 2>&1
+(cd "$HERE" && ASAN_OPTIONS=halt_on_error=0:detect_leaks=1 HCN_TEST_MANUAL=$MAN HCN_TEST_DIR="$HERE" "$OUT/$MODE/test_stack") > "$LOG" 2>&1
 RC=$?
 set -e
 grep -E '^(FAIL|SKIP|hcn_music stack)' "$LOG" || true
@@ -53,5 +55,7 @@ print("sanitizer: known use-after-free in build_folder_cache: %d, unexpected err
 sys.exit(1 if (unexpected or ub or unexpected_leaks) else 0)
 PY
 SAN_RC=$?
-[ "$RC" -eq 0 ] && [ "$SAN_RC" -eq 0 ] || { echo "FAILED ($MODE): test rc=$RC sanitizer rc=$SAN_RC"; exit 1; }
+[ "$RC" -eq 0 ] && [ "$SAN_RC" -eq 0 ] || { echo "FAILED ($MODE manual=$MAN): test rc=$RC sanitizer rc=$SAN_RC"; FAILED=1; }
+done
+[ "$FAILED" -eq 0 ] || exit 1
 echo "PASS ($MODE)"
