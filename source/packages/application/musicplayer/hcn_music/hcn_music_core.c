@@ -56,7 +56,8 @@ static int32_t map_state(PlayerState s)
     case PLAYER_STATE_IDLE:    return HCN_MUSIC_ST_IDLE;
     case PLAYER_STATE_PLAYING: return HCN_MUSIC_ST_PLAYING;
     case PLAYER_STATE_PAUSED:  return HCN_MUSIC_ST_PAUSED;
-    default:                   return HCN_MUSIC_ST_STOPPED;
+    case PLAYER_STATE_STOPPED: return HCN_MUSIC_ST_STOPPED;
+    default:                   return HCN_MUSIC_ST_ENDED;
     }
 }
 
@@ -71,9 +72,9 @@ static int map_event(music_app_event_t ev, int v, hcn_music_event_t *out, int32_
     case APP_EVENT_TRACK_CHANGED:     *out = HCN_MUSIC_EV_TRACK;         return 1;
     case APP_EVENT_POSITION_CHANGED:  *out = HCN_MUSIC_EV_POSITION;      return 1;
     case APP_EVENT_PLAYLIST_CHANGED:  *out = HCN_MUSIC_EV_PLAYLIST;      return 1;
-    case APP_EVENT_STORAGE_MOUNTED:
-    case APP_EVENT_STORAGE_UNMOUNTED:
-    case APP_EVENT_SCAN_STARTED:      *out = HCN_MUSIC_EV_DEVICE;        return 1;
+    case APP_EVENT_STORAGE_MOUNTED:   *out = HCN_MUSIC_EV_DEVICE_ADDED;   return 1;
+    case APP_EVENT_STORAGE_UNMOUNTED: *out = HCN_MUSIC_EV_DEVICE_REMOVED; return 1;
+    case APP_EVENT_SCAN_STARTED:      *out = HCN_MUSIC_EV_SCAN_STARTED;   return 1;
     case APP_EVENT_SCAN_PROGRESS:     *out = HCN_MUSIC_EV_SCAN_PROGRESS; return 1;
     case APP_EVENT_SCAN_FINISHED:     *out = HCN_MUSIC_EV_SCAN_DONE;     return 1;
     case APP_EVENT_FAVORITE_CHANGED:  *out = HCN_MUSIC_EV_FAVORITE;      return 1;
@@ -371,6 +372,7 @@ int hcn_music_get_status(hcn_music_t *h, hcn_music_status_t *out)
     out->duration_ms = st->current_duration_ms;
     out->backend = HCN_MUSIC_BACKEND_NONE;
     out->queue_kind = (int32_t)st->playlist_type;
+    out->device_id = st->current_device_idx;
     if (st->current_info) {
         fill_track(&out->track, st->current_info, st->current_device_idx);
         if (music_app_is_favorite())

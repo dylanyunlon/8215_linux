@@ -48,7 +48,8 @@ typedef enum {
     HCN_MUSIC_ST_PREPARING = 1,
     HCN_MUSIC_ST_PLAYING   = 2,
     HCN_MUSIC_ST_PAUSED    = 3,
-    HCN_MUSIC_ST_STOPPED   = 4
+    HCN_MUSIC_ST_STOPPED   = 4,
+    HCN_MUSIC_ST_ENDED     = 5
 } hcn_music_state_t;
 
 typedef enum {
@@ -82,7 +83,9 @@ typedef enum {
     HCN_MUSIC_EV_LIST_END,
     HCN_MUSIC_EV_ERROR,
     HCN_MUSIC_EV_PLAYLIST,
-    HCN_MUSIC_EV_DEVICE,
+    HCN_MUSIC_EV_DEVICE_ADDED,
+    HCN_MUSIC_EV_DEVICE_REMOVED,
+    HCN_MUSIC_EV_SCAN_STARTED,
     HCN_MUSIC_EV_SCAN_PROGRESS,
     HCN_MUSIC_EV_SCAN_DONE,
     HCN_MUSIC_EV_FAVORITE,
@@ -135,6 +138,7 @@ typedef struct {
     int32_t  duration_ms;
     int32_t  backend;
     int32_t  queue_kind;
+    int32_t  device_id;
     hcn_music_track_t track;
 } hcn_music_status_t;
 

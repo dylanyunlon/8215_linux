@@ -190,6 +190,8 @@ static void test_lifecycle_and_scan(void)
 
     m = mark();
     fake_usb_plug(MNT);
+    CHECK(wait_event(HCN_MUSIC_EV_DEVICE_ADDED, m, 5000) >= 0);
+    CHECK(wait_event(HCN_MUSIC_EV_SCAN_STARTED, m, 5000) >= 0);
     CHECK(wait_event(HCN_MUSIC_EV_SCAN_DONE, m, 20000) >= 0);
     CHECK(hcn_music_device_count(H) == 1);
     dev.size = sizeof(dev);
@@ -587,7 +589,7 @@ static void test_device_select_and_unplug(void)
 
     m = mark();
     fake_usb_unplug(MNT);
-    CHECK(wait_event(HCN_MUSIC_EV_DEVICE, m, 3000) >= 0);
+    CHECK(wait_event(HCN_MUSIC_EV_DEVICE_REMOVED, m, 3000) >= 0);
     CHECK(hcn_music_device_count(H) == 1);
     dev.size = sizeof(dev);
     CHECK(hcn_music_device_get(H, 0, &dev) == 0 && strcmp(dev.mount_point, MNT2) == 0);
@@ -595,7 +597,7 @@ static void test_device_select_and_unplug(void)
 
     m = mark();
     fake_usb_unplug(MNT2);
-    CHECK(wait_event(HCN_MUSIC_EV_DEVICE, m, 3000) >= 0);
+    CHECK(wait_event(HCN_MUSIC_EV_DEVICE_REMOVED, m, 3000) >= 0);
     CHECK(hcn_music_device_count(H) == 0);
     dev.size = sizeof(dev);
     CHECK(hcn_music_device_get(H, 0, &dev) == HCN_MUSIC_ENOENT);

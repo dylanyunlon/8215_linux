@@ -162,10 +162,10 @@ static void test_events_and_threads(void)
     CHECK(g_nrec == 12);
     CHECK(g_rec[0].ev == HCN_MUSIC_EV_STATE && g_rec[0].arg == HCN_MUSIC_ST_PAUSED);
     CHECK(g_rec[1].ev == HCN_MUSIC_EV_STATE && g_rec[1].arg == HCN_MUSIC_ST_STOPPED);
-    CHECK(g_rec[2].ev == HCN_MUSIC_EV_STATE && g_rec[2].arg == HCN_MUSIC_ST_STOPPED);
+    CHECK(g_rec[2].ev == HCN_MUSIC_EV_STATE && g_rec[2].arg == HCN_MUSIC_ST_ENDED);
     CHECK(g_rec[3].ev == HCN_MUSIC_EV_ERROR && g_rec[3].arg == HCN_MUSIC_EIO);
     CHECK(g_rec[4].ev == HCN_MUSIC_EV_PLAYLIST && g_rec[4].arg == 1);
-    CHECK(g_rec[5].ev == HCN_MUSIC_EV_DEVICE && g_rec[6].ev == HCN_MUSIC_EV_DEVICE && g_rec[7].ev == HCN_MUSIC_EV_DEVICE);
+    CHECK(g_rec[5].ev == HCN_MUSIC_EV_DEVICE_ADDED && g_rec[6].ev == HCN_MUSIC_EV_DEVICE_REMOVED && g_rec[7].ev == HCN_MUSIC_EV_SCAN_STARTED);
     CHECK(g_rec[8].ev == HCN_MUSIC_EV_SCAN_PROGRESS);
     CHECK(g_rec[9].ev == HCN_MUSIC_EV_SCAN_DONE);
     CHECK(g_rec[10].ev == HCN_MUSIC_EV_FAVORITE && g_rec[10].arg == 1);
@@ -303,6 +303,8 @@ static void test_status_kinds_and_actions(void)
     h = open_default(&err);
     CHECK(h != NULL);
 
+    st.size = sizeof(st);
+    CHECK(hcn_music_get_status(h, &st) == 0 && st.device_id == 0);
     for (i = HCN_MUSIC_QUEUE_DEVICE; i <= HCN_MUSIC_QUEUE_ARTIST; i++) {
         fake_set_queue_kind(i);
         st.size = sizeof(st);
