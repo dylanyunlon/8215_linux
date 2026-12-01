@@ -28,7 +28,7 @@ def main():
     root, out = sys.argv[1], sys.argv[2]
     seeds = sys.argv[3:]
     readelf = os.environ.get('READELF', 'readelf')
-    dirs = [os.path.join(root, 'usr/lib'), os.path.join(root, 'lib')]
+    dirs = [os.path.join(root, 'usr/lib'), os.path.join(root, 'lib'), os.path.join(root, 'usr/lib/hcn_application')]
     os.makedirs(out, exist_ok=True)
 
     queue, done, system, missing = [], {}, set(), set()
