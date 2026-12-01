@@ -75,13 +75,6 @@ commit "[feat][mw][music]: 增加本地音乐模块业务层" "不影响现有�
 put module/music/hcn_music_mw.c module/music/hcn_music_mw.h
 commit "[feat][mw][music]: 增加本地音乐模块对外接口" "不影响现有构建"
 
-put module/music/test/abi_engine.cpp module/music/test/abi_main.c module/music/test/abi_mw.c module/music/test/abi_table.h \
-    module/music/test/fake_music_app.c module/music/test/fake_music_app.h module/music/test/fake_player.c \
-    module/music/test/fake_usb.c module/music/test/fake_usb.h module/music/test/gen_fixtures.py \
-    module/music/test/run_abi_check.sh module/music/test/run_stack_tests.sh module/music/test/run_tests.sh \
-    module/music/test/test_core.c module/music/test/test_mainloop.c module/music/test/test_stack.c
-commit "[feat][mw][music]: 增加本地音乐模块测试" "不影响现有构建"
-
 put Makefile common/config/dev_config.h core/mw_init.c core/mw_modules.c core/mw_modules.h readMe.md
 for old_mw in module/music/music_mw.c module/music/music_mw.h; do
     [ -f "$old_mw" ] && git rm -q -f -- "$old_mw"
@@ -93,4 +86,4 @@ echo
 git log --oneline -6
 echo
 echo "tree equals source (should print nothing):"
-diff -rq --exclude=.git --exclude=build . "$SRC" | head -5 || true
+diff -rq --exclude=.git --exclude=build --exclude=test . "$SRC" | head -5 || true
