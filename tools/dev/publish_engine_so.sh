@@ -71,7 +71,26 @@ is_ours() {
     return 1
 }
 REQ=""
-[ -f "$(dirname "$MP")/REQUIRES.txt" ] && REQ="$(dirname "$MP")/REQUIRES.txt"
+if [ -f "$(dirname "$MP")/REQUIRES.txt" ]; then REQ="$(dirname "$MP")/REQUIRES.txt"; fi
+
+abi_libc() {
+    if readelf -d "$1" | grep -q 'libc\.so\.6'; then
+        echo "glibc"
+    elif readelf -d "$1" | grep -qE '\[libc\.so\]'; then
+        echo "musl"
+    else
+        echo "unknown"
+    fi
+}
+abi_float() {
+    local v
+    v=$(readelf -A "$1" 2>/dev/null | awk -F: '/Tag_ABI_VFP_args/{gsub(/^ +/,"",$2); print $2}')
+    case "$v" in
+        *"VFP registers"*) echo "hard (VFP registers)" ;;
+        "") echo "soft or not recorded" ;;
+        *) echo "$v" ;;
+    esac
+}
 
 SHIPPED=""
 for so in "$@"; do
@@ -91,6 +110,8 @@ done
         echo "size:     $(stat -c %s "$f")"
         echo "md5:      $(md5sum "$f" | awk '{print $1}')"
         echo "machine:  $(readelf -h "$f" | awk -F: '/Machine/{gsub(/^ +/,"",$2); print $2}')"
+        echo "libc:     $(abi_libc "$f")"
+        echo "float:    $(abi_float "$f")"
         echo "needed:   $(readelf -d "$f" | awk '/NEEDED/{gsub(/[\[\]]/,"",$5); printf "%s ", $5}')"
     done
     echo
