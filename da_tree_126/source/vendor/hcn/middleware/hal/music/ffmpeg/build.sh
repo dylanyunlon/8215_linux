@@ -10,6 +10,6 @@ diff <(grep -E '^BR2_PACKAGE_FFMPEG(=|_[A-Z]+=)' "$DA/out/.config" | sort) <(sor
 make -C "$DA/out" ffmpeg-dirclean ffmpeg FFMPEG_OVERRIDE_SRCDIR="$H/ffmpeg-3.4.5"
 T=$(ls -d "$DA"/out/target/*/usr/lib 2>/dev/null | head -1); [ -n "$T" ] || T=$DA/out/target/usr/lib
 for l in libavcodec.so.57 libavformat.so.57 libavutil.so.55 libswresample.so.2; do
-  a=$(md5sum < "$T/$l" | cut -c1-32); b=$(awk -v n="$l" '$1=="file:" && $2==n {f=1} f && $1=="md5:" {print $2; exit}' "$H/../../hal/music/MANIFEST.txt")
+  a=$(md5sum < "$T/$l" | cut -c1-32); b=$(awk -v n="$l" '$1=="file:" && $2==n {f=1} f && $1=="md5:" {print $2; exit}' "$H/../MANIFEST.txt")
   printf '%-20s built %s  shipped %s  %s\n' "$l" "$a" "${b:-none}" "$([ "$a" = "$b" ] && echo same || echo DIFFERENT)"
 done

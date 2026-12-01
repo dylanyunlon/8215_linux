@@ -75,10 +75,10 @@ make MW_BUILD=exe   # 编出独立进程 mw_app
 这些库仅适用于 musl、硬浮点的 ARM 镜像（工具链 `arm-buildroot-linux-musleabihf`），glibc 或软浮点镜像不能使用，
 大小、md5 与 ABI 见 `MANIFEST.txt`。其余依赖（alsa、opus、speex、sqlite、厂商多媒体库等）原版 DA 镜像本来就有，
 名称、大小、md5 与所属的包见 `MANIFEST.txt` 的 requires 段。
-FFmpeg 的源码在 `3rd/ffmpeg/ffmpeg-3.4.5/`：上游 3.4.5 已打好 Buildroot 2019.02 的 4 个补丁（补丁本身也在 `3rd/ffmpeg/`），
-`3rd/ffmpeg/verify_source.sh <上游 ffmpeg-3.4.5.tar.xz>` 可核对它与"上游加补丁"逐文件一致（sha256 见 `ffmpeg.hash`）。
+FFmpeg 的源码在 `hal/music/ffmpeg/ffmpeg-3.4.5/`：上游 3.4.5 已打好 Buildroot 2019.02 的 4 个补丁（补丁本身也在 `hal/music/ffmpeg/`），
+`hal/music/ffmpeg/verify_source.sh <上游 ffmpeg-3.4.5.tar.xz>` 可核对它与"上游加补丁"逐文件一致（sha256 见 `ffmpeg.hash`）。
 本产品的 FFmpeg 选项在 `CONFIG.txt`，产品 defconfig 需打开 `BR2_PACKAGE_FFMPEG` 并与它一致；
-`3rd/ffmpeg/build.sh <DA 树>` 用 DA 树的 Buildroot 从这份源码重编这几个库，并与 `hal/music/MANIFEST.txt` 里的 md5 逐个比对。
+`hal/music/ffmpeg/build.sh <DA 树>` 用 DA 树的 Buildroot 从这份源码重编这几个库，并与 `hal/music/MANIFEST.txt` 里的 md5 逐个比对。
 其余 DA 配置改动在 `8215_linux` 仓库的 `da_tree_126/`，用 `tools/dev/apply_da_music.sh` 装到 DA 树。
 SDK 整包构建时以 `musicplayer` 包（`source/packages/application/musicplayer`）构建的为准，
 安装在 `out/staging/usr/lib`，板上位于 `/usr/lib`。
