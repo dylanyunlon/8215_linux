@@ -69,10 +69,14 @@ make MW_BUILD=exe   # 编出独立进程 mw_app
 可显式覆盖：`make MW_BUILD=exe CC=/path/to/arm-buildroot-linux-musleabihf-gcc AR=...ar`。
 
 本地音乐模块（`MW_MUSIC_ENABLE`，默认 1）经 `hal_music` 调用播放引擎 `libmusicplayer.so`。
-`hal/music/` 下的 `libmusicplayer.so`、`libhcn_music_db.so` 是 `musicplayer` 包的板端预编译件，
-仅适用于 musl、硬浮点的 ARM 镜像（工具链 `arm-buildroot-linux-musleabihf`），glibc 或软浮点镜像不能使用，
-大小、md5 与 ABI 见 `MANIFEST.txt`。它们依赖的其余库（FFmpeg、alsa、厂商多媒体库等）由 SDK 各自的包提供，
-不在本仓库，名称、大小、md5 与所属的包见 `MANIFEST.txt` 的 requires 段。
+`hal/music/` 下的 `libmusicplayer.so`、`libhcn_music_db.so` 是 `musicplayer` 包的板端预编译件；
+原版 DA 的 defconfig 没有打开 FFmpeg，所以同目录随带同一次构建的 FFmpeg 3.4.5 库
+（`libavcodec`、`libavformat`、`libavutil`、`libswresample`）。
+这些库仅适用于 musl、硬浮点的 ARM 镜像（工具链 `arm-buildroot-linux-musleabihf`），glibc 或软浮点镜像不能使用，
+大小、md5 与 ABI 见 `MANIFEST.txt`。其余依赖（alsa、opus、speex、sqlite、厂商多媒体库等）原版 DA 镜像本来就有，
+名称、大小、md5 与所属的包见 `MANIFEST.txt` 的 requires 段。
+产品 defconfig 需打开 `BR2_PACKAGE_FFMPEG` 并使用 `MANIFEST.txt` 末尾的格式清单；
+完整的 DA 配置改动与 FFmpeg 源码包在 `8215_linux` 仓库的 `da_tree_126/`，用 `tools/dev/apply_da_music.sh` 装到 DA 树。
 SDK 整包构建时以 `musicplayer` 包（`source/packages/application/musicplayer`）构建的为准，
 安装在 `out/staging/usr/lib`，板上位于 `/usr/lib`。
 `lib_mw.a` 本身不链接它；独立进程 `mw_app` 链接时需要多带 `-lmusicplayer`，并用 `-rpath-link`

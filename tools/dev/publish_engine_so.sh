@@ -72,6 +72,21 @@ is_ours() {
 }
 REQ=""
 if [ -f "$(dirname "$MP")/REQUIRES.txt" ]; then REQ="$(dirname "$MP")/REQUIRES.txt"; fi
+SHIP_PKGS=${SHIP_PKGS-ffmpeg}
+owner_of() {
+    [ -n "$REQ" ] && awk -v n="$1" '$1==n {print $4}' "$REQ"
+}
+is_shipped_dep() {
+    local pkg
+    [ -n "$SHIP_PKGS" ] || return 1
+    pkg=$(owner_of "$1")
+    case " $SHIP_PKGS " in *" $pkg "*) [ -n "$pkg" ] && return 0 ;; esac
+    return 1
+}
+if [ -n "$SHIP_PKGS" ] && [ -z "$REQ" ]; then echo "SHIP_PKGS=$SHIP_PKGS needs REQUIRES.txt next to libmusicplayer.so (from collect_engine_libs.py)"; exit 1; fi
+for pkg in $SHIP_PKGS; do
+    awk -v p="$pkg" '$4==p {f=1} END {exit !f}' "$REQ" || { echo "no library of package $pkg in REQUIRES.txt"; exit 1; }
+done
 
 abi_libc() {
     if readelf -d "$1" | grep -q 'libc\.so\.6'; then
@@ -94,7 +109,7 @@ abi_float() {
 
 SHIPPED=""
 for so in "$@"; do
-    if is_ours "$(basename "$so")"; then
+    if is_ours "$(basename "$so")" || is_shipped_dep "$(basename "$so")"; then
         cp -p "$so" "$DST/$(basename "$so")"
         SHIPPED="$SHIPPED $(basename "$so")"
     fi
@@ -113,13 +128,14 @@ done
         echo "libc:     $(abi_libc "$f")"
         echo "float:    $(abi_float "$f")"
         echo "needed:   $(readelf -d "$f" | awk '/NEEDED/{gsub(/[\[\]]/,"",$5); printf "%s ", $5}')"
+        if ! is_ours "$name"; then echo "package:  $(owner_of "$name") (not in the original DA image; enable it in the product defconfig or install this copy)"; fi
     done
     echo
-    echo "requires (not shipped here; provided by the SDK image, same build as the libraries above):"
+    echo "requires (not shipped here; provided by the original DA image, same build as the libraries above):"
     echo "  name | size | md5 | package"
     for so in "$@"; do
         name=$(basename "$so")
-        if is_ours "$name"; then
+        if is_ours "$name" || is_shipped_dep "$name"; then
             continue
         fi
         pkg=""
@@ -132,7 +148,7 @@ done
     FF="$(dirname "$MP")/FFMPEG.txt"
     if [ -f "$FF" ]; then
         echo
-        echo "ffmpeg features this build was configured with (the player only supports the formats the FFmpeg of the image provides):"
+        echo "ffmpeg features the shipped FFmpeg libraries were configured with (BR2_PACKAGE_FFMPEG_* in the product defconfig):"
         sed 's/^/  /' "$FF"
     fi
 } > "$DST/MANIFEST.txt"
