@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 
+NOT_AN_OWNER = {'skeleton-init-common', 'skeleton', 'lib_mw', 'musicplayer', 'hcn_application'}
 SYSTEM = re.compile(r'^(libc|libm|libpthread|libdl|librt|libutil|libresolv)\.so(\.\d+)*$|^ld-musl-.*$|^ld-linux.*$')
 
 
@@ -52,6 +53,7 @@ def main():
                 queue.append(dep)
 
     owner = {}
+    seen = {}
     fl = os.environ.get('PKG_FILE_LIST')
     if fl and os.path.exists(fl):
         for line in open(fl, errors='replace'):
@@ -60,7 +62,12 @@ def main():
                 continue
             pkg, path = line.split(',', 1)
             path = path[2:] if path.startswith('./') else path
-            owner.setdefault(os.path.basename(path), pkg)
+            pkgs = seen.setdefault(os.path.basename(path), [])
+            if pkg not in pkgs:
+                pkgs.append(pkg)
+    for base, pkgs in seen.items():
+        real = [x for x in pkgs if x not in NOT_AN_OWNER]
+        owner[base] = real[0] if real else 'unknown(listed only under: %s)' % ','.join(pkgs)
     ours = re.compile(r'^(libmusicplayer|libhcn_music[a-z_]*)\.so$')
     with open(os.path.join(out, 'REQUIRES.txt'), 'w') as rf:
         for name in sorted(done):
