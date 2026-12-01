@@ -1,27 +1,4 @@
-/**
- * @file cover_flow.h
- * @brief Diagonal album cover carousel — Mineradio PSP-style.
- *
- * Renders a scrollable stack of album cover cards arranged on a
- * right-upper → left-lower diagonal axis, using vgcanvas (NanoVG GLES2).
- *
- * Visual properties (per Mineradio placeCard analysis):
- *   - Scroll axis: mainly vertical (Y step=0.68) with subtle X drift (0.04)
- *   - Center card: scale 1.12×, full opacity
- *   - Distant cards: shrink to 0.55×, fade to 0.22 opacity
- *   - Depth cue: distant cards drawn smaller (simulates Z pushback)
- *   - Touch: swipe up/down to scroll, tap center card to select
- *   - Settle: cubic ease-out snap to nearest integer index
- *
- * Usage:
- *   cover_flow_ctx_t* cf = cover_flow_create(parent, x, y, w, h);
- *   cover_flow_set_items(cf, items, count);
- *   cover_flow_set_callback(cf, on_album_selected, user_data);
- *   // ... later ...
- *   cover_flow_destroy(cf);
- *
- * Copyright (C) AutoChips Inc. All rights reserved.
- */
+/* Copyright (C) AutoChips Inc. All rights reserved. */
 
 #ifndef COVER_FLOW_H
 #define COVER_FLOW_H

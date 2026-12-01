@@ -1,10 +1,4 @@
-/* GaplessTransport.h — from musikcube (BSD-3), adapted for embedded.
- * Removed: sigslot, ITransport interface, Gain/ReplayGain, MasterTransport.
- * Kept: dual Player (active + next), gapless transition, volume, pause/resume.
- *
- * This is the "transport layer" — it owns the Player instances and the
- * shared ALSA output. music_player.cpp talks to this instead of creating
- * Player objects directly. */
+/* GaplessTransport.h — from musikcube (BSD-3), adapted for embedded. */
 #pragma once
 
 #include "../config.h"

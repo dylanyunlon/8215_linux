@@ -1,21 +1,4 @@
-/**
- * @file favorite_manager.h
- * @brief Music favorite (collection) list manager.
- *
- * C implementation of Android AutoMediaPlayer's FavoriteManager.java.
- *
- * Features:
- *   - Add/remove/query favorites by filepath
- *   - Persist to a simple text DB file
- *   - Max capacity limit (128, matching Android MAX_FAVORITE_INFO_THRESHOLD)
- *   - Event callback for UI refresh
- *
- * Thread safety: All public functions are thread-safe (internal mutex).
- *
- * File location: source/packages/application/musicplayer/awtk_app/src/favorite_manager.h
- *
- * Copyright (C) AutoChips Inc. All rights reserved.
- */
+/* Copyright (C) AutoChips Inc. All rights reserved. */
 
 #ifndef FAVORITE_MANAGER_H
 #define FAVORITE_MANAGER_H

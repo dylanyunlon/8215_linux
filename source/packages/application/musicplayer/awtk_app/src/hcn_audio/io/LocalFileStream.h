@@ -1,7 +1,4 @@
-/*
- * LocalFileStream.h — Simplified IDataStream for local file access.
- * Derived from musikcube's LocalFileStream (BSD-3-Clause).
- */
+/* Derived from musikcube's LocalFileStream (BSD-3-Clause). */
 #pragma once
 
 #include "../sdk/IDataStream.h"

@@ -1,24 +1,4 @@
-/**
- * @file music_ui.c
- * @brief AWTK UI layer — F133 layout reference rewrite.
- *
- * Layout: 1024×600, modeled after F133 music.ftu (decoded via zksw_batch_decoder.py).
- * Uses the same res/images/media_player/ assets as F133.
- *
- * Structure (matching F133 dual-view design, implemented as single-window with visibility):
- *   - List view: left device bar (168px) + right song list (810×510)
- *   - Play view: full-screen overlay with cover art, info, progress, controls
- *
- * Fixes integrated:
- *   #50  100-item playlist limit removed
- *   #54  Album/Artist second-level expand
- *   #56  Search UI tab + input
- *   #57  Album art display from ID3 APIC
- *   #60  Multi-line lyrics (5 lines with highlight)
- *   #67  hcn_tag_bridge ID3 integration (via music_scanner.c USE_HCN_TAG)
- *
- * Copyright (C) AutoChips Inc. All rights reserved.
- */
+/* Copyright (C) AutoChips Inc. All rights reserved. */
 
 #pragma GCC diagnostic ignored "-Wunused-function"
 

@@ -1,17 +1,4 @@
-/**
- * @file music_app.c
- * @brief AWTK Music Player Application Controller implementation.
- *
- * This is the "brain" of the music player, coordinating:
- *   1. USB hotplug → trigger scan
- *   2. Scan complete → load playlist
- *   3. Playback events → update UI
- *   4. State persistence → last-memory resume
- *
- * Reference: Android LocalService.java (~2600 lines, collapsed here to ~500)
- *
- * Copyright (C) AutoChips Inc. All rights reserved.
- */
+/* Copyright (C) AutoChips Inc. All rights reserved. */
 
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE

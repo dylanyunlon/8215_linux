@@ -1,18 +1,4 @@
-/**
- * @file awtk_stub.h
- * @brief Minimal AWTK API stub for CLI/headless testing.
- *
- * Replaces awtk.h when building without the AWTK GUI framework.
- * Provides pthread-based implementations of:
- *   - idle_queue()   → runs callback immediately on a worker thread
- *   - timer_add()    → spawns a detached thread with usleep
- *   - timer_remove() → sets a cancel flag (best-effort)
- *   - timer_manager() → returns a stub with get_elapsed_ms
- *
- * Build with: -DAWTK_STUB to activate this instead of real awtk.h
- *
- * Copyright (C) AutoChips Inc. All rights reserved.
- */
+/* Copyright (C) AutoChips Inc. All rights reserved. */
 
 #ifndef AWTK_STUB_H
 #define AWTK_STUB_H

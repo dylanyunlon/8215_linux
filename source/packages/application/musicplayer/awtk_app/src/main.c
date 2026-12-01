@@ -1,18 +1,4 @@
-/**
- * @file main.c
- * @brief AWTK Music Player application entry point.
- *
- * Initialization sequence:
- *   1. tk_init()       — AWTK framework
- *   2. music_app_init() — backend (player, USB monitor, scanner)
- *   3. music_ui_create() — create UI widgets
- *   4. tk_run()         — enter main loop
- *
- * Reference: source/packages/cluster/awtk/awtk_start.sh
- *            source/packages/cluster/cluster_app/src/main.cpp
- *
- * Copyright (C) AutoChips Inc. All rights reserved.
- */
+/* Copyright (C) AutoChips Inc. All rights reserved. */
 
 #include "awtk.h"
 #include "music_app.h"

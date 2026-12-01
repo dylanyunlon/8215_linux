@@ -1,16 +1,3 @@
-/*
- * hcn_tag_compat.h — Adaptation layer for porting cmus code to AWTK musicplayer
- *
- * Replaces the following cmus headers that depend on the full cmus build system:
- *   options.h   — global configuration (id3_default_charset)
- *   debug.h     — debug logging (d_print, BUG_ON)
- *   utils.h     — utility macros (N_ELEMENTS, min_i, str_to_int, is_freeform_true)
- *   path.h      — path utilities (get_extension)
- *   ui_curses.h — terminal UI globals (using_utf8, charset)
- *
- * Copyright 2026 — placed alongside cmus GPL-2.0 code
- */
-
 #ifndef HCN_TAG_COMPAT_H
 #define HCN_TAG_COMPAT_H
 

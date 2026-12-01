@@ -1,7 +1,4 @@
-/* Player.cpp — from musikcube (BSD-3), adapted for embedded build.
- * Removed: FFT/Visualizer, MixPoints, ReplayGain, kiss_fft.
- * Kept: decode thread loop, backpressure (pendingBufferCount),
- *       seek with flush, state machine, drain on finish. */
+/* Player.cpp — from musikcube (BSD-3), adapted for embedded build. */
 
 #include "../pch.hpp"
 #include "Stream.h"

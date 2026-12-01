@@ -1,6 +1,4 @@
-/* Player.h — from musikcube (BSD-3), adapted for embedded build.
- * Removed: FFT/Visualizer, sigslot, MixPoints, ReplayGain.
- * Kept: decode thread, backpressure, seek, state machine. */
+/* Player.h — from musikcube (BSD-3), adapted for embedded build. */
 #pragma once
 
 #include "../config.h"
