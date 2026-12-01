@@ -1,4 +1,4 @@
-/* Portions (c) 2004-2023 musikcube team (BSD-3-Clause). */
+
 
 #include "soft_player.h"
 #include "StderrDebug.h"

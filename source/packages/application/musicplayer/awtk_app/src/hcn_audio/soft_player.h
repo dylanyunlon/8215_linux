@@ -1,4 +1,4 @@
-/* Portions (c) 2004-2023 musikcube team (BSD-3-Clause). */
+
 
 #ifndef SOFT_PLAYER_H
 #define SOFT_PLAYER_H

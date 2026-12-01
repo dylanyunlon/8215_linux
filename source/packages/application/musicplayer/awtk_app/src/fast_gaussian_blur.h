@@ -1,10 +1,4 @@
-// Copyright (C) 2017-2022 Basile Fraboni
-// Copyright (C) 2014 Ivan Kutskir (for the original fast blur implementation)
-// All Rights Reserved
-// You may use, distribute and modify this code under the
-// terms of the MIT license. For further details please refer 
-// to : https://mit-license.org/
-//
+
 #pragma once
 
 #include <cstdint>
