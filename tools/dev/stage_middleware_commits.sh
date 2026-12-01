@@ -65,28 +65,28 @@ MSG
 }
 
 put hal/include/hal_music.h hal/include/hal_music_types.h hal/music/hal_music.c hal/music/hal_music_engine.h
-commit "[feat][mw][music]: 新增 hal_music 引擎接口层(28 个薄封装 + 引擎类型头)" "仅新增文件且未加入 Makefile,不影响现有构建"
+commit "[feat][mw][music]: 增加 hal_music 引擎接口层" "不影响现有构建"
 
 put module/music/music_app.c module/music/music_app.h module/music/favorite_manager.c module/music/favorite_manager.h \
     module/music/usb_monitor.c module/music/usb_monitor.h module/music/darray.h \
     module/music/music_adapter.c module/music/music_adapter.h module/music/music_mainloop.c module/music/compat/awtk.h
-commit "[feat][mw][music]: 新增本地音乐模块业务层(播放列表/收藏/U盘检测/事件适配)" "由 musicplayer 包原样搬入,引擎调用统一经 hal_music,未加入 Makefile"
+commit "[feat][mw][music]: 增加本地音乐模块业务层" "不影响现有构建"
 
 put module/music/hcn_music_mw.c module/music/hcn_music_mw.h
-commit "[feat][mw][music]: 新增本地音乐模块门面 hcn_music_mw(49 个接口)" "MW_MUSIC_ENABLE=0 时为空桩,调用点无需 #if 包裹"
+commit "[feat][mw][music]: 增加本地音乐模块对外接口" "不影响现有构建"
 
 put module/music/test/abi_engine.cpp module/music/test/abi_main.c module/music/test/abi_mw.c module/music/test/abi_table.h \
     module/music/test/fake_music_app.c module/music/test/fake_music_app.h module/music/test/fake_player.c \
     module/music/test/fake_usb.c module/music/test/fake_usb.h module/music/test/gen_fixtures.py \
     module/music/test/run_abi_check.sh module/music/test/run_stack_tests.sh module/music/test/run_tests.sh \
     module/music/test/test_core.c module/music/test/test_mainloop.c module/music/test/test_stack.c
-commit "[feat][mw][music]: 新增本地音乐模块单元/集成/ABI 一致性测试" "单元 186 项、集成 256 项(含 ASan/UBSan)、ABI 与引擎真实头文件逐字段比对 46 项"
+commit "[feat][mw][music]: 增加本地音乐模块测试" "不影响现有构建"
 
 put Makefile common/config/dev_config.h core/mw_init.c core/mw_modules.c core/mw_modules.h readMe.md
 for old_mw in module/music/music_mw.c module/music/music_mw.h; do
     [ -f "$old_mw" ] && git rm -q -f -- "$old_mw"
 done
-commit "[feat][mw][music]: 接入本地音乐模块(Makefile/mw_init/模块表/MW_MUSIC_ENABLE)" "lib_mw.a 含 79 个音乐符号;最终可执行文件需链接 libmusicplayer.so;板上 SD 卡扫描/播放/收藏/封面/歌词已验证"
+commit "[feat][mw][music]: 接入本地音乐模块" "扫描/播放/收藏/封面/歌词"
 
 DONE=1
 echo
