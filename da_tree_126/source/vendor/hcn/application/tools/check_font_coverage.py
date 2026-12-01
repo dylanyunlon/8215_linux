@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""Every non-ASCII character in a string literal of the music UI must exist in music_font_20 / music_font_32,
-   otherwise it is drawn as an empty box.  Charset = what tools/gen_music_fonts.sh generates.
-   usage: tools/check_font_coverage.py            (exit 1 and a list when something is missing)"""
 import glob, os, re, sys
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 gen = open(os.path.join(root, "tools", "gen_music_fonts.sh"), encoding="utf-8").read()

@@ -1,0 +1,13 @@
+config BR2_PACKAGE_MUSICPLAYER
+	bool "musicplayer"
+	help
+	  Local music engine (libmusicplayer.so): ID3 parsing, scanner, playlist,
+	  musikcube soft player (FFmpeg + ALSA). Uses libatcmediaplayer.
+
+config BR2_PACKAGE_MUSICPLAYER_DB
+	bool "music database (SQLite)"
+	depends on BR2_PACKAGE_MUSICPLAYER
+	select BR2_PACKAGE_SQLITE
+	help
+	  Store the scanned song list in SQLite (libhcn_music_db.so)
+	  instead of the text cache file.

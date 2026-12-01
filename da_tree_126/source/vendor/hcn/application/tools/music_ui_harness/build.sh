@@ -1,5 +1,4 @@
 #!/bin/bash
-# Headless build: vanilla LVGL v9.3.0 + the board lv_conf (minus host-incompatible drivers) + the real ui_Music.c
 set -e; source "$(dirname "$0")/env.sh"
 if [ ! -f $B/liblvgl_hl.a ]; then
   export B SANF INC DEF

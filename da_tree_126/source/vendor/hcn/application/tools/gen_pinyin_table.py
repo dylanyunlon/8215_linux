@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""Generate lvgl/lvgl_app/screens/music_pinyin_table.c: pinyin-initial bitmasks for GB2312 hanzi (6763).
-   Heteronyms keep ALL initials (e.g. 乐 -> l,y), so a query matches under any reading.
-   needs: pip install pypinyin      usage: tools/gen_pinyin_table.py [out.c]"""
 import sys
 from pypinyin import pinyin, Style
 out = sys.argv[1] if len(sys.argv) > 1 else "lvgl/lvgl_app/screens/music_pinyin_table.c"

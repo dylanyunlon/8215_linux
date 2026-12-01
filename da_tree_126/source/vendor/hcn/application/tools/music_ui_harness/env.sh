@@ -1,4 +1,3 @@
-# shared by build.sh / build_focus.sh / run_tests.sh
 cd "$(dirname "${BASH_SOURCE[0]}")"
 APP=$(cd ../.. && pwd)                                   # .../source/vendor/hcn/application
 LV=${LVGL_DIR:-/tmp/lvh}                                 # holds a vanilla LVGL v9.3.0 checkout in $LV/lvgl
@@ -18,8 +17,6 @@ DEF="-DLV_CONF_INCLUDE_SIMPLE -D_GNU_SOURCE -DMW_MUSIC_ENABLE=1"
 CF="$SANF -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter $INC $DEF"
 mkdir -p "$B/lv" "$B/conf"
 
-# lv_conf: the board's real file if BOARD_LV_CONF is set (only the host-incompatible switches are turned off),
-# otherwise the bundled copy of the 9/21 conf.  LVGL_DIR may point at the board's LVGL fork (dir that contains lvgl/).
 if [ -n "$BOARD_LV_CONF" ]; then
   sed -e 's/^\(\s*#define LV_USE_\(OPENGLES\|DRAW_OPENGLES\|LINUX_FBDEV\|EVDEV\|ATCIMAGE\|LIBPNG\|LIBJPEG_TURBO\|PERF_MONITOR\|MEM_MONITOR\|LOG\)\s\+\)1/\10/' \
       -e 's/^\(\s*#define\s\+LV_USE_DRAW_SW_ASM\s\+\)LV_DRAW_SW_ASM_[A-Z0-9]*/\1LV_DRAW_SW_ASM_NONE/' \

@@ -1,5 +1,4 @@
 #!/bin/bash
-# music_focus.c against the REAL audiofocusmanager.c; run build.sh first (it builds the LVGL archive)
 set -e; source "$(dirname "$0")/env.sh"
 gcc $CF -c test_focus.c -o $B/tf.o
 gcc $CF -c $FW/music_focus.c -o $B/mf.o

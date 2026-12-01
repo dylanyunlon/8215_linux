@@ -1,4 +1,3 @@
-/* Test double for music_app.h: same signatures, canned data, manual clock. Harness only. */
 #include "music_app.h"
 #include "favorite_manager.h"
 #include "displayfocusmanager.h"
@@ -56,7 +55,6 @@ void fake_init(void)
         m->duration_ms = (170 + (i * 37) % 120) * 1000; snprintf(m->filepath, sizeof m->filepath, "/mnt/usb0/m%02d.mp3", i);
         snprintf(m->filename, sizeof m->filename, "m%02d.mp3", i);
     }
-    /* a track with a very long title and one with no tags, to exercise truncation / fallbacks */
     snprintf(T[5].title, sizeof T[5].title, "这是一首标题非常非常非常长的歌曲 The Quick Brown Fox Jumps Over The Lazy Dog (Extended Mix)");
     T[7].title[0] = 0; T[7].artist[0] = 0; T[7].album[0] = 0;
     DEV.mounted = true; DEV.scan_done = true; DEV.type = STORAGE_TYPE_USB; strcpy(DEV.mount_point, "/mnt/usb0");
@@ -118,7 +116,6 @@ void music_app_cycle_play_mode(void) { ST.play_mode = (PlayMode)((ST.play_mode +
 static int usb_index(const MusicInfo *m) { return (m >= T && m < T + NTRK) ? (int)(m - T) : -1; }
 bool music_app_is_favorite(void) { int i = usb_index(ST.current_info); return i >= 0 && FAV[i]; }
 bool music_app_toggle_favorite(void) { int i = usb_index(ST.current_info); if (i < 0) return false; FAV[i] = !FAV[i]; return FAV[i]; }
-/* --- emulate the real asynchronous engine: state changes are announced through idle_queue (-> GUI thread) --- */
 static music_app_ui_callback_t g_cb;
 typedef struct { music_app_event_t e; int p; } fev_t;
 static ret_t fdispatch(const idle_info_t *i) { fev_t *d = (fev_t *)i->ctx; if (g_cb) g_cb(d->e, &d->p); free(d); return RET_REMOVE; }
@@ -145,7 +142,6 @@ int music_app_get_album_art(const uint8_t **d, int *s) {
     if (!ART) return -1;
     *d = ART; *s = ART_N; return 0;
 }
-/* async-safe (called from the art worker thread): reads only immutable cover buffers */
 int music_app_extract_art(const char *path, uint8_t **out, int *n) {
     int k = cover_pick(path);
     usleep(1000);
