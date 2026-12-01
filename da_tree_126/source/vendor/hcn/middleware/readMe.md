@@ -69,8 +69,9 @@ make MW_BUILD=exe   # 编出独立进程 mw_app
 可显式覆盖：`make MW_BUILD=exe CC=/path/to/arm-buildroot-linux-musleabihf-gcc AR=...ar`。
 
 本地音乐模块（`MW_MUSIC_ENABLE`，默认 1）经 `hal_music` 调用播放引擎 `libmusicplayer.so`。
-`hal/music/` 下的 `libmusicplayer.so`、`libhcn_music_db.so` 是 `musicplayer` 包的板端（ARM）预编译件，
-大小与 md5 见 `MANIFEST.txt`。它们依赖的其余库（FFmpeg、alsa、厂商多媒体库等）由 SDK 各自的包提供，
+`hal/music/` 下的 `libmusicplayer.so`、`libhcn_music_db.so` 是 `musicplayer` 包的板端预编译件，
+仅适用于 musl、硬浮点的 ARM 镜像（工具链 `arm-buildroot-linux-musleabihf`），glibc 或软浮点镜像不能使用，
+大小、md5 与 ABI 见 `MANIFEST.txt`。它们依赖的其余库（FFmpeg、alsa、厂商多媒体库等）由 SDK 各自的包提供，
 不在本仓库，名称、大小、md5 与所属的包见 `MANIFEST.txt` 的 requires 段。
 SDK 整包构建时以 `musicplayer` 包（`source/packages/application/musicplayer`）构建的为准，
 安装在 `out/staging/usr/lib`，板上位于 `/usr/lib`。
