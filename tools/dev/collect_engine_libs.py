@@ -51,6 +51,24 @@ def main():
             elif dep not in done:
                 queue.append(dep)
 
+    owner = {}
+    fl = os.environ.get('PKG_FILE_LIST')
+    if fl and os.path.exists(fl):
+        for line in open(fl, errors='replace'):
+            line = line.strip()
+            if ',' not in line:
+                continue
+            pkg, path = line.split(',', 1)
+            path = path[2:] if path.startswith('./') else path
+            owner.setdefault(os.path.basename(path), pkg)
+    ours = re.compile(r'^(libmusicplayer|libhcn_music[a-z_]*)\.so$')
+    with open(os.path.join(out, 'REQUIRES.txt'), 'w') as rf:
+        for name in sorted(done):
+            if ours.match(name):
+                continue
+            p = os.path.join(out, name)
+            md5 = hashlib.md5(open(p, 'rb').read()).hexdigest()
+            rf.write('%s %d %s %s\n' % (name, os.path.getsize(p), md5, owner.get(name, 'unknown')))
     print('collected %d libraries into %s:' % (len(done), out))
     total = 0
     for name in sorted(done):

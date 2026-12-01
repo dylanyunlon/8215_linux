@@ -9,6 +9,14 @@ command -v readelf >/dev/null || { echo "readelf is required"; exit 1; }
 DST="$MW/hal/music"
 HAVE_MP=0
 PUBLISHED=""
+LIBS=()
+for so in "$@"; do
+    case "$(basename "$so")" in
+        *.so|*.so.*) LIBS+=("$so") ;;
+    esac
+done
+set -- "${LIBS[@]}"
+[ "$#" -ge 1 ] || { echo "no .so files among the arguments"; exit 1; }
 for so in "$@"; do
     [ -f "$so" ] || { echo "not found: $so"; exit 1; }
     base=$(basename "$so")
@@ -56,22 +64,51 @@ if [ -n "$MISSING" ]; then
     exit 1
 fi
 
-for so in "$@"; do cp -p "$so" "$DST/$(basename "$so")"; done
+is_ours() {
+    case "$1" in
+        libmusicplayer.so|libhcn_music*.so) return 0 ;;
+    esac
+    return 1
+}
+REQ=""
+[ -f "$(dirname "$MP")/REQUIRES.txt" ] && REQ="$(dirname "$MP")/REQUIRES.txt"
+
+SHIPPED=""
+for so in "$@"; do
+    if is_ours "$(basename "$so")"; then
+        cp -p "$so" "$DST/$(basename "$so")"
+        SHIPPED="$SHIPPED $(basename "$so")"
+    fi
+done
 {
     echo "contract: hal_music_engine.h md5 $(md5sum "$DST/hal_music_engine.h" | awk '{print $1}')"
     echo "exports:  $(echo "$NEED" | wc -l) of $(echo "$NEED" | wc -l) functions required by hal_music_engine.h are exported by libmusicplayer.so"
     echo "date:     $(date +%F)"
-    EXT=""
-    for so in "$@"; do
-        f="$DST/$(basename "$so")"
+    for name in $SHIPPED; do
+        f="$DST/$name"
         echo
-        echo "file:     $(basename "$f")"
+        echo "file:     $name"
         echo "size:     $(stat -c %s "$f")"
         echo "md5:      $(md5sum "$f" | awk '{print $1}')"
         echo "machine:  $(readelf -h "$f" | awk -F: '/Machine/{gsub(/^ +/,"",$2); print $2}')"
         echo "needed:   $(readelf -d "$f" | awk '/NEEDED/{gsub(/[\[\]]/,"",$5); printf "%s ", $5}')"
     done
+    echo
+    echo "requires (not shipped here; provided by the SDK image, same build as the libraries above):"
+    echo "  name | size | md5 | package"
+    for so in "$@"; do
+        name=$(basename "$so")
+        if is_ours "$name"; then
+            continue
+        fi
+        pkg=""
+        if [ -n "$REQ" ]; then
+            pkg=$(awk -v n="$name" '$1==n {print $4}' "$REQ")
+        fi
+        echo "  $name | $(stat -c %s "$so") | $(md5sum "$so" | awk '{print $1}') | ${pkg:-unknown}"
+    done
+    echo "  (the C library of the image is not listed: libc.so and the loader are part of the board itself)"
 } > "$DST/MANIFEST.txt"
 echo "published to $DST:"
-for so in "$@"; do echo "  $(basename "$so")"; done
+for name in $SHIPPED; do echo "  $name"; done
 cat "$DST/MANIFEST.txt"
