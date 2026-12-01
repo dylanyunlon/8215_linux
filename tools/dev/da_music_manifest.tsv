@@ -204,7 +204,7 @@ da_tree_126/source/vendor/autochips/proprietary/build/configs/Config.in	source/v
 da_tree_126/source/vendor/autochips/proprietary/build/configs/configs/ac83xx_defconfig	source/vendor/autochips/proprietary/build/configs/configs/ac83xx_defconfig	31b8ee589f83a627e789449de3808e5d
 da_tree_126/source/vendor/autochips/proprietary/build/configs/package/hcn_application/hcn_application.mk	source/vendor/autochips/proprietary/build/configs/package/hcn_application/hcn_application.mk	8b59dd14471ca0fe3ff523506b88e04a
 da_tree_126/source/vendor/autochips/proprietary/build/configs/package/alsa-plugins/alsa-plugins.mk	source/vendor/autochips/proprietary/build/configs/package/alsa-plugins/alsa-plugins.mk	b39ec3919cd2519cc6f87269c9d39b43
-da_tree_126/source/vendor/autochips/proprietary/build/configs/package/lib_mw/lib_mw.mk	source/vendor/autochips/proprietary/build/configs/package/lib_mw/lib_mw.mk	PENDING
+da_tree_126/source/vendor/autochips/proprietary/build/configs/package/lib_mw/lib_mw.mk	source/vendor/autochips/proprietary/build/configs/package/lib_mw/lib_mw.mk	2eb5406f91d8bbd860da1f9b45ac0fb4,fd281815efd63d9d216347f3d7cd3838,15c5938ce5d134289a161989b8d29bcc
 da_tree_126/prebuild/atc_ftl/atc_lib.a	prebuild/atc_ftl/atc_lib.a	129f1bfec7cb354040104c6e734aeca2
 da_tree_126/source/vendor/hcn/application/CMakeLists.txt	source/vendor/hcn/application/CMakeLists.txt	241574e641d4e59993e5adce0090e51a,c4c4d8472cf768c83b2b9bd4b37f2a37
 da_tree_126/source/vendor/hcn/application/hcn_app_config.cmake	source/vendor/hcn/application/hcn_app_config.cmake	9904df1a4dc26d14d1fa5c344acc7aa8,b06301cc64e273eb5e85ef2e6b1f1802
