@@ -22,15 +22,21 @@ for so in "$@"; do
 done
 [ "$HAVE_MP" -eq 1 ] || { echo "libmusicplayer.so is not among the given files"; exit 1; }
 
+is_system() {
+    case "$1" in
+        libc.so*|libm.so*|libpthread.so*|libdl.so*|librt.so*|libutil.so*|libresolv.so*|ld-musl-*|ld-linux*) return 0 ;;
+    esac
+    return 1
+}
 for so in "$@"; do
     base=$(basename "$so")
     for dep in $(readelf -d "$so" | awk '/NEEDED/{gsub(/[\[\]]/,"",$5); print $5}'); do
-        case "$dep" in
-            libmusicplayer*|libhcn_*)
-                case " $PUBLISHED " in
-                    *" $dep "*) ;;
-                    *) echo "$base needs $dep, which is not among the published files; publish them together from the same build"; exit 1 ;;
-                esac ;;
+        if is_system "$dep"; then
+            continue
+        fi
+        case " $PUBLISHED " in
+            *" $dep "*) ;;
+            *) echo "$base needs $dep, which is not among the published files; publish the full dependency set from the same build (see collect_engine_libs.py)"; exit 1 ;;
         esac
     done
 done
