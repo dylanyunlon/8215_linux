@@ -69,11 +69,11 @@ make MW_BUILD=exe   # 编出独立进程 mw_app
 可显式覆盖：`make MW_BUILD=exe CC=/path/to/arm-buildroot-linux-musleabihf-gcc AR=...ar`。
 
 本地音乐模块（`MW_MUSIC_ENABLE`，默认 1）经 `hal_music` 调用播放引擎 `libmusicplayer.so`。
-本仓库 `prebuilt/lib/libmusicplayer.so` 是该库的板端（ARM）预编译件，来源与依赖见同目录 `MANIFEST.txt`；
+`hal/music/` 下的 `libmusicplayer.so` 及其配套的 `.so`（同一次构建，清单、md5、依赖见 `MANIFEST.txt`）是板端（ARM）预编译件；
 SDK 整包构建时以 `musicplayer` 包（`source/packages/application/musicplayer`）构建的为准，
 安装在 `out/staging/usr/lib`，板上位于 `/usr/lib`。
 `lib_mw.a` 本身不链接它；独立进程 `mw_app` 链接时需要多带 `-lmusicplayer`
-（`make MW_BUILD=exe EXE_LDLIBS="-lpthread -lm -Lprebuilt/lib -lmusicplayer"`），
+（`make MW_BUILD=exe EXE_LDLIBS="-lpthread -lm -Lhal/music -lmusicplayer"`），
 或在调试时关闭该模块：`make MW_BUILD=exe EXTRA_INCFLAGS=-DMW_MUSIC_ENABLE=0`。
 
 在当前目录打开 cmd 或 PowerShell，通过 adb 推送运行：
