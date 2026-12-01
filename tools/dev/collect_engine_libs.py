@@ -76,6 +76,18 @@ def main():
             p = os.path.join(out, name)
             md5 = hashlib.md5(open(p, 'rb').read()).hexdigest()
             rf.write('%s %d %s %s\n' % (name, os.path.getsize(p), md5, owner.get(name, 'unknown')))
+    cfg = os.environ.get('BR2_CONFIG')
+    if cfg and os.path.exists(cfg):
+        feat = {}
+        for line in open(cfg, errors='replace'):
+            m = re.match(r'^BR2_PACKAGE_FFMPEG_(DECODERS|DEMUXERS|PARSERS)="(.*)"$', line.strip())
+            if m:
+                feat[m.group(1).lower()] = m.group(2)
+        if feat:
+            with open(os.path.join(out, 'FFMPEG.txt'), 'w') as ff:
+                for k in ('decoders', 'demuxers', 'parsers'):
+                    if k in feat:
+                        ff.write('%s: %s\n' % (k, feat[k]))
     print('collected %d libraries into %s:' % (len(done), out))
     total = 0
     for name in sorted(done):

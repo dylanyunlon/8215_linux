@@ -129,6 +129,12 @@ done
         echo "  $name | $(stat -c %s "$so") | $(md5sum "$so" | awk '{print $1}') | ${pkg:-unknown}"
     done
     echo "  (the C library of the image is not listed: libc.so and the loader are part of the board itself)"
+    FF="$(dirname "$MP")/FFMPEG.txt"
+    if [ -f "$FF" ]; then
+        echo
+        echo "ffmpeg features this build was configured with (the player only supports the formats the FFmpeg of the image provides):"
+        sed 's/^/  /' "$FF"
+    fi
 } > "$DST/MANIFEST.txt"
 echo "published to $DST:"
 for name in $SHIPPED; do echo "  $name"; done
