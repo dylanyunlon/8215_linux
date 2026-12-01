@@ -70,7 +70,7 @@ put module/music/test/abi_engine.cpp module/music/test/abi_main.c module/music/t
     module/music/test/fake_usb.c module/music/test/fake_usb.h module/music/test/gen_fixtures.py \
     module/music/test/run_abi_check.sh module/music/test/run_stack_tests.sh module/music/test/run_tests.sh \
     module/music/test/test_core.c module/music/test/test_mainloop.c module/music/test/test_stack.c
-commit "[test][mw][music]: 本地音乐模块单元/集成/ABI 一致性测试" "单元 186 项、集成 256 项(含 ASan/UBSan)、ABI 与引擎真实头文件逐字段比对 46 项"
+commit "[feat][mw][music]: 新增本地音乐模块单元/集成/ABI 一致性测试" "单元 186 项、集成 256 项(含 ASan/UBSan)、ABI 与引擎真实头文件逐字段比对 46 项"
 
 put Makefile common/config/dev_config.h core/mw_init.c core/mw_modules.c core/mw_modules.h readMe.md
 for old_mw in module/music/music_mw.c module/music/music_mw.h; do
