@@ -22,6 +22,16 @@ if git rev-parse -q --verify "refs/heads/$BRANCH" >/dev/null; then
     exit 1
 fi
 
+UPSTREAM=$(git rev-parse -q --verify '@{u}' 2>/dev/null || true)
+if [ -n "$UPSTREAM" ] && [ "$(git rev-parse HEAD)" != "$UPSTREAM" ] && [ -z "$ALLOW_DIVERGED" ]; then
+    echo "HEAD is not the tip of its upstream branch ($(git rev-parse --abbrev-ref '@{u}')):"
+    echo "  HEAD     $(git log -1 --format='%h %an: %s' HEAD)"
+    echo "  upstream $(git log -1 --format='%h %an: %s' "$UPSTREAM")"
+    echo "the chain must be built on the unmodified Gerrit tip. If you rewrote or amended a commit by mistake:"
+    echo "  git reset --hard $(git rev-parse --abbrev-ref '@{u}')"
+    exit 1
+fi
+
 ORIG=$(git rev-parse --abbrev-ref HEAD)
 DONE=0
 cleanup() {
