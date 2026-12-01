@@ -75,8 +75,10 @@ make MW_BUILD=exe   # 编出独立进程 mw_app
 这些库仅适用于 musl、硬浮点的 ARM 镜像（工具链 `arm-buildroot-linux-musleabihf`），glibc 或软浮点镜像不能使用，
 大小、md5 与 ABI 见 `MANIFEST.txt`。其余依赖（alsa、opus、speex、sqlite、厂商多媒体库等）原版 DA 镜像本来就有，
 名称、大小、md5 与所属的包见 `MANIFEST.txt` 的 requires 段。
-产品 defconfig 需打开 `BR2_PACKAGE_FFMPEG` 并使用 `MANIFEST.txt` 末尾的格式清单；
-完整的 DA 配置改动与 FFmpeg 源码包在 `8215_linux` 仓库的 `da_tree_126/`，用 `tools/dev/apply_da_music.sh` 装到 DA 树。
+FFmpeg 的源码在 `3rd/ffmpeg/`：上游 `ffmpeg-3.4.5.tar.xz`（sha256 见 `ffmpeg.hash`）、Buildroot 2019.02 的配方与 4 个补丁、
+本产品的 FFmpeg 选项 `CONFIG.txt`。产品 defconfig 需打开 `BR2_PACKAGE_FFMPEG` 并与 `CONFIG.txt` 一致；
+`3rd/ffmpeg/build.sh <DA 树>` 用 DA 树的 Buildroot 重编这几个库，并与 `hal/music/MANIFEST.txt` 里的 md5 逐个比对。
+其余 DA 配置改动在 `8215_linux` 仓库的 `da_tree_126/`，用 `tools/dev/apply_da_music.sh` 装到 DA 树。
 SDK 整包构建时以 `musicplayer` 包（`source/packages/application/musicplayer`）构建的为准，
 安装在 `out/staging/usr/lib`，板上位于 `/usr/lib`。
 `lib_mw.a` 本身不链接它；独立进程 `mw_app` 链接时需要多带 `-lmusicplayer`，并用 `-rpath-link`
