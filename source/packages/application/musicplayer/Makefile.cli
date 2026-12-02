@@ -111,7 +111,11 @@ CXXFLAGS      = $(COMMON_FLAGS) $(INC_FLAGS) -std=c++14 -fexceptions -Wno-unused
 LDFLAGS       = --sysroot=$(SYSROOT_DIR)
 LDFLAGS      += -L$(SYSROOT_DIR)/usr/lib
 LDFLAGS      += -latcmediaplayer
+ifeq ($(wildcard $(SYSROOT_DIR)/usr/lib/libffmpeg.so),)
 LDFLAGS      += -lavformat -lavcodec -lavutil -lswresample
+else
+LDFLAGS      += -lffmpeg
+endif
 LDFLAGS      += -lasound
 LDFLAGS      += -lpthread -lm -ldl -lz -latomic
 LDFLAGS      += -Wl,-rpath,/usr/lib

@@ -1,3 +1,5 @@
+source/packages/application/musicplayer/ffmpeg/libffmpeg.map	source/packages/application/musicplayer/ffmpeg/libffmpeg.map	*
+source/packages/application/musicplayer/ffmpeg/Makefile	source/packages/application/musicplayer/ffmpeg/Makefile	*
 source/packages/application/musicplayer/Makefile	source/packages/application/musicplayer/Makefile	*
 source/packages/application/musicplayer/Makefile.cli	source/packages/application/musicplayer/Makefile.cli	*
 source/packages/application/musicplayer/awtk_app/AUDIT_REPORT.md	source/packages/application/musicplayer/awtk_app/AUDIT_REPORT.md	*
@@ -201,7 +203,7 @@ da_tree_126/source/vendor/autochips/proprietary/build/configs/package/applicatio
 da_tree_126/source/vendor/autochips/proprietary/build/configs/package/application/musicplayer/musicplayer.mk	source/vendor/autochips/proprietary/build/configs/package/application/musicplayer/musicplayer.mk	*
 da_tree_126/buildroot/dl/ffmpeg/ffmpeg-3.4.5.tar.xz	buildroot/dl/ffmpeg/ffmpeg-3.4.5.tar.xz	*
 da_tree_126/source/vendor/autochips/proprietary/build/configs/Config.in	source/vendor/autochips/proprietary/build/configs/Config.in	6c8d5abb0066d372a29e7424c026f614
-da_tree_126/source/vendor/autochips/proprietary/build/configs/configs/ac83xx_defconfig	source/vendor/autochips/proprietary/build/configs/configs/ac83xx_defconfig	31b8ee589f83a627e789449de3808e5d
+da_tree_126/source/vendor/autochips/proprietary/build/configs/configs/ac83xx_defconfig	source/vendor/autochips/proprietary/build/configs/configs/ac83xx_defconfig	31b8ee589f83a627e789449de3808e5d,36b4143bfa7e70fc6d7784775c8e39a8
 da_tree_126/source/vendor/autochips/proprietary/build/configs/package/hcn_application/hcn_application.mk	source/vendor/autochips/proprietary/build/configs/package/hcn_application/hcn_application.mk	8b59dd14471ca0fe3ff523506b88e04a
 da_tree_126/source/vendor/autochips/proprietary/build/configs/package/alsa-plugins/alsa-plugins.mk	source/vendor/autochips/proprietary/build/configs/package/alsa-plugins/alsa-plugins.mk	b39ec3919cd2519cc6f87269c9d39b43
 da_tree_126/source/vendor/autochips/proprietary/build/configs/package/lib_mw/lib_mw.mk	source/vendor/autochips/proprietary/build/configs/package/lib_mw/lib_mw.mk	2eb5406f91d8bbd860da1f9b45ac0fb4,fd281815efd63d9d216347f3d7cd3838,15c5938ce5d134289a161989b8d29bcc

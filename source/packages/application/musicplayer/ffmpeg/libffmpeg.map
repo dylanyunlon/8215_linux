@@ -1,0 +1,8 @@
+{
+  global:
+    av*;
+    swr*;
+    swresample*;
+  local:
+    *;
+};

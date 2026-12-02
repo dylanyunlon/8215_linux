@@ -66,13 +66,13 @@ fi
 
 is_ours() {
     case "$1" in
-        libmusicplayer.so|libhcn_music*.so) return 0 ;;
+        libmusicplayer.so|libhcn_music*.so|libffmpeg.so) return 0 ;;
     esac
     return 1
 }
 REQ=""
 if [ -f "$(dirname "$MP")/REQUIRES.txt" ]; then REQ="$(dirname "$MP")/REQUIRES.txt"; fi
-SHIP_PKGS=${SHIP_PKGS-ffmpeg}
+SHIP_PKGS=${SHIP_PKGS-}
 owner_of() {
     [ -n "$REQ" ] && awk -v n="$1" '$1==n {print $4}' "$REQ"
 }

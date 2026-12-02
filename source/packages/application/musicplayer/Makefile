@@ -75,7 +75,11 @@ LDFLAGS     = -shared -fPIC
 LDFLAGS    += --sysroot=$(SYSROOT_DIR)
 LDFLAGS    += -L$(SYSROOT_DIR)/usr/lib
 LDFLAGS    += -latcmediaplayer
+ifeq ($(FFMPEG_SO),1)
+LDFLAGS    += -Lffmpeg -lffmpeg
+else
 LDFLAGS    += -lavformat -lavcodec -lavutil -lswresample
+endif
 LDFLAGS    += -lasound
 LDFLAGS    += -lpthread -lm -ldl -lz -latomic
 ifeq ($(HCN_MDB),1)
@@ -92,6 +96,13 @@ $(TARGET): $(HCN_MDB_SO)
 
 $(HCN_MDB_SO): FORCE
 	$(MAKE) -C $(HCN_MDB_DIR) CC="$(CC_C)" STRIP="$(STRIP)" SYSROOT_DIR="$(SYSROOT_DIR)"
+endif
+
+ifeq ($(FFMPEG_SO),1)
+$(TARGET): ffmpeg/libffmpeg.so
+
+ffmpeg/libffmpeg.so: FORCE
+	$(MAKE) -C ffmpeg CC="$(CC_C)" SYSROOT_DIR="$(SYSROOT_DIR)"
 endif
 
 FORCE:

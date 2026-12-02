@@ -128,6 +128,8 @@ BR2_PACKAGE_LIB_MW=y
 BR2_PACKAGE_VEHICLE_SERVICES=y
 BR2_PACKAGE_HCN_APPLICATION=y
 BR2_PACKAGE_FFMPEG=y
+# BR2_PACKAGE_FFMPEG_FFMPEG is not set
+BR2_PACKAGE_FFMPEG_EXTRACONF="--enable-static --disable-shared"
 BR2_PACKAGE_FFMPEG_DECODERS="mp3,mp3float,aac,flac,vorbis,wav,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,wmav1,wmav2,alac"
 BR2_PACKAGE_FFMPEG_DEMUXERS="mp3,aac,flac,ogg,wav,asf,mov,avi"
 BR2_PACKAGE_FFMPEG_PARSERS="mpegaudio,aac,flac,vorbis"
