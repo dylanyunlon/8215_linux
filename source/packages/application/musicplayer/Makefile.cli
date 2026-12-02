@@ -117,6 +117,9 @@ else
 LDFLAGS      += -lffmpeg
 endif
 LDFLAGS      += -lasound
+ifneq ($(wildcard awtk_app/src/hcn_mdb/libhcn_music_db.so),)
+LDFLAGS      += -Lawtk_app/src/hcn_mdb -lhcn_music_db -lsqlite3
+endif
 LDFLAGS      += -lpthread -lm -ldl -lz -latomic
 LDFLAGS      += -Wl,-rpath,/usr/lib
 
