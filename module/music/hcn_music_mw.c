@@ -192,6 +192,8 @@ hcn_music_mw_t *hcn_music_mw_open(const hcn_music_mw_cfg_t *cfg, int *err)
         rc = HCN_MUSIC_MW_EINVAL;
     } else if (g_open) {
         rc = HCN_MUSIC_MW_ESTATE;
+    } else if (!hal_music_available()) {
+        rc = HCN_MUSIC_MW_ENOTSUP;
     } else {
         g_h.cb = cfg ? cfg->cb : NULL;
         g_h.user = cfg ? cfg->cb_user : NULL;

@@ -1,10 +1,18 @@
 contract: hal_music_engine.h md5 ad239fe65d23b885b9cf8a3541f493c5
 exports:  28 of 28 functions required by hal_music_engine.h are exported by libmusicplayer.so
-date:     2026-11-30
+date:     2026-12-01
+
+file:     libffmpeg.so
+size:     5063084
+md5:      7d8d510a61681956a5971f48a23fdce3
+machine:  ARM
+libc:     musl
+float:    hard (VFP registers)
+needed:   libasound.so.2 libatomic.so.1 libcrypto.so.1.1 libopus.so.0 libspeex.so.1 libssl.so.1.1 libz.so.1 libgcc_s.so.1 libc.so 
 
 file:     libhcn_music_db.so
 size:     17808
-md5:      879024093a12f83bc284389a376d3f42
+md5:      6a3dedfa683d052e1874d5eb63ea7e3c
 machine:  ARM
 libc:     musl
 float:    hard (VFP registers)
@@ -12,13 +20,13 @@ needed:   libsqlite3.so.0 libgcc_s.so.1 libc.so
 
 file:     libmusicplayer.so
 size:     274068
-md5:      44db8df070ff292379184fee53ed7262
+md5:      d4c8161d6cfc1ee8368b977b6b70b469
 machine:  ARM
 libc:     musl
 float:    hard (VFP registers)
-needed:   libatcmediaplayer.so libavformat.so.57 libavcodec.so.57 libavutil.so.55 libswresample.so.2 libasound.so.2 libz.so.1 libatomic.so.1 libhcn_music_db.so libsqlite3.so.0 libstdc++.so.6 libgcc_s.so.1 libc.so 
+needed:   libatcmediaplayer.so libffmpeg.so libasound.so.2 libz.so.1 libatomic.so.1 libhcn_music_db.so libsqlite3.so.0 libstdc++.so.6 libgcc_s.so.1 libc.so 
 
-requires (not shipped here; provided by the SDK image, same build as the libraries above):
+requires (not shipped here; provided by the original DA image, same build as the libraries above):
   name | size | md5 | package
   libAmessage.so | 38832 | c9215a043af2d69d63c49a1ba2b29088 | mmisc
   libasound.so.2 | 791712 | f98392eeff6ab9e207375633148ef257 | alsa-lib
@@ -27,9 +35,6 @@ requires (not shipped here; provided by the SDK image, same build as the librari
   libatcmmisc.so | 30136 | f0c3c1e7666ddb6f22ce58d58fa35ca5 | mmisc
   libatcmultimedia.so | 1085280 | 394f02f4a68f60aea0f6bad0c009c6fb | atcmultimedia
   libatomic.so.1 | 13584 | c06ed8599df2539c211338ae957e9c5c | toolchain
-  libavcodec.so.57 | 3397836 | 94f264be8bd51f65de722ceeb883bb80 | ffmpeg
-  libavformat.so.57 | 1234172 | ff53708f3496a74c18516bd829265cef | ffmpeg
-  libavutil.so.55 | 427872 | 56c4cb36e86cb0182c2d4a80cac1f8e0 | ffmpeg
   libcrypto.so.1.1 | 1951992 | 17fa26102bd07ec709f6fc919e65dae9 | libopenssl
   libdbus-1.so.3 | 236840 | 854c005d894579d21a2b7f94648290af | dbus
   libdirectrender.so | 1009988 | 5244042c509e37634bb30e99da02025a | directrender
@@ -44,11 +49,10 @@ requires (not shipped here; provided by the SDK image, same build as the librari
   libssl.so.1.1 | 411868 | 6ccb8340c43fb4eefa646d94b44a7f33 | libopenssl
   libstdc++.so.6 | 984580 | 94844fc039b1efab0fa96cb3ee9f65d5 | toolchain
   libsurface_atc.so | 21872 | 7a304bc2047b839c32a1ca35594763b9 | libatcsurface
-  libswresample.so.2 | 79352 | 6d059e1176cb3f04a69f843165b72c8d | ffmpeg
   libz.so.1 | 75288 | 09f1d1b280354a716115a15907b9a998 | libzlib
   (the C library of the image is not listed: libc.so and the loader are part of the board itself)
 
-ffmpeg features this build was configured with (the player only supports the formats the FFmpeg of the image provides):
+ffmpeg features the shipped FFmpeg libraries were configured with (BR2_PACKAGE_FFMPEG_* in the product defconfig):
   decoders: mp3,mp3float,aac,flac,vorbis,wav,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,wmav1,wmav2,alac
   demuxers: mp3,aac,flac,ogg,wav,asf,mov,avi
   parsers: mpegaudio,aac,flac,vorbis

@@ -68,10 +68,9 @@ make MW_BUILD=exe   # 编出独立进程 mw_app
 `make MW_BUILD=exe` 默认使用 `out/host` 下的 SDK 工具链；若工具链不在默认路径，
 可显式覆盖：`make MW_BUILD=exe CC=/path/to/arm-buildroot-linux-musleabihf-gcc AR=...ar`。
 
-本地音乐模块（`MW_MUSIC_ENABLE`，默认 1）经 `hal_music` 调用播放引擎 `libmusicplayer.so`，
-`lib_mw.a` 本身不链接它；独立进程 `mw_app` 链接时需要多带 `-lmusicplayer`
-（`make MW_BUILD=exe EXE_LDLIBS="-lpthread -lm -L<引擎库目录> -lmusicplayer"`），
-或在调试时关闭该模块：`make MW_BUILD=exe EXTRA_INCFLAGS=-DMW_MUSIC_ENABLE=0`。
+本地音乐模块（`MW_MUSIC_ENABLE`，默认 1）经 `hal_music` 调用播放引擎 `libmusicplayer.so`，该库在第一次使用时由 `dlopen` 加载，链接 `lib_mw.a` 无需 `-lmusicplayer`；板上没有该库时 `hcn_music_mw_open` 返回 `HCN_MUSIC_MW_ENOTSUP`，其余模块不受影响。
+`hal/music/` 下是 `musicplayer` 包的 musl 硬浮点 ARM 预编译件（`libmusicplayer.so`、`libhcn_music_db.so`、`libffmpeg.so`），依赖与 md5 见 `MANIFEST.txt`。
+调试时可关闭该模块：`make MW_BUILD=exe EXTRA_INCFLAGS=-DMW_MUSIC_ENABLE=0`。
 
 在当前目录打开 cmd 或 PowerShell，通过 adb 推送运行：
 

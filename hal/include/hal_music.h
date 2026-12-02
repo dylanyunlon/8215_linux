@@ -7,6 +7,7 @@
 extern "C" {
 #endif
 
+int hal_music_available(void);
 int hal_music_list_append(MusicList *list, const MusicInfo *info);
 MusicList *hal_music_list_create(int capacity);
 void hal_music_list_destroy(MusicList *list);
