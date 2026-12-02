@@ -1,4 +1,4 @@
-#include "compat/awtk.h"
+#include "compat/music_compat.h"
 #include <assert.h>
 #include <pthread.h>
 #include <stdio.h>

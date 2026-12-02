@@ -3,11 +3,7 @@
 #ifndef MUSIC_APP_H
 #define MUSIC_APP_H
 
-#ifdef AWTK_STUB
-#include "awtk_stub.h"
-#else
-#include "awtk.h"
-#endif
+#include "music_compat.h"
 
 #include "hal_music.h"
 #include "usb_monitor.h"

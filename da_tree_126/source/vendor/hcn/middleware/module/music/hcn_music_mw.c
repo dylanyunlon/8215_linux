@@ -6,7 +6,7 @@
 #define _GNU_SOURCE
 #endif
 #include "hcn_music_mw.h"
-#include "compat/awtk.h"
+#include "compat/music_compat.h"
 #include "music_adapter.h"
 #include "favorite_manager.h"
 #include "hal_music.h"
