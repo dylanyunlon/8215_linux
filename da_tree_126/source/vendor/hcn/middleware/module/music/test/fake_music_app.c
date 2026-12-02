@@ -162,4 +162,5 @@ bool favorite_add(const MusicInfo *m) { (void)m; return false; }
 bool favorite_remove(const char *p) { (void)p; return false; }
 void favorite_save(void) {}
 int hal_music_parse_id3v2(const char *filepath, MusicInfo *info) { (void)filepath; (void)info; return -1; }
+int hal_music_available(void) { return 1; }
 bool music_app_toggle_favorite(void) { fake.toggle_fav_calls++; fake.is_fav = !fake.is_fav; return fake.is_fav; }

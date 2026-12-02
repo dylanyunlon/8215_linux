@@ -22,25 +22,31 @@ case $MODE in
     tsan) SAN="-fsanitize=thread" ;;
     *) echo "mode: plain|asan|tsan"; exit 2 ;;
 esac
-CSRC="$MW/module/music/hcn_music_mw.c $MW/module/music/music_app.c $MW/module/music/favorite_manager.c \
+MW_SRC="$MW/module/music/hcn_music_mw.c $MW/module/music/music_app.c $MW/module/music/favorite_manager.c \
       $MW/module/music/music_adapter.c $MW/module/music/music_mainloop.c $MW/hal/music/hal_music.c \
-      $APP/hcn_tag_bridge.c $(ls $APP/hcn_tag/*.c | grep -v test_hcn_tag_port.c) \
-      $HERE/fake_player.c $HERE/fake_usb.c $HERE/test_stack.c"
+      $HERE/fake_usb.c"
+ENG_SRC="$APP/hcn_tag_bridge.c $(ls $APP/hcn_tag/*.c | grep -v test_hcn_tag_port.c | tr "\n" " ")$HERE/fake_player.c"
 OBJS=""
-for f in $CSRC; do
+ENG_OBJS=""
+for f in $MW_SRC $ENG_SRC $HERE/test_stack.c $HERE/test_no_engine.c; do
     o="$OUT/$MODE/$(basename "$f" .c).o"
-    gcc -std=gnu11 $DEFS -g -O1 -w -pthread $SAN $INC -c "$f" -o "$o"
-    OBJS="$OBJS $o"
+    gcc -std=gnu11 $DEFS -g -O1 -w -pthread -fPIC $SAN $INC -c "$f" -o "$o"
+    case " $ENG_SRC " in *" $f "*) ENG_OBJS="$ENG_OBJS $o" ;; esac
+    case " $MW_SRC " in *" $f "*) OBJS="$OBJS $o" ;; esac
 done
-g++ -std=c++14 $DEFS -g -O1 -w -pthread $SAN $INC -c "$MP/music_scanner.cpp" -o "$OUT/$MODE/music_scanner.o"
-g++ $SAN -o "$OUT/$MODE/test_stack" $OBJS "$OUT/$MODE/music_scanner.o" -lpthread
+g++ -std=c++14 $DEFS -g -O1 -w -pthread -fPIC $SAN $INC -c "$MP/music_scanner.cpp" -o "$OUT/$MODE/music_scanner.o"
+g++ $SAN -shared -o "$OUT/$MODE/libmusicplayer.so" $ENG_OBJS "$OUT/$MODE/music_scanner.o" -lpthread
+g++ $SAN -o "$OUT/$MODE/test_stack" $OBJS "$OUT/$MODE/test_stack.o" -ldl -lpthread
+g++ $SAN -o "$OUT/$MODE/test_no_engine" $OBJS "$OUT/$MODE/test_no_engine.o" -ldl -lpthread
+nm -u $OBJS | awk '{print $2}' | grep -E '^music_(player|list|scan|db|parse)_' && { echo "middleware links the engine directly"; exit 1; } || true
+(cd "$HERE" && ASAN_OPTIONS=detect_leaks=0 "$OUT/$MODE/test_no_engine") || { echo "FAILED ($MODE): no-engine check"; exit 1; }
 nm -u $OUT/$MODE/music_app.o $OUT/$MODE/hcn_music_mw.o $OUT/$MODE/favorite_manager.o | awk '{print $2}' | grep -E '^music_(player|list|scan|db|parse)_' && { echo "module bypasses hal_music"; exit 1; } || true
 FAILED=0
 for MAN in 0 1; do
 echo "== $MODE (manual_poll=$MAN)"
 LOG="$OUT/$MODE/run$MAN.log"
 set +e
-(cd "$HERE" && ASAN_OPTIONS=halt_on_error=0:detect_leaks=1 TSAN_OPTIONS=halt_on_error=0 HCN_TEST_MANUAL=$MAN HCN_TEST_DIR="$HERE" "$OUT/$MODE/test_stack") > "$LOG" 2>&1
+(cd "$HERE" && ASAN_OPTIONS=halt_on_error=0:detect_leaks=1 TSAN_OPTIONS=halt_on_error=0 HCN_TEST_MANUAL=$MAN HCN_TEST_DIR="$HERE" LD_LIBRARY_PATH="$OUT/$MODE" "$OUT/$MODE/test_stack") > "$LOG" 2>&1
 RC=$?
 set -e
 grep -E '^(FAIL|SKIP|hcn_music_mw stack)' "$LOG" || true

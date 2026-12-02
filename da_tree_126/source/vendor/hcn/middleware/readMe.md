@@ -69,6 +69,8 @@ make MW_BUILD=exe   # 编出独立进程 mw_app
 可显式覆盖：`make MW_BUILD=exe CC=/path/to/arm-buildroot-linux-musleabihf-gcc AR=...ar`。
 
 本地音乐模块（`MW_MUSIC_ENABLE`，默认 1）经 `hal_music` 调用播放引擎 `libmusicplayer.so`。
+`hal_music` 在第一次使用时用 `dlopen` 加载该库，`lib_mw.a` 不引用引擎的任何符号，链接 `lib_mw.a` 的程序无需 `-lmusicplayer`；
+板上没有该库或缺少接口时，`hcn_music_mw_open` 返回 `HCN_MUSIC_MW_ENOTSUP`，其余模块照常工作。
 `hal/music/` 下的 `libmusicplayer.so`、`libhcn_music_db.so`、`libffmpeg.so` 是 `musicplayer` 包的板端预编译件。
 `libffmpeg.so` 是 FFmpeg 3.4.5 的 `libavformat`、`libavcodec`、`libswresample`、`libavutil` 四个静态库合成的一个共享库，
 只导出 `av*`、`swr*` 接口；原版 DA 的 defconfig 没有打开 FFmpeg，所以随带它。
@@ -83,10 +85,9 @@ FFmpeg 的源码与构建资料不在本仓库：上游 `ffmpeg-3.4.5.tar.xz`
 其余 DA 配置改动在 `8215_linux` 仓库的 `da_tree_126/`，用 `tools/dev/apply_da_music.sh` 装到 DA 树。
 SDK 整包构建时以 `musicplayer` 包（`source/packages/application/musicplayer`）构建的为准，
 安装在 `out/staging/usr/lib`，板上位于 `/usr/lib`。
-`lib_mw.a` 本身不链接它；独立进程 `mw_app` 链接时需要多带 `-lmusicplayer`，并用 `-rpath-link`
-指向 SDK 的库目录以解析它依赖的库
-（`make MW_BUILD=exe EXE_LDLIBS="-lpthread -lm -Lhal/music -Wl,-rpath-link,<SDK>/out/staging/usr/lib -lmusicplayer"`），
-或在调试时关闭该模块：`make MW_BUILD=exe EXTRA_INCFLAGS=-DMW_MUSIC_ENABLE=0`。
+板上要让音乐可用，需把 `hal/music/` 下的库装到 `/usr/lib`（DA 的 `lib_mw.mk` 安装，或由 `musicplayer` 包编出）。
+glibc 2.34 以前的工具链链接时需加 `-ldl`；musl 的 `dlopen` 在 libc 内，无需额外参数。
+调试时可关闭该模块：`make MW_BUILD=exe EXTRA_INCFLAGS=-DMW_MUSIC_ENABLE=0`。
 
 在当前目录打开 cmd 或 PowerShell，通过 adb 推送运行：
 
