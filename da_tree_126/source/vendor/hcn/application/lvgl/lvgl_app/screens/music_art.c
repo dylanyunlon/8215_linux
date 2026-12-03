@@ -8,7 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "stb_image.h"
 
 #define MAX_SRC_PIXELS (2048 * 2048)
 #define PATH_MAX_LEN   HCN_MUSIC_MW_PATH_MAX
@@ -63,16 +62,16 @@ static void round_corners(uint8_t *pixels, int px, int r)
 
 music_art_img_t *music_art_decode(const uint8_t *data, int size, int px, int radius)
 {
-    int w = 0, h = 0, comp = 0, side, ox, oy, x, y;
+    int w = 0, h = 0, side, ox, oy, x, y;
     uint8_t *rgba;
     music_art_img_t *img;
 
     if (!data || size <= 0 || px <= 0 || px > 1024) return NULL;
-    if (!stbi_info_from_memory(data, size, &w, &h, &comp) || w <= 0 || h <= 0 || (int64_t)w * h > MAX_SRC_PIXELS) return NULL;
-    rgba = stbi_load_from_memory(data, size, &w, &h, &comp, 4);
+    if (hcn_music_mw_image_info(data, (size_t)size, &w, &h) != HCN_MUSIC_MW_OK || w <= 0 || h <= 0 || (int64_t)w * h > MAX_SRC_PIXELS) return NULL;
+    if (hcn_music_mw_image_decode(data, (size_t)size, &rgba, &w, &h) != HCN_MUSIC_MW_OK) return NULL;
     if (!rgba) return NULL;
     img = img_new(px);
-    if (!img) { stbi_image_free(rgba); return NULL; }
+    if (!img) { hcn_music_mw_free(rgba); return NULL; }
 
     side = w < h ? w : h; ox = (w - side) / 2; oy = (h - side) / 2;
     for (y = 0; y < px; y++) {
@@ -90,7 +89,7 @@ music_art_img_t *music_art_decode(const uint8_t *data, int size, int px, int rad
             out[x * 4 + 0] = (uint8_t)(b / n); out[x * 4 + 1] = (uint8_t)(g / n); out[x * 4 + 2] = (uint8_t)(r / n); out[x * 4 + 3] = 255;
         }
     }
-    stbi_image_free(rgba);
+    hcn_music_mw_free(rgba);
     round_corners(img->pixels, px, radius);
     return img;
 }

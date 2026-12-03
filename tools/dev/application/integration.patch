@@ -1,12 +1,12 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index dfe5a09..9cee9e8 100755
+index dfe5a09..3cbe47b 100755
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -36,6 +36,7 @@ endif()
  option(HCN_APP_BT "Enable bluetooth adapter (adapters/bt + ui_Bluetooth + focus bridge)" "${HCN_APP_CFG_BT}")
  option(HCN_APP_BT_USE_SDK "Bluetooth adapter vendor SDK backend (else pure C stub)" "${HCN_APP_CFG_BT_USE_SDK}")
  option(HCN_APP_CARPLAY "Enable CarPlay composite adapter (needs carlink libs in image)" "${HCN_APP_CFG_CARPLAY}")
-+option(HCN_APP_MUSIC "Enable local music (adapters/music + ui_Music + music_focus; needs musicplayer package)" "${HCN_APP_CFG_MUSIC}")
++option(HCN_APP_MUSIC "Enable local music (adapters/music + ui_Music + music_focus; needs lib_mw with the music module)" "${HCN_APP_CFG_MUSIC}")
  option(HCN_APP_BUNDLE_SDK_LIBS "Install matching vendor runtime libraries under lib/hcn_application" ON)
  
  set(HCN_APPLICATION_SDK_LIB_DIR "" CACHE PATH

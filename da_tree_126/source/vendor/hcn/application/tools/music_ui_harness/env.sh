@@ -9,7 +9,7 @@ FONTS=${MUSIC_FONTS:-$APP/lvgl/lvgl_app/fonts}
 S=$MS/awtk_app/src
 MW=${MW_SRC:-$APP/../middleware}
 MWM=$MW/module/music
-MWI="-I$MWM -I$MWM/compat -I$MW -I$MW/hal/include -I$MW/common/config -I$MW/common/log -I$MW/common/lock"
+MWI="-I$MWM -I$MWM/compat -I$MW/3rd/stb -I$MW -I$MW/hal/include -I$MW/common/config -I$MW/common/log -I$MW/common/lock"
 FW=$APP/lvgl/lvgl_app/frameworks                         # audiofocusmanager.c, displayfocusmanager.h, music_focus.c
 B=build${SAN:+_san}; SANF=${SAN:+-fsanitize=address,undefined -fno-omit-frame-pointer}
 INC="-I$B/conf -I. -I$LV -I$LV/lvgl $MWI -I$APP/lvgl/lvgl_app/screens -I$FW -I$S -I$S/hcn_tag -I$MS"

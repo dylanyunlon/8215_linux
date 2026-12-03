@@ -6,7 +6,7 @@
 #include "ui_Music_cf.h"
 #include "music_art.h"
 #include <math.h>
-#include "compat/awtk.h"
+#include "compat/music_compat.h"
 #include <assert.h>
 #include <stdio.h>
 #include <unistd.h>

@@ -25,7 +25,7 @@ gcc -std=gnu11 -g -O1 -fsanitize=address,undefined -Wall -Wextra -Wno-unused-par
 
 step 4/8 "Album-art pipeline: decode, rounded corners, backdrop, async loader, LRU cache, shutdown races (ASan+UBSan, TSan)"
 for san in address,undefined thread; do
-  gcc -std=gnu11 -g -O1 -fsanitize=$san -Wall -Wextra -Wno-unused-parameter $INC $DEF test_art.c stb_impl.c $SCR/music_art.c $FW/music_post.c -o /tmp/ta_$$ -lm -lpthread
+  gcc -std=gnu11 -g -O1 -fsanitize=$san -Wall -Wextra -Wno-unused-parameter $INC $DEF test_art.c $MWM/music_image.c $SCR/music_art.c $FW/music_post.c -o /tmp/ta_$$ -lm -lpthread
   /tmp/ta_$$ | tail -1
 done
 
