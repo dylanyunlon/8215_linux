@@ -3,7 +3,7 @@ set -e
 SRC=${1:?usage: $0 <path to .../vendor/hcn/middleware in the 8215_linux clone> <image.patch> [branch-name]}
 PATCH=${2:?usage: $0 <middleware tree> <image.patch> [branch-name]}
 BRANCH=${3:-music_image}
-[ -f "$SRC/module/music/music_image.c" ] && [ -f "$SRC/3rd/stb/stb_image.h" ] || { echo "not a middleware tree with the image decoding files: $SRC"; exit 1; }
+[ -f "$SRC/module/music/music_image.c" ] && [ -f "$SRC/module/music/stb_image.h" ] || { echo "not a middleware tree with the image decoding files: $SRC"; exit 1; }
 [ -f "$PATCH" ] || { echo "patch not found: $PATCH"; exit 1; }
 [ -d .git ] && [ -f Makefile ] && [ -d core ] && [ -d 3rd/cJson ] || { echo "run this from the root of your middleware clone"; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "working tree is not clean; commit or stash first"; git status --short | head -5; exit 1; }
@@ -28,7 +28,7 @@ if git rev-parse -q --verify "refs/heads/$BRANCH" >/dev/null; then
     echo "branch $BRANCH already exists; delete it first (git branch -D $BRANCH) or pass another name"
     exit 1
 fi
-for f in 3rd/stb/stb_image.h module/music/music_image.c; do
+for f in module/music/stb_image.h module/music/music_image.c; do
     [ ! -e "$f" ] || { echo "$f already exists in this clone; refusing to overwrite it"; exit 1; }
 done
 git apply --check "$PATCH" || { echo "the patch does not apply to this clone (Makefile or hcn_music_mw.h differ from the version it was made against); nothing was changed"; exit 1; }
@@ -40,7 +40,7 @@ cleanup() {
         echo
         echo "failed; restoring $ORIG and removing the partial branch $BRANCH"
         git reset -q --hard
-        git clean -fdq -- 3rd/stb module/music/music_image.c 2>/dev/null || true
+        git clean -fdq -- module/music/stb_image.h module/music/music_image.c 2>/dev/null || true
         git checkout -q "$ORIG"
         git branch -q -D "$BRANCH" 2>/dev/null || true
     fi
@@ -48,10 +48,9 @@ cleanup() {
 trap cleanup EXIT
 
 git checkout -q -b "$BRANCH"
-mkdir -p 3rd/stb
-cp -p "$SRC/3rd/stb/stb_image.h" 3rd/stb/stb_image.h
+cp -p "$SRC/module/music/stb_image.h" module/music/stb_image.h
 cp -p "$SRC/module/music/music_image.c" module/music/music_image.c
-git add 3rd/stb/stb_image.h module/music/music_image.c
+git add module/music/stb_image.h module/music/music_image.c
 git apply --index "$PATCH"
 git commit -q -F - <<MSG
 [feat][mw][music]: 增加封面图片解码接口

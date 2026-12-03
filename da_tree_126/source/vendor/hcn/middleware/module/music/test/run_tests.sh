@@ -17,7 +17,7 @@ run asan_ubsan "-fsanitize=address,undefined -fno-sanitize-recover=undefined"
 run tsan "-fsanitize=thread"
 run_image() {
     echo "== image $1"
-    gcc $CFLAGS $2 $INC -I$MW/3rd/stb $MW/module/music/music_image.c $HERE/test_image.c -o "$OUT/ti_$1"
+    gcc $CFLAGS $2 $INC $MW/module/music/music_image.c $HERE/test_image.c -o "$OUT/ti_$1"
     "$OUT/ti_$1" $IMG_SAMPLES
 }
 IMG_DIR="$OUT/img"

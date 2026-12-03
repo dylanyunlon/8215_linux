@@ -186,7 +186,6 @@ VENDOR_DEPS := $(VENDOR_OBJS:.o=.d)
 CFLAGS  += -fPIC -std=gnu11 -Wall -O2 -pthread
 CFLAGS  += $(addprefix -I,$(sort . common/config common/log common/lock module/uart_tpms hal/include $(dir $(SRCS))))
 CFLAGS  += -Imodule/music/compat
-CFLAGS  += -I3rd/stb
 CFLAGS  += $(OSAL_DEFS)
 # 唯一外部头入口：默认空 = 零外部依赖；需要时由调用方传入，如
 #   make EXTRA_INCFLAGS=-I$(STAGING_DIR)/usr/include
