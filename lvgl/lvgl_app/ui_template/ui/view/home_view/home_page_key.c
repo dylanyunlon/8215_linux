@@ -47,6 +47,9 @@ void home_manager_click(const click_e click)
             hcn_ui_shared_apps_open_bluetooth();
             break;
 #endif
+        case CLICK_SHORT_BACK:
+            hcn_ui_shared_apps_open_music();
+            break;
         case CLICK_LONG_BACK:
             if(0 == speed_view_current() && window_manager_get() == WINDOW_MAIN)
                 mileage_clear_trip();

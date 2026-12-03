@@ -119,6 +119,21 @@ if(HCN_APP_BT)
         frameworks/bt_focus_adapter.c)
 endif()
 
+if(HCN_APP_MUSIC)
+    list(APPEND SOURCES
+        screens/ui_Music.c
+        screens/ui_Music_cf.c
+        screens/music_art.c
+        screens/music_search.c
+        screens/music_pinyin.c
+        screens/music_pinyin_table.c
+        frameworks/music_focus.c
+        frameworks/music_logic.c
+        frameworks/music_post.c
+        fonts/music_font_20.c
+        fonts/music_font_32.c)
+endif()
+
 add_library(lvgl_app STATIC ${SOURCES})
 
 get_filename_component(HCN_APPLICATION_LVGL_PARENT_DIR "${HCN_APPLICATION_LVGL_INC}" DIRECTORY)

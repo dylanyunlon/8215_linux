@@ -18,6 +18,13 @@
 #include "carplaysetting_ui.h"
 #endif
 
+#ifdef HCN_APP_HAVE_MUSIC
+#include "music_logic.h"
+#include "frameworks/music_focus.h"
+#include "screens/ui_Music.h"
+#include <stdio.h>
+#endif
+
 #ifdef HCN_APP_HAVE_BT
 static void shared_bt_enter_main_page(void *user_data)
 {
@@ -47,6 +54,22 @@ static void shared_bt_on_enter(void)
 int hcn_ui_shared_apps_register(void)
 {
     int ret = APP_OK;
+
+#ifdef HCN_APP_HAVE_MUSIC
+    const app_desc_t music_desc = {
+        .app_id = APP_MUSIC,
+        .priority = APP_PRIORITY_LOW,
+        .name = "Music",
+        .init_cb = ui_Music_screen_init,
+        .destroy_cb = ui_Music_screen_destroy,
+        .screen_policy = APP_SCREEN_PERSISTENT,
+        .on_enter = ui_Music_refresh,
+    };
+    ret = displayfocusmanager_register_app(&music_desc);
+    if (ret != APP_OK) {
+        return ret;
+    }
+#endif
 
 #ifdef HCN_APP_HAVE_BT
     const app_desc_t bluetooth_desc = {
@@ -108,6 +131,14 @@ int hcn_ui_shared_apps_init(void)
     bt_app_set_ui_hooks(&hooks);
     bt_focus_adapter_init();
 #endif
+#ifdef HCN_APP_HAVE_MUSIC
+    music_focus_init();
+    music_logic_add_listener(music_focus_on_event);
+    music_logic_add_listener(ui_Music_on_event);
+    if (music_logic_open() != 0) {
+        fprintf(stderr, "[ui] music logic open failed, music screen stays empty\n");
+    }
+#endif
     return APP_OK;
 }
 
@@ -139,8 +170,20 @@ void hcn_ui_shared_apps_open_carplay(void)
 #endif
 }
 
+void hcn_ui_shared_apps_open_music(void)
+{
+#ifdef HCN_APP_HAVE_MUSIC
+    displayfocusmanager_open_app(APP_MUSIC);
+#endif
+}
+
 void hcn_ui_shared_apps_deinit(void)
 {
+#ifdef HCN_APP_HAVE_MUSIC
+    music_logic_close();
+    music_logic_clear_listeners();
+    music_focus_deinit();
+#endif
 #ifdef HCN_APP_HAVE_BT
     bt_focus_adapter_deinit();
     bt_app_set_ui_hooks(NULL);

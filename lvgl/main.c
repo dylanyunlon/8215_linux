@@ -37,6 +37,10 @@
 #include "lvgl_app/frameworks/bt_focus_adapter.h"
 #endif
 
+#ifdef HCN_APP_HAVE_MUSIC
+#include "lvgl_app/frameworks/music_logic.h"
+#endif
+
 /* CarPlay 复合适配层（LVGL_BUILD_CARPLAY 由顶层 CMake HCN_APP_CARPLAY 注入） */
 #ifdef LVGL_BUILD_CARPLAY
 #include "carplayapp_if.h"
@@ -202,6 +206,9 @@ int main(int argc, char **argv)
     /* 蓝牙：事件队列消费（SDK 回调线程 → GUI 线程快照合并）+ 焦点桥轮询 */
     bt_app_poll();
     bt_focus_adapter_poll();
+#endif
+#ifdef HCN_APP_HAVE_MUSIC
+    music_logic_poll();
 #endif
 #ifdef LVGL_BUILD_CARPLAY
     {
