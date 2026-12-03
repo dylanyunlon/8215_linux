@@ -1,0 +1,219 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index dfe5a09..9cee9e8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -36,6 +36,7 @@ endif()
+ option(HCN_APP_BT "Enable bluetooth adapter (adapters/bt + ui_Bluetooth + focus bridge)" "${HCN_APP_CFG_BT}")
+ option(HCN_APP_BT_USE_SDK "Bluetooth adapter vendor SDK backend (else pure C stub)" "${HCN_APP_CFG_BT_USE_SDK}")
+ option(HCN_APP_CARPLAY "Enable CarPlay composite adapter (needs carlink libs in image)" "${HCN_APP_CFG_CARPLAY}")
++option(HCN_APP_MUSIC "Enable local music (adapters/music + ui_Music + music_focus; needs musicplayer package)" "${HCN_APP_CFG_MUSIC}")
+ option(HCN_APP_BUNDLE_SDK_LIBS "Install matching vendor runtime libraries under lib/hcn_application" ON)
+ 
+ set(HCN_APPLICATION_SDK_LIB_DIR "" CACHE PATH
+@@ -63,6 +64,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ message(STATUS "HCN_APP_MODE=${HCN_APP_MODE}")
+ message(STATUS "HCN_APP_BT=${HCN_APP_BT} (use_sdk=${HCN_APP_BT_USE_SDK})")
+ message(STATUS "HCN_APP_CARPLAY=${HCN_APP_CARPLAY}")
++message(STATUS "HCN_APP_MUSIC=${HCN_APP_MUSIC}")
+ message(STATUS "HCN_APP_UI_VARIANT=${HCN_APP_UI_VARIANT} (mode=${HCN_APP_UI_VARIANT_MODE})")
+ message(STATUS "HCN_APP_BUNDLE_SDK_LIBS=${HCN_APP_BUNDLE_SDK_LIBS} (dir=${HCN_APPLICATION_SDK_LIB_DIR})")
+ message(STATUS "AC83XX_BOOT_DEVICE=${AC83XX_BOOT_DEVICE}")
+@@ -123,6 +125,12 @@ if(HCN_APP_CARPLAY)
+     target_compile_definitions(lvgl_app PUBLIC LVGL_BUILD_CARPLAY)
+ endif()
+ 
++if(HCN_APP_MUSIC)
++    add_subdirectory(adapters/music)
++    target_include_directories(lvgl_app PUBLIC ${HCN_MUSIC_INC_DIRS})
++    target_compile_definitions(lvgl_app PUBLIC HCN_APP_HAVE_MUSIC)
++endif()
++
+ set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -Os")
+ set(CMAKE_C_FLAGS_MINSIZEREL "${CMAKE_C_FLAGS_MINSIZEREL} -Os")
+ set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -ffunction-sections -fdata-sections")
+@@ -169,7 +177,7 @@ add_executable(hcn_application
+         ${PROJECT_SOURCE_DIR}/lvgl/mouse_cursor_icon.c)
+ 
+ set(_hcn_lv_conf_targets lvgl_app hcn_application)
+-foreach(_hcn_optional_target lvgl_ui_template lvgl_bt lvgl_carplay)
++foreach(_hcn_optional_target lvgl_ui_template lvgl_bt lvgl_carplay lvgl_music)
+     if(TARGET ${_hcn_optional_target})
+         list(APPEND _hcn_lv_conf_targets ${_hcn_optional_target})
+     endif()
+@@ -202,6 +210,9 @@ endif()
+ if(TARGET lvgl_carplay)
+     list(APPEND _hcn_ui_link_libs lvgl_carplay)
+ endif()
++if(TARGET lvgl_music)
++    list(APPEND _hcn_ui_link_libs lvgl_music)
++endif()
+ if(TARGET lvgl_bt OR TARGET lvgl_carplay)
+     list(APPEND _hcn_ui_link_libs policyaux)
+ endif()
+diff --git a/hcn_app_config.cmake b/hcn_app_config.cmake
+index ecb890e..c697d07 100644
+--- a/hcn_app_config.cmake
++++ b/hcn_app_config.cmake
+@@ -34,6 +34,8 @@ set(HCN_APP_CFG_BT_USE_SDK ON)
+ # OFF: 全部剔除
+ set(HCN_APP_CFG_CARPLAY ON)
+ 
++set(HCN_APP_CFG_MUSIC OFF)
++
+ # ---- UI 变体：auto / template / fallback ----
+ # auto     : 模板资源存在则启动模板 UI，否则回退当前 UI
+ # template : 强制模板 UI；初始化失败时仍回退一次
+diff --git a/lvgl/lvgl_app/CMakeLists.txt b/lvgl/lvgl_app/CMakeLists.txt
+index 509a721..bddb601 100644
+--- a/lvgl/lvgl_app/CMakeLists.txt
++++ b/lvgl/lvgl_app/CMakeLists.txt
+@@ -119,6 +119,21 @@ if(HCN_APP_BT)
+         frameworks/bt_focus_adapter.c)
+ endif()
+ 
++if(HCN_APP_MUSIC)
++    list(APPEND SOURCES
++        screens/ui_Music.c
++        screens/ui_Music_cf.c
++        screens/music_art.c
++        screens/music_search.c
++        screens/music_pinyin.c
++        screens/music_pinyin_table.c
++        frameworks/music_focus.c
++        frameworks/music_logic.c
++        frameworks/music_post.c
++        fonts/music_font_20.c
++        fonts/music_font_32.c)
++endif()
++
+ add_library(lvgl_app STATIC ${SOURCES})
+ 
+ get_filename_component(HCN_APPLICATION_LVGL_PARENT_DIR "${HCN_APPLICATION_LVGL_INC}" DIRECTORY)
+diff --git a/lvgl/lvgl_app/frameworks/ui_shared_apps.c b/lvgl/lvgl_app/frameworks/ui_shared_apps.c
+index e7488ad..4555cb2 100644
+--- a/lvgl/lvgl_app/frameworks/ui_shared_apps.c
++++ b/lvgl/lvgl_app/frameworks/ui_shared_apps.c
+@@ -18,6 +18,13 @@
+ #include "carplaysetting_ui.h"
+ #endif
+ 
++#ifdef HCN_APP_HAVE_MUSIC
++#include "music_logic.h"
++#include "frameworks/music_focus.h"
++#include "screens/ui_Music.h"
++#include <stdio.h>
++#endif
++
+ #ifdef HCN_APP_HAVE_BT
+ static void shared_bt_enter_main_page(void *user_data)
+ {
+@@ -48,6 +55,22 @@ int hcn_ui_shared_apps_register(void)
+ {
+     int ret = APP_OK;
+ 
++#ifdef HCN_APP_HAVE_MUSIC
++    const app_desc_t music_desc = {
++        .app_id = APP_MUSIC,
++        .priority = APP_PRIORITY_LOW,
++        .name = "Music",
++        .init_cb = ui_Music_screen_init,
++        .destroy_cb = ui_Music_screen_destroy,
++        .screen_policy = APP_SCREEN_PERSISTENT,
++        .on_enter = ui_Music_refresh,
++    };
++    ret = displayfocusmanager_register_app(&music_desc);
++    if (ret != APP_OK) {
++        return ret;
++    }
++#endif
++
+ #ifdef HCN_APP_HAVE_BT
+     const app_desc_t bluetooth_desc = {
+         .app_id = APP_BLUETOOTH,
+@@ -107,6 +130,14 @@ int hcn_ui_shared_apps_init(void)
+ 
+     bt_app_set_ui_hooks(&hooks);
+     bt_focus_adapter_init();
++#endif
++#ifdef HCN_APP_HAVE_MUSIC
++    music_focus_init();
++    music_logic_add_listener(music_focus_on_event);
++    music_logic_add_listener(ui_Music_on_event);
++    if (music_logic_open() != 0) {
++        fprintf(stderr, "[ui] music logic open failed, music screen stays empty\n");
++    }
+ #endif
+     return APP_OK;
+ }
+@@ -139,8 +170,20 @@ void hcn_ui_shared_apps_open_carplay(void)
+ #endif
+ }
+ 
++void hcn_ui_shared_apps_open_music(void)
++{
++#ifdef HCN_APP_HAVE_MUSIC
++    displayfocusmanager_open_app(APP_MUSIC);
++#endif
++}
++
+ void hcn_ui_shared_apps_deinit(void)
+ {
++#ifdef HCN_APP_HAVE_MUSIC
++    music_logic_close();
++    music_logic_clear_listeners();
++    music_focus_deinit();
++#endif
+ #ifdef HCN_APP_HAVE_BT
+     bt_focus_adapter_deinit();
+     bt_app_set_ui_hooks(NULL);
+diff --git a/lvgl/lvgl_app/frameworks/ui_shared_apps.h b/lvgl/lvgl_app/frameworks/ui_shared_apps.h
+index 677aee8..ecbea5c 100644
+--- a/lvgl/lvgl_app/frameworks/ui_shared_apps.h
++++ b/lvgl/lvgl_app/frameworks/ui_shared_apps.h
+@@ -15,6 +15,7 @@ int hcn_ui_shared_apps_init(void);
+ void hcn_ui_shared_apps_deinit(void);
+ void hcn_ui_shared_apps_open_bluetooth(void);
+ void hcn_ui_shared_apps_open_carplay(void);
++void hcn_ui_shared_apps_open_music(void);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/lvgl/lvgl_app/ui_template/ui/view/home_view/home_page_key.c b/lvgl/lvgl_app/ui_template/ui/view/home_view/home_page_key.c
+index 1f571f0..691cad9 100644
+--- a/lvgl/lvgl_app/ui_template/ui/view/home_view/home_page_key.c
++++ b/lvgl/lvgl_app/ui_template/ui/view/home_view/home_page_key.c
+@@ -47,6 +47,9 @@ void home_manager_click(const click_e click)
+             hcn_ui_shared_apps_open_bluetooth();
+             break;
+ #endif
++        case CLICK_SHORT_BACK:
++            hcn_ui_shared_apps_open_music();
++            break;
+         case CLICK_LONG_BACK:
+             if(0 == speed_view_current() && window_manager_get() == WINDOW_MAIN)
+                 mileage_clear_trip();
+diff --git a/lvgl/main.c b/lvgl/main.c
+index 91992ed..2135fe5 100644
+--- a/lvgl/main.c
++++ b/lvgl/main.c
+@@ -37,6 +37,10 @@
+ #include "lvgl_app/frameworks/bt_focus_adapter.h"
+ #endif
+ 
++#ifdef HCN_APP_HAVE_MUSIC
++#include "lvgl_app/frameworks/music_logic.h"
++#endif
++
+ /* CarPlay 复合适配层（LVGL_BUILD_CARPLAY 由顶层 CMake HCN_APP_CARPLAY 注入） */
+ #ifdef LVGL_BUILD_CARPLAY
+ #include "carplayapp_if.h"
+@@ -203,6 +207,9 @@ int main(int argc, char **argv)
+     bt_app_poll();
+     bt_focus_adapter_poll();
+ #endif
++#ifdef HCN_APP_HAVE_MUSIC
++    music_logic_poll();
++#endif
+ #ifdef LVGL_BUILD_CARPLAY
+     {
+       static int carplay_poll_logged = 0;
