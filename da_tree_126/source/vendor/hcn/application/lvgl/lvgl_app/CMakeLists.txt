@@ -119,8 +119,6 @@ if(HCN_APP_BT)
         frameworks/bt_focus_adapter.c)
 endif()
 
-# 本地音乐屏 + 音频焦点桥 + 生成的 CJK 字体（HCN_APP_MUSIC 顶层开关，cache 变量在父作用域声明）：
-# 适配层本体在 application/adapters/music，include 路径由顶层 CMakeLists 统一注入 lvgl_app
 if(HCN_APP_MUSIC)
     list(APPEND SOURCES
         screens/ui_Music.c

@@ -1,9 +1,3 @@
-/* 连续滑动列表的渲染基准：真实 ui_Music 界面 + fake_music_app，每帧让列表滚动 N 像素，量 lv_timer_handler() 的耗时。
- * 只量 CPU 软件绘制（x86，FULL 渲染模式，不含板上 lv_opengles_texture 每帧整屏上传纹理的部分），
- * 绝对值不能对应到 A7；用来比较改动前后的相对变化、以及配合 gprof 看时间花在哪（见 bench.sh）。
- * 帧数: BENCH_FRAMES（默认 300）。BENCH_PROBE=1: 另外量 clip_corner 开关和逐个隐藏行内元素的单帧开销。
- * BENCH_TASKS=1: 数连续滑动时每帧各类绘制任务的个数、按行内角色分开的文字任务数、静态/非静态文字，用来估算板上 GL 绘制单元的负担（FULL 渲染模式会连左侧面板一起画，板上 DIRECT 只画脏区，看行内角色那几行）。*/
-/* Headless driver: real ui_Music screen + fake music_app.  Renders PNG frames and asserts behaviour. */
 #include "lvgl/lvgl.h"
 #include "ui_Music.h"
 #include "ui_Music_cf.h"
@@ -40,7 +34,6 @@ static void save(const char *name) {
 }
 static void ev(music_app_event_t e, int p) { ui_Music_on_app_event(e, &p); }
 
-/* ---- find widgets by visible text, click like a finger would ---- */
 static lv_obj_t *find_label(lv_obj_t *root, const char *text, bool prefix) {
     if (lv_obj_check_type(root, &lv_label_class) && !lv_obj_has_flag(root, LV_OBJ_FLAG_HIDDEN)) {
         const char *t = lv_label_get_text(root);
@@ -56,11 +49,11 @@ static lv_obj_t *find_label(lv_obj_t *root, const char *text, bool prefix) {
 static void tap(lv_obj_t *scr, const char *text) {
     lv_obj_t *l = find_label(scr, text, false); if (!l) l = find_label(scr, text, true);
     if (!l) { printf("tap: '%s' not found\n", text); exit(1); }
-    lv_obj_send_event(lv_obj_get_parent(l), LV_EVENT_CLICKED, NULL);   /* label lives inside the clickable row/tab/button */
+    lv_obj_send_event(lv_obj_get_parent(l), LV_EVENT_CLICKED, NULL);
     run(60);
 }
 static bool visible_text(lv_obj_t *scr, const char *text) { return find_label(scr, text, true) != NULL; }
-static lv_obj_t *vlist_of(lv_obj_t *scr) {            /* the scrollable 520px-wide pane that is not hidden */
+static lv_obj_t *vlist_of(lv_obj_t *scr) {
     lv_obj_t *right = lv_obj_get_child(scr, lv_obj_get_child_count(scr) - 1);
     for (uint32_t i = 0; i < lv_obj_get_child_count(right); i++) {
         lv_obj_t *c = lv_obj_get_child(right, i);
@@ -71,7 +64,6 @@ static lv_obj_t *vlist_of(lv_obj_t *scr) {            /* the scrollable 520px-wi
 
 
 
-/* ---- 绘制任务统计: 数每个刷新里各类绘制任务的个数（板上 GL 绘制单元按任务类型走不同路径） ---- */
 static int g_cnt[32]; static int g_lbl_nonstatic, g_lbl_static; static long g_lbl_px, g_other_px, g_lbl_chars;
 static struct { lv_obj_t *o; int n; int stat; } g_obj_cnt[256]; static int g_obj_n;
 static void tasks_cb(lv_event_t *e) {
@@ -103,7 +95,6 @@ static const char *ty_name(int t) {
 static int g_ptr_dummy;
 static void ptr_read(lv_indev_t *i, lv_indev_data_t *d) { LV_UNUSED(i); d->point.x=0; d->point.y=0; d->state=LV_INDEV_STATE_RELEASED; }
 
-/* 连续滑动: 每帧让列表滚动 px 像素，量 lv_timer_handler(=渲染一帧) 的耗时 */
 static void bench(const char *name, lv_obj_t *vl, int frames, int px) {
     double tot = 0, mx = 0; int y = 0, dir = 1; int maxy = 40 * 72;
     lv_obj_scroll_to_y(vl, 0, LV_ANIM_OFF); lv_tick_inc(40); lv_timer_handler();
@@ -139,7 +130,6 @@ int main(void) {
         lv_obj_set_style_clip_corner(vl, false, 0);
         bench("关闭 vlist 的 clip_corner", vl, 400, 14);
         lv_obj_set_style_clip_corner(vl, true, 0);
-        /* 逐个隐藏每一行的第 k 个子对象(用透明度 0，行重绑定时不会被重置) */
         lv_obj_t *r0 = NULL; for (int i = 0; i < nrow; i++) { lv_obj_t *c = lv_obj_get_child(vl, i); if (lv_obj_get_child_count(c) > 2) { r0 = c; break; } }
         int nk = r0 ? (int)lv_obj_get_child_count(r0) : 0;
         printf("每行子对象 %d 个\n", nk);
@@ -163,7 +153,7 @@ int main(void) {
         printf("连续滑动 %d 帧(每帧 %d px)，平均每帧的绘制任务:\n", N, PX);
         int total = 0; for (int t = 0; t < 32; t++) if (g_cnt[t]) { printf("  %-22s %6.1f 个\n", ty_name(t), g_cnt[t] / (double)N); total += g_cnt[t]; }
         printf("  %-22s %6.1f 个\n", "合计", total / (double)N);
-        { /* 按行内角色汇总: 行 = vlist 的子对象，子对象顺序 bar,lead,title,sub,dur,fav,chev */
+        {
           const char *role[] = {"bar","lead(序号/图标)","title(标题)","sub(歌手·专辑)","dur(时长)","fav(♥)","chev(›)"}; double agg[7] = {0};
           uint32_t nr = lv_obj_get_child_count(vl);
           for (uint32_t i = 0; i < nr; i++) { lv_obj_t *row = lv_obj_get_child(vl, i); if (lv_obj_get_child_count(row) != 7) continue;
@@ -177,7 +167,6 @@ int main(void) {
     bench("热身", vl, 60, 14);
     bench("滑动 14px/帧 (中速)", vl, n, 14);
     bench("滑动 28px/帧 (快速甩动)", vl, n, 28);
-    /* 对照: 无变化的帧 */
     { double tot=0; for (int f=0; f<n; f++) { lv_tick_inc(33); double t0=now_ms(); lv_timer_handler(); tot+=now_ms()-t0; } printf("%-34s 每帧平均 %6.2f ms\n","静止(无重绘)", tot/n); }
     return 0;
 }

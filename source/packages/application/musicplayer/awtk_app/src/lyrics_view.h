@@ -1,22 +1,4 @@
-/**
- * @file lyrics_view.h
- * @brief vgcanvas custom-drawn scrolling lyrics — Mineradio style.
- *
- * Method 3: Uses EVT_PAINT + vgcanvas (NanoVG GLES2) for:
- *   - Multi-line lyrics with highlighted current line
- *   - Smooth vertical scroll between line changes (cubic ease-out)
- *   - Horizontal auto-scroll for long lines that exceed container width
- *   - Edge fade (gradient mask) at top/bottom boundaries
- *   - Per-line font size / opacity based on distance from center
- *
- * Rendering pipeline:
- *   timer_tick (16ms) → update offsets → widget_invalidate_force
- *   → EVT_PAINT → on_lyrics_paint() → vgcanvas_* calls
- *
- * Reference: Mineradio stage-lyrics + LyricsView.java (Android)
- *
- * Copyright (C) AutoChips Inc. All rights reserved.
- */
+/* Copyright (C) AutoChips Inc. All rights reserved. */
 
 #ifndef LYRICS_VIEW_H
 #define LYRICS_VIEW_H

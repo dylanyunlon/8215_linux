@@ -1,19 +1,4 @@
-/**
- * @file hcn_tag_bridge.c
- * @brief Bridge between cmus ported modules and musicplayer's music_scanner.
- *
- * Integration layer that calls cmus's id3_read_tags() and cue_from_file()
- * and maps results into our MusicInfo struct.
- *
- * Reference:
- *   Android: MediaID3Util.java (java.lang.ID3MetadataRetriever)
- *   cmus:    ip/mp3.c read_comments()
- *
- * File location: source/packages/application/musicplayer/awtk_app/src/hcn_tag_bridge.c
- *
- * Copyright (C) AutoChips Inc. All rights reserved.
- * Uses cmus code licensed under GPL-2.0+
- */
+/* Copyright (C) AutoChips Inc. All rights reserved. */
 
 #include "hcn_tag_bridge.h"
 

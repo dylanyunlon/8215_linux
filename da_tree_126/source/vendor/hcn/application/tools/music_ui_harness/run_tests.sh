@@ -1,7 +1,4 @@
 #!/bin/bash
-# One-shot verification on the host (x86).  Needs: gcc, git, python3.
-#   LVGL_DIR / BOARD_LV_CONF : the board's LVGL fork + real lv_conf.h (see ../../README_MUSIC.md); default = vanilla v9.3.0 + bundled conf
-#   MUSIC_SRC                : source/packages/application/musicplayer
 set -eo pipefail; source "$(dirname "$0")/env.sh"
 step() { printf '\n[%s] %s\n' "$1" "$2"; }
 SCR=$APP/lvgl/lvgl_app/screens; AD=$APP/adapters/music

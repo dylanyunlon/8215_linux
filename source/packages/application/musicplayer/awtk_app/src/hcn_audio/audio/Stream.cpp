@@ -1,6 +1,4 @@
-/* Stream.cpp — from musikcube (BSD-3), adapted for embedded build.
- * Changes: replaced musikcore include paths, removed PluginFactory,
- * replaced hcnau::debug with fprintf. */
+/* Stream.cpp — from musikcube (BSD-3), adapted for embedded build. */
 
 #include "../pch.hpp"
 #include "Stream.h"

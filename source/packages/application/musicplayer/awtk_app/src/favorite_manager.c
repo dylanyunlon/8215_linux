@@ -1,16 +1,4 @@
-/**
- * @file favorite_manager.c
- * @brief Music favorite list manager implementation.
- *
- * Mirrors Android FavoriteManager.java behavior:
- *   - reverseEquals for fast path comparison
- *   - 128-item cap with OPERATE_MAX_LIMIT callback
- *   - Persistent storage as tab-separated text file
- *
- * File location: source/packages/application/musicplayer/awtk_app/src/favorite_manager.c
- *
- * Copyright (C) AutoChips Inc. All rights reserved.
- */
+/* Copyright (C) AutoChips Inc. All rights reserved. */
 
 #include "favorite_manager.h"
 #include "darray.h"

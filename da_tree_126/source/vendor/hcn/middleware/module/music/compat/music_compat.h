@@ -1,7 +1,6 @@
-#ifndef HCN_MUSIC_COMPAT_AWTK_H
-#define HCN_MUSIC_COMPAT_AWTK_H
+#ifndef HCN_MUSIC_COMPAT_H
+#define HCN_MUSIC_COMPAT_H
 
-#define HCN_MUSIC_SHIM 1
 
 #include <stdint.h>
 #include <stdbool.h>

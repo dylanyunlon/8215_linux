@@ -13,3 +13,5 @@ out/
 bsp/preloader/i686/sysroot/usr/lib/locale/locale-archive
 bsp/trustzone/i686/sysroot/usr/lib/locale/locale-archive
 *.apk
+!da_tree_126/prebuild/atc_ftl/atc_lib.a
+!da_tree_126/buildroot/dl/ffmpeg/ffmpeg-3.4.5.tar.xz

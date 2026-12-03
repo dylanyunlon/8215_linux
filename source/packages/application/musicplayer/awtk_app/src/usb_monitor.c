@@ -1,21 +1,4 @@
-/**
- * @file usb_monitor.c
- * @brief USB/SD storage hotplug monitor implementation.
- *
- * Implementation strategy:
- *   1. Open a NETLINK_KOBJECT_UEVENT socket to receive kernel uevents
- *   2. Filter for block device add/remove/change actions
- *   3. After a "add" uevent, poll /proc/mounts with exponential backoff
- *      until the device appears mounted (or timeout)
- *   4. Fire the user callback with mount-point information
- *
- * This replaces:
- *   - Android BroadcastReceiver MEDIA_MOUNTED / MEDIA_UNMOUNTED / MEDIA_EJECT
- *   - ATCMountServiceListener (uevent-based)
- *   - FileStorageState (mount state query)
- *
- * Copyright (C) AutoChips Inc. All rights reserved.
- */
+/* Copyright (C) AutoChips Inc. All rights reserved. */
 
 #define _DEFAULT_SOURCE
 #include "usb_monitor.h"

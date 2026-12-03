@@ -1,6 +1,4 @@
-/* GaplessTransport.cpp — from musikcube (BSD-3), adapted for embedded.
- * Changes: replaced sigslot with function callbacks, removed Gain/ReplayGain,
- * removed PluginFactory, simplified Player::Create call. */
+/* GaplessTransport.cpp — from musikcube (BSD-3), adapted for embedded. */
 
 #include "../pch.hpp"
 #include "GaplessTransport.h"

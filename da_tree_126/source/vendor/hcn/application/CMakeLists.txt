@@ -16,7 +16,6 @@
 #   HCN_APP_BT       蓝牙适配层（adapters/bt + ui_Bluetooth + bt_focus_adapter）
 #   HCN_APP_BT_USE_SDK  蓝牙后端用厂商 SDK（默认桩；需 blueclient/common 入图）
 #   HCN_APP_CARPLAY  CarPlay 适配层（需 carlink 系库入图，mk 跟随配置加依赖）
-#   HCN_APP_MUSIC    本地音乐（adapters/music + screens/ui_Music + frameworks/music_focus）
 #
 #  构建入口：buildroot cmake 包 hcn-application
 #    make DEVICE=ac83xx VARIANT=userdebug hcn_application-rebuild
@@ -126,10 +125,8 @@ if(HCN_APP_CARPLAY)
     target_compile_definitions(lvgl_app PUBLIC LVGL_BUILD_CARPLAY)
 endif()
 
-# ---- 本地音乐：music_app 业务层原样复用 + AWTK 原语替换层（顺序：compat 在前）----
 if(HCN_APP_MUSIC)
     add_subdirectory(adapters/music)
-    # ui_Music.c / music_focus.c 在 lvgl_app 里编译，需要 music_app.h 及 compat/awtk.h
     target_include_directories(lvgl_app PUBLIC ${HCN_MUSIC_INC_DIRS})
     target_compile_definitions(lvgl_app PUBLIC HCN_APP_HAVE_MUSIC)
 endif()
@@ -214,7 +211,7 @@ if(TARGET lvgl_carplay)
     list(APPEND _hcn_ui_link_libs lvgl_carplay)
 endif()
 if(TARGET lvgl_music)
-    list(APPEND _hcn_ui_link_libs lvgl_music)   # 带出 musicplayer(libmusicplayer.so) + pthread
+    list(APPEND _hcn_ui_link_libs lvgl_music)
 endif()
 if(TARGET lvgl_bt OR TARGET lvgl_carplay)
     list(APPEND _hcn_ui_link_libs policyaux)

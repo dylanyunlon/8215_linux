@@ -1,30 +1,3 @@
-/*
- * darray.h — 纯C泛型动态数组 (替代 std::vector)
- *
- * 用法:
- *   DARRAY_DEFINE(MusicInfoArray, MusicInfo);    // 定义类型
- *
- *   MusicInfoArray arr;
- *   darray_init(&arr, 64);                       // 初始容量64
- *   darray_push(&arr, &some_info);               // 追加元素 (自动扩容)
- *   MusicInfo *p = darray_get(&arr, 3);          // O(1) 随机访问
- *   darray_clear(&arr);                          // 清空 (不释放内存)
- *   darray_destroy(&arr);                        // 释放内存
- *
- * 设计原则:
- *   - POD 类型专用 (MusicInfo, char*, int 等无析构函数的类型)
- *   - realloc 2x 扩容, 与 std::vector 策略一致
- *   - 所有操作返回 0=成功, -1=失败 (OOM)
- *   - 线程不安全 (调用者自行加锁, 与 ad010 的 Mutex::Autolock 对齐)
- *
- * 对应关系:
- *   ad010: std::vector<std::string>    →  DARRAY_DEFINE(StrArray, char*)
- *   ad010: std::vector<MusicInfo>      →  DARRAY_DEFINE(MusicInfoArray, MusicInfo)
- *   ad010: std::set<callback_fn>       →  DARRAY_DEFINE(CallbackArray, callback_fn)
- *
- * Copyright (c) 2026. All rights reserved.
- */
-
 #ifndef DARRAY_H
 #define DARRAY_H
 

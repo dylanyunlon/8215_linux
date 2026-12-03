@@ -34,10 +34,6 @@ set(HCN_APP_CFG_BT_USE_SDK ON)
 # OFF: 全部剔除
 set(HCN_APP_CFG_CARPLAY ON)
 
-# ---- 本地音乐（adapters/music + ui_Music + music_focus） ----
-# ON : 编入本地音乐（mk 自动给包加 musicplayer 依赖并注入 HCN_APP_MUSIC_SRC；
-#      字体 music_font_20/30 约 1.5 MB flash —— nor-64 空间敏感，按需开启）
-# OFF: 全部剔除
 set(HCN_APP_CFG_MUSIC ON)
 
 # ---- UI 变体：auto / template / fallback ----

@@ -3,11 +3,7 @@
 #if MW_MUSIC_ENABLE
 
 #include "music_adapter.h"
-#include "compat/awtk.h"
-
-#ifndef HCN_MUSIC_SHIM
-#error "music_app.h pulled the upstream awtk_stub.h / real awtk.h: build WITHOUT -DAWTK_STUB and with include/compat on the include path"
-#endif
+#include "compat/music_compat.h"
 
 #include <stdio.h>
 

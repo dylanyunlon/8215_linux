@@ -1,20 +1,4 @@
-/**
- * @file lyrics_view.c
- * @brief vgcanvas custom-drawn scrolling lyrics — Mineradio style.
- *
- * Uses EVT_PAINT + vgcanvas (NanoVG GLES2 backend) for all rendering.
- * Timer-driven frame loop at 60fps updates offsets and invalidates.
- *
- * Visual design:
- *   - Center line: 22px, cyan (#00FCFF), full opacity
- *   - Adjacent lines: graduated smaller size (18→14→13→12px)
- *   - Adjacent lines: graduated lower opacity (0.6→0.4→0.25→0.15)
- *   - Top/bottom 40px: gradient fade to transparent (edge mask)
- *   - Long center line: auto-scrolls horizontally after 2s pause
- *   - Line change: smooth vertical slide (400ms cubic ease-out)
- *
- * Copyright (C) AutoChips Inc. All rights reserved.
- */
+/* Copyright (C) AutoChips Inc. All rights reserved. */
 
 #include "lyrics_view.h"
 #include <stdio.h>

@@ -1,17 +1,4 @@
-/*
- * soft_player.cpp — Software decoding playback engine.
- *
- * Replaces MediaPlayer (硬解) with musikcube components (BSD-3-Clause):
- *   LocalFileStream → FfmpegDecoder → Buffer → AlsaOut
- *
- * The playback loop runs in a dedicated thread:
- *   1. Open file via LocalFileStream
- *   2. FfmpegDecoder reads/decodes → fills Buffer with float PCM
- *   3. AlsaOut.Play() writes Buffer to ALSA sound card
- *   4. Loop until EOF or stop requested
- *
- * Copyright (c) 2026. Portions (c) 2004-2023 musikcube team (BSD-3-Clause).
- */
+
 
 #include "soft_player.h"
 #include "StderrDebug.h"

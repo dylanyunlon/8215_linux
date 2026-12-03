@@ -1,18 +1,4 @@
-/**
- * @file cover_flow.c
- * @brief Diagonal album cover carousel with Gaussian DOF blur.
- *
- * Rendering: EVT_PAINT + vgcanvas (NanoVG GLES2).
- * DOF: real Gaussian blur on album art bitmaps — center card sharp,
- *      distant cards progressively blurred (3-pass box blur ≈ Gaussian).
- *
- * Blur cost: ~150×150 RGBA = 90 KB per card, blur takes <1ms on ARM.
- *            Only re-blur when a card changes DOF bucket (not every frame).
- *
- * Layout: PSP-style diagonal from upper-right to lower-left.
- *
- * Copyright (C) AutoChips Inc. All rights reserved.
- */
+/* Copyright (C) AutoChips Inc. All rights reserved. */
 
 #include "cover_flow.h"
 #include <stdio.h>

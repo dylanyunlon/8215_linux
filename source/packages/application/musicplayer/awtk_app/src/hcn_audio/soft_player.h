@@ -1,18 +1,4 @@
-/*
- * soft_player.h — Software decoding player engine (replaces MediaPlayer硬解).
- *
- * Architecture (musikcube "拿来主义"):
- *
- *   filepath → LocalFileStream (IDataStream)
- *            → FfmpegDecoder   (IDecoder)    — avformat/avcodec 软解码
- *            → Buffer          (IBuffer)     — float PCM 缓冲
- *            → AlsaOut         (IOutput)     — snd_pcm_writei 输出声卡
- *
- * All components from musikcube (BSD-3-Clause), adapted for embedded Linux.
- * This file exposes a simple C interface consumed by music_player.cpp.
- *
- * Copyright (c) 2026. Portions (c) 2004-2023 musikcube team (BSD-3-Clause).
- */
+
 
 #ifndef SOFT_PLAYER_H
 #define SOFT_PLAYER_H

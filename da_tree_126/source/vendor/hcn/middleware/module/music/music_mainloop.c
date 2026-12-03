@@ -5,7 +5,7 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
-#include "compat/awtk.h"
+#include "compat/music_compat.h"
 
 #include <pthread.h>
 #include <time.h>

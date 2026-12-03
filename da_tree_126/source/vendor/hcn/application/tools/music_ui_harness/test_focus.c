@@ -1,4 +1,3 @@
-/* music_focus.c against the REAL audiofocusmanager.c, with the real adapter + shim and an async fake engine. */
 #include "lvgl/lvgl.h"
 #include "music_logic.h"
 #include "music_app.h"
@@ -40,12 +39,12 @@ int main(void) {
     music_app_resume(); settle(60); CHECK(pstate() == PLAYER_STATE_PLAYING);
     bt_music(); settle(60); CHECK(pstate() == PLAYER_STATE_PAUSED); CHECK(!music_owns());
     audiofocusmanager_release_focus(APP_BLUETOOTH); settle(60); CHECK(pstate() == PLAYER_STATE_PAUSED);
-    music_app_resume(); settle(60); CHECK(pstate() == PLAYER_STATE_PLAYING); CHECK(music_owns());   /* user starts it again: we win it back */
+    music_app_resume(); settle(60); CHECK(pstate() == PLAYER_STATE_PLAYING); CHECK(music_owns());
 
     printf("-- 5. stop: focus is kept for 1 s (track change must not flap), then released\n");
     music_app_stop(); settle(500); CHECK(music_owns());
-    music_app_resume(); settle(1200); CHECK(music_owns());                 /* restarted within the window: never released */
-    music_app_stop(); settle(1100); CHECK(!music_owns());                  /* really stopped: released */
+    music_app_resume(); settle(1200); CHECK(music_owns());
+    music_app_stop(); settle(1100); CHECK(!music_owns());
 
     printf("-- 6. a call is active when the user presses play -> do not talk over it\n");
     reset(); call_start(); settle(40);
