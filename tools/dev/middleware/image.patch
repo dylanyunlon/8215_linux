@@ -11,7 +11,7 @@ index b4274f6..b3c6db5 100755
      module/music/favorite_manager.c \
      module/music/usb_monitor.c \
 diff --git a/module/music/hcn_music_mw.h b/module/music/hcn_music_mw.h
-index 847f30f..85d674d 100755
+index 847f30f..85d674d 100644
 --- a/module/music/hcn_music_mw.h
 +++ b/module/music/hcn_music_mw.h
 @@ -245,6 +245,9 @@ HCN_MUSIC_MW_API int  hcn_music_mw_extract_art(const char* path, uint8_t** data,
