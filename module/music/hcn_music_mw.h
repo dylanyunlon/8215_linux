@@ -245,6 +245,9 @@ HCN_MUSIC_MW_API int  hcn_music_mw_extract_art(const char* path, uint8_t** data,
                                          const char** mime);
 HCN_MUSIC_MW_API void hcn_music_mw_free(void* p);
 
+HCN_MUSIC_MW_API int  hcn_music_mw_image_info(const uint8_t* data, size_t size, int* w, int* h);
+HCN_MUSIC_MW_API int  hcn_music_mw_image_decode(const uint8_t* data, size_t size, uint8_t** rgba, int* w, int* h);
+
 HCN_MUSIC_MW_API hcn_music_mw_lyrics_t* hcn_music_mw_lyrics_open(const char* track_path);
 HCN_MUSIC_MW_API int  hcn_music_mw_lyrics_count(const hcn_music_mw_lyrics_t* l);
 HCN_MUSIC_MW_API int  hcn_music_mw_lyrics_line(const hcn_music_mw_lyrics_t* l, int index,
@@ -301,6 +304,8 @@ static inline int hcn_music_mw_read_tags(const char* path, hcn_music_mw_track_t*
 static inline int hcn_music_mw_get_art(const char* path, uint8_t** data, size_t* size, const char** mime) { (void)path; (void)data; (void)size; (void)mime; return HCN_MUSIC_MW_ENOTSUP; }
 static inline int hcn_music_mw_extract_art(const char* path, uint8_t** data, size_t* size, const char** mime) { (void)path; (void)data; (void)size; (void)mime; return HCN_MUSIC_MW_ENOTSUP; }
 static inline void hcn_music_mw_free(void* p) { (void)p; }
+static inline int hcn_music_mw_image_info(const uint8_t* data, size_t size, int* w, int* h) { (void)data; (void)size; (void)w; (void)h; return HCN_MUSIC_MW_ENOTSUP; }
+static inline int hcn_music_mw_image_decode(const uint8_t* data, size_t size, uint8_t** rgba, int* w, int* h) { (void)data; (void)size; (void)w; (void)h; if (rgba) *rgba = NULL; return HCN_MUSIC_MW_ENOTSUP; }
 static inline hcn_music_mw_lyrics_t* hcn_music_mw_lyrics_open(const char* track_path) { (void)track_path; return NULL; }
 static inline int hcn_music_mw_lyrics_count(const hcn_music_mw_lyrics_t* l) { (void)l; return HCN_MUSIC_MW_ENOTSUP; }
 static inline int hcn_music_mw_lyrics_line(const hcn_music_mw_lyrics_t* l, int index, int32_t* time_ms, const char** text) { (void)l; (void)index; (void)time_ms; (void)text; return HCN_MUSIC_MW_ENOTSUP; }

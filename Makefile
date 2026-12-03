@@ -126,6 +126,7 @@ SRCS := \
     module/dvr/dvr_mw.c \
     module/radio/radio_mw.c \
     module/music/hcn_music_mw.c \
+    module/music/music_image.c \
     module/music/music_app.c \
     module/music/favorite_manager.c \
     module/music/usb_monitor.c \
