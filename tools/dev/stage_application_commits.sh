@@ -67,7 +67,7 @@ MSG
 }
 
 put adapters/music/CMakeLists.txt adapters/music/src/music_backend.c
-commit "[feat][application]: 增加本地音乐适配层" "不影响现有构建"
+commit "[feat][application]: 增加本地音乐构建配置" "不影响现有构建"
 
 put lvgl/lvgl_app/screens/ui_Music.c lvgl/lvgl_app/screens/ui_Music.h \
     lvgl/lvgl_app/screens/ui_Music_cf.c lvgl/lvgl_app/screens/ui_Music_cf.h lvgl/lvgl_app/screens/ui_Music_style.h \
