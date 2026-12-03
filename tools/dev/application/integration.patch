@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index dfe5a09..9cee9e8 100644
+index dfe5a09..9cee9e8 100755
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -36,6 +36,7 @@ endif()
@@ -51,7 +51,7 @@ index dfe5a09..9cee9e8 100644
      list(APPEND _hcn_ui_link_libs policyaux)
  endif()
 diff --git a/hcn_app_config.cmake b/hcn_app_config.cmake
-index ecb890e..c697d07 100644
+index ecb890e..c697d07 100755
 --- a/hcn_app_config.cmake
 +++ b/hcn_app_config.cmake
 @@ -34,6 +34,8 @@ set(HCN_APP_CFG_BT_USE_SDK ON)
@@ -64,7 +64,7 @@ index ecb890e..c697d07 100644
  # auto     : 模板资源存在则启动模板 UI，否则回退当前 UI
  # template : 强制模板 UI；初始化失败时仍回退一次
 diff --git a/lvgl/lvgl_app/CMakeLists.txt b/lvgl/lvgl_app/CMakeLists.txt
-index 509a721..bddb601 100644
+index 509a721..bddb601 100755
 --- a/lvgl/lvgl_app/CMakeLists.txt
 +++ b/lvgl/lvgl_app/CMakeLists.txt
 @@ -119,6 +119,21 @@ if(HCN_APP_BT)
@@ -90,7 +90,7 @@ index 509a721..bddb601 100644
  
  get_filename_component(HCN_APPLICATION_LVGL_PARENT_DIR "${HCN_APPLICATION_LVGL_INC}" DIRECTORY)
 diff --git a/lvgl/lvgl_app/frameworks/ui_shared_apps.c b/lvgl/lvgl_app/frameworks/ui_shared_apps.c
-index e7488ad..4555cb2 100644
+index e7488ad..4555cb2 100755
 --- a/lvgl/lvgl_app/frameworks/ui_shared_apps.c
 +++ b/lvgl/lvgl_app/frameworks/ui_shared_apps.c
 @@ -18,6 +18,13 @@
@@ -167,7 +167,7 @@ index e7488ad..4555cb2 100644
      bt_focus_adapter_deinit();
      bt_app_set_ui_hooks(NULL);
 diff --git a/lvgl/lvgl_app/frameworks/ui_shared_apps.h b/lvgl/lvgl_app/frameworks/ui_shared_apps.h
-index 677aee8..ecbea5c 100644
+index 677aee8..ecbea5c 100755
 --- a/lvgl/lvgl_app/frameworks/ui_shared_apps.h
 +++ b/lvgl/lvgl_app/frameworks/ui_shared_apps.h
 @@ -15,6 +15,7 @@ int hcn_ui_shared_apps_init(void);
@@ -179,7 +179,7 @@ index 677aee8..ecbea5c 100644
  #ifdef __cplusplus
  }
 diff --git a/lvgl/lvgl_app/ui_template/ui/view/home_view/home_page_key.c b/lvgl/lvgl_app/ui_template/ui/view/home_view/home_page_key.c
-index 1f571f0..691cad9 100644
+index 1f571f0..691cad9 100755
 --- a/lvgl/lvgl_app/ui_template/ui/view/home_view/home_page_key.c
 +++ b/lvgl/lvgl_app/ui_template/ui/view/home_view/home_page_key.c
 @@ -47,6 +47,9 @@ void home_manager_click(const click_e click)
@@ -193,7 +193,7 @@ index 1f571f0..691cad9 100644
              if(0 == speed_view_current() && window_manager_get() == WINDOW_MAIN)
                  mileage_clear_trip();
 diff --git a/lvgl/main.c b/lvgl/main.c
-index 91992ed..2135fe5 100644
+index 91992ed..2135fe5 100755
 --- a/lvgl/main.c
 +++ b/lvgl/main.c
 @@ -37,6 +37,10 @@
