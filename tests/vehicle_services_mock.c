@@ -1,3 +1,8 @@
+/**
+ * @file vehicle_services_mock.c
+ * @brief 可选车辆信号模拟源；默认不开启，使用 HCN_VS_MOCK 显式启用。
+ */
+
 #define _POSIX_C_SOURCE 200809L
 
 #include "vehicle_services_mock.h"
@@ -21,7 +26,7 @@
 #endif
 
 #define MOCK_PERIOD_MS 100
-#define MOCK_CYCLE_MS  30000u
+#define MOCK_CYCLE_MS 30000u
 
 static pthread_t s_thread;
 static bool s_thread_started = false;
@@ -40,15 +45,15 @@ static uint64_t monotonic_ms(void)
     return (uint64_t)ts.tv_sec * 1000u + (uint64_t)(ts.tv_nsec / 1000000);
 }
 
-static bool env_flag(const char* name, bool fallback)
+static bool env_flag(const char *name, bool fallback)
 {
-    const char* value = getenv(name);
+    const char *value = getenv(name);
 
     if (value == NULL || value[0] == '\0') {
         return fallback;
     }
-    if (strcmp(value, "1") == 0 || strcasecmp(value, "on") == 0 ||
-        strcasecmp(value, "true") == 0 || strcasecmp(value, "yes") == 0) {
+    if (strcmp(value, "1") == 0 || strcasecmp(value, "on") == 0 || strcasecmp(value, "true") == 0 ||
+        strcasecmp(value, "yes") == 0) {
         return true;
     }
     if (strcmp(value, "0") == 0 || strcasecmp(value, "off") == 0 ||
@@ -60,15 +65,17 @@ static bool env_flag(const char* name, bool fallback)
 
 static int32_t clamp_i32(int32_t value, int32_t low, int32_t high)
 {
-    if (value < low) return low;
-    if (value > high) return high;
+    if (value < low)
+        return low;
+    if (value > high)
+        return high;
     return value;
 }
 
 /* One 30 s scenario: N -> D(0..90 km/h) -> N -> R. */
-static void compute_values(uint64_t elapsed_ms,
-                           int32_t* speed, int32_t* rpm, int32_t* gear,
-                           int32_t* power, int32_t* battery)
+/* 生成确定性的循环场景，方便复现速度、挡位与电量绑定；不模拟真实硬件协议。 */
+static void compute_values(uint64_t elapsed_ms, int32_t *speed, int32_t *rpm, int32_t *gear,
+                           int32_t *power, int32_t *battery)
 {
     const uint32_t cycle = (uint32_t)(elapsed_ms % MOCK_CYCLE_MS);
     const double t = (double)cycle / 1000.0;
@@ -119,6 +126,7 @@ static void compute_values(uint64_t elapsed_ms,
     *battery = clamp_i32(batt, 0, 100);
 }
 
+/* 仅在值变化时原子更新快照并通知订阅者，避免每周期重复刷新 UI。 */
 static void publish_value(vs_signal_e id, int32_t value)
 {
     int32_t old;
@@ -139,7 +147,8 @@ static void publish_value(vs_signal_e id, int32_t value)
     }
 }
 
-static void* mock_thread(void* arg)
+/* 独立线程周期发布场景；退出标志与查询快照通过原子访问共享。 */
+static void *mock_thread(void *arg)
 {
     const uint64_t start = monotonic_ms();
     struct timespec period;
@@ -162,6 +171,9 @@ static void* mock_thread(void* arg)
         publish_value(VS_SIGNAL_GEAR, gear);
         publish_value(VS_SIGNAL_POWER, power);
         publish_value(VS_SIGNAL_BATTERY, battery);
+        publish_value(VS_SIGNAL_WIFI, (int32_t)((elapsed / 2000u) % 5u));
+        publish_value(VS_SIGNAL_CELLULAR_SIGNAL, (int32_t)((elapsed / 2000u) % 5u));
+        publish_value(VS_SIGNAL_BT_CONNECTED, 1);
 
         nanosleep(&period, NULL);
     }
@@ -169,6 +181,7 @@ static void* mock_thread(void* arg)
     return NULL;
 }
 
+/* 环境开关优先于编译默认值；关闭时保持真实信号路径。 */
 bool vs_mock_start(vs_mock_emit_fn emit)
 {
     int32_t speed;
@@ -190,6 +203,9 @@ bool vs_mock_start(vs_mock_emit_fn emit)
     __atomic_store_n(&s_values[VS_SIGNAL_GEAR], gear, __ATOMIC_RELAXED);
     __atomic_store_n(&s_values[VS_SIGNAL_POWER], power, __ATOMIC_RELAXED);
     __atomic_store_n(&s_values[VS_SIGNAL_BATTERY], battery, __ATOMIC_RELAXED);
+    __atomic_store_n(&s_values[VS_SIGNAL_WIFI], 4, __ATOMIC_RELAXED);
+    __atomic_store_n(&s_values[VS_SIGNAL_CELLULAR_SIGNAL], 4, __ATOMIC_RELAXED);
+    __atomic_store_n(&s_values[VS_SIGNAL_BT_CONNECTED], 1, __ATOMIC_RELAXED);
 
     s_emit = emit;
     __atomic_store_n(&s_stop, false, __ATOMIC_RELEASE);
@@ -204,11 +220,13 @@ bool vs_mock_start(vs_mock_emit_fn emit)
 
     s_thread_started = true;
     printf("[vs] vehicle mock enabled: cycle=30s period=%dms\n", MOCK_PERIOD_MS);
-    printf("[vs] vehicle mock initial: speed=%d rpm=%d gear=%d power=%d battery=%d\n",
-           speed, rpm, gear, power, battery);
+    printf(
+        "[vs] vehicle mock initial: speed=%d rpm=%d gear=%d power=%d battery=%d wifi=4 signal=4 bt=1\n",
+        speed, rpm, gear, power, battery);
     return true;
 }
 
+/* 通知退出并等待线程回收，返回后不再产生 mock 回调。 */
 void vs_mock_stop(void)
 {
     if (s_thread_started) {
@@ -221,12 +239,27 @@ void vs_mock_stop(void)
     __atomic_store_n(&s_active, false, __ATOMIC_RELEASE);
 }
 
-bool vs_mock_get(vs_signal_e id, int32_t* out)
+/* 仅活动期间接管受支持信号，未接管时让门面继续读取中间件。 */
+bool vs_mock_get(vs_signal_e id, int32_t *out)
 {
     if (out == NULL || (unsigned)id >= (unsigned)VS_SIGNAL_COUNT) {
         return false;
     }
     if (!__atomic_load_n(&s_active, __ATOMIC_ACQUIRE)) {
+        return false;
+    }
+
+    switch (id) {
+    case VS_SIGNAL_SPEED:
+    case VS_SIGNAL_RPM:
+    case VS_SIGNAL_GEAR:
+    case VS_SIGNAL_POWER:
+    case VS_SIGNAL_BATTERY:
+    case VS_SIGNAL_WIFI:
+    case VS_SIGNAL_CELLULAR_SIGNAL:
+    case VS_SIGNAL_BT_CONNECTED:
+        break;
+    default:
         return false;
     }
 

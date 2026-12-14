@@ -5,22 +5,30 @@
  * @file vehicle_services.h
  * @brief 车机服务层 —— 应用侧唯一的中间件门面（facade）
  *
- * 本层是 application 与中间件(lib_mw)之间唯一的交互边界：application
- * 不直接引用任何 <mw/xxx.h>，中间件引导、数据订阅、读写全部封装在此，
- * 将中间件数据交互隔离在 vehicle_services 内部。
+ * 本层向 application 提供不含中间件类型的服务契约。新业务通过本层访问
+ * 底层服务；旧页面尚存的直接中间件接口按标准化计划继续迁移。
+ * 本层不依赖 UI 模型或 GUI 引擎。
  *
  * 职责：
  *   - 引导中间件：vs_init() 内部调用 mw_init()，拉起 osal/定时器/条件模块
  *     （如 CAN 收发线程、看门狗等），应用无需关心；
  *   - 数据订阅/映射：注册 vehicle_param 变更回调并转发给 UI 订阅者；
- *   - 稳定访问接口：vs_get/vs_set 封装车辆数据读写，UI 只依赖本层。
+ *   - 稳定访问接口：vs_signal_read 与语义命令隔离底层数据 ID，UI 只依赖本层。
  *
  * 用法（进程入口，仅此一处）：
  *   vs_init();                              // 引导中间件 + 注册 vehicle_param 回调
  *   int32_t spd = vs_signal_get(VS_SIGNAL_SPEED);  // 按强类型信号读当前值
- *   vs_subscribe(on_change);                // 变更推送（回调线程上下文，只存值）
- *   vs_set(id, value);                      // 按原 ID 写回
+ *   // UI 入口统一使用 hcn_service_events_process/wait；业务层只订阅，不手动派发。
  */
+
+#include "signal/vs_signal.h"
+#include "settings/vs_settings.h"
+#include "radio/vs_radio.h"
+#include "dvr/vs_dvr.h"
+#include "media/vs_media.h"
+#include "bluetooth/vs_bt.h"
+#include "navigation/vs_navigation.h"
+#include "projection/vs_projection.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -28,21 +36,38 @@ extern "C" {
 
 #include <stdint.h>
 #include <stdbool.h>
-#include <time.h>
 
-/** UI 侧可见的车辆信号 ID。与中间件 veh_data_e 解耦，映射在服务层内部完成。 */
+/** 系统本地时间值对象；完整年、month=1..12，调用者持有，不携带时区偏移。 */
+typedef struct {
+    int32_t year;
+    int32_t month;
+    int32_t day;
+    int32_t hour;
+    int32_t minute;
+    int32_t second;
+} vs_datetime_t;
+
+/** VS 编译期服务能力；支持表示实现已编入，不表示外设已连接或初始化成功。 */
 typedef enum {
-    VS_SIGNAL_SPEED = 0,
-    VS_SIGNAL_RPM,
-    VS_SIGNAL_GEAR,
-    VS_SIGNAL_POWER,
-    VS_SIGNAL_BATTERY,
-    VS_SIGNAL_COUNT,
-} vs_signal_e;
+    VS_CAP_SIGNALS = 0,
+    VS_CAP_SETTINGS,
+    VS_CAP_RADIO,
+    VS_CAP_DVR,
+    VS_CAP_BACKLIGHT,
+    VS_CAP_LIGHT_SENSOR,
+    VS_CAP_STORAGE,
+    VS_CAP_ARM2,
+    VS_CAP_COUNT
+} vs_capability_e;
 
-/** UI 侧变更回调。注意：在 vehicle_param 回调线程上下文执行，须快速返回，
- *  只做存值/置脏，禁止 UI 操作、阻塞或注销本回调。 */
-typedef void (*vs_change_cb_t)(vs_signal_e id, int32_t value);
+/** 查询当前后端支持的服务；非法编号返回 false，无需初始化，可由任意线程调用。
+ *  PC 返回其模拟后端的能力，不能据此推断设备硬件能力。 */
+bool vs_has_capability(vs_capability_e capability);
+
+/** 仅引导底层公共服务，不启动 VS 信号订阅；用于将系统启动与应用访问分开。
+ *  同一消费线程调用，成功幂等，失败可重试；返回 0 或底层启动失败 -1。
+ *  PC 后端不启动真实中间件，直接返回 0。 */
+int vs_boot(void);
 
 /** 初始化：引导中间件(mw_init，仅首次)并注册 vehicle_param 变更回调。
  *  幂等。返回 0=成功，-1=中间件启动失败。
@@ -50,103 +75,128 @@ typedef void (*vs_change_cb_t)(vs_signal_e id, int32_t value);
  *  mock 只覆盖 VS_SIGNAL_*，其它中间件服务仍正常初始化。 */
 int vs_init(void);
 
-/** 注销：释放回调（可重复调用）。 */
+/** 停止 mock 并解绑服务回调；不释放进程共享的中间件实例。 */
 void vs_deinit(void);
 
-/** 读取中间件当前车辆数据。 */
-int32_t vs_get(int id);
+/** 读取系统本地日期时间，month=1..12；成功返回 0，空输出或时间转换失败返回 -1。 */
+int vs_datetime_get(vs_datetime_t *out);
 
-/* Typed accessor for signals exposed through vs_signal_e.
- * Mock 开启时返回 mock 快照，否则读中间件当前值。 */
-int32_t vs_signal_get(vs_signal_e id);
+/** 分钟级时间通知句柄；0 无效，不复用已发出的句柄。 */
+typedef uint32_t vs_datetime_subscription_t;
+/** 回调在消费线程执行；value 仅在回调内有效，需要保留时复制。
+ *  按本地日期/小时/分钟变化通知，非秒级；context 由调用方持有。 */
+typedef void (*vs_datetime_cb_t)(const vs_datetime_t *value, void *context);
+/** 注册分钟通知，最多 8 项；首次快照主动 get，执行器会合并补发当前分钟。
+ *  out 非空，失败保持输出；返回 0 或负 errno。注册、注销、派发由同一
+ *  消费线程串行执行，可在回调注销，禁止回调重入派发或销毁服务。 */
+int vs_datetime_subscribe(vs_datetime_cb_t callback, void *context,
+                          vs_datetime_subscription_t *out);
+/** 注销句柄；成功 0，非法 -EINVAL，不存在 -ENOENT。 */
+int vs_datetime_unsubscribe(vs_datetime_subscription_t subscription);
+/** 主循环推进分钟数据源；不创建线程/定时器，不调用任何 UI。
+ *  无订阅时不读时钟；有订阅时仅跨分钟或读取失败后的新一秒读取日期时间。
+ *  返回回调次数，重入返回 -EBUSY。休眠恢复或校时后读取当前值，不补放历史分钟。 */
+int vs_datetime_dispatch(void);
 
-/** 写中间件车辆数据，值变化时触发 change 派发。 */
-void vs_set(int id, int32_t value);
+/** 设置本地系统时间，year=1970..9999、month=1..12；拒绝无效日期及归一化溢出。
+ * 成功返回 0；非法参数 -EINVAL，系统调用失败返回负 errno。PC 返回 -ENOTSUP，
+ * 不修改开发机时钟。设置失败不能当作持久化成功；此接口不承诺 RTC 同步。 */
+int vs_datetime_set(const vs_datetime_t *value);
 
-/* Register / replace the single vehicle-signal subscriber. NULL == unsubscribe. */
-int vs_subscribe(vs_change_cb_t cb);
+typedef enum {
+    VS_LIGHT_UNKNOWN = 0,
+    VS_LIGHT_VERY_DARK,
+    VS_LIGHT_DARK,
+    VS_LIGHT_NORMAL,
+    VS_LIGHT_BRIGHT,
+    VS_LIGHT_VERY_BRIGHT
+} vs_light_level_e;
 
-/* Remove the vehicle-signal subscriber. Idempotent. */
-void vs_unsubscribe(void);
+typedef struct {
+    bool valid;
+    uint16_t raw;
+    uint8_t level;
+    uint8_t auto_mode;
+    uint8_t display_mode;
+    uint8_t suggested_backlight_level;
+    uint8_t suggested_brightness_percent;
+} vs_light_status_t;
 
-/* ==================== BT 域门面（兼容接口） ====================
- * 蓝牙实现位于 application/adapters/bt，应用侧直接使用 bt_app_*。
- * 本组 vs_bt_* 为兼容接口，统一返回 VS_BT_ERR_NOTINIT；
- * 本层不 include 任何中间件头，也不持有蓝牙适配层状态。
- * ========================================================================= */
+typedef enum {
+    VS_DISPLAY_DAY = 0,
+    VS_DISPLAY_NIGHT = 1,
+    VS_DISPLAY_AUTO = 2,
+    VS_DISPLAY_UNKNOWN = 255
+} vs_display_mode_e;
 
-/** BT 域错误码（门面语义，不映射到具体底层实现） */
-enum {
-    VS_BT_OK          = 0,   /**< 成功 */
-    VS_BT_ERR         = -1,  /**< 未分类错误 */
-    VS_BT_ERR_ARGS    = -2,  /**< 参数非法 */
-    VS_BT_ERR_NOTINIT = -3,  /**< 未 vs_bt_init */
-    VS_BT_ERR_SWITCH  = -4,  /**< 用户蓝牙开关关闭 */
-    VS_BT_ERR_DRIVING = -5,  /**< 车速超安全门限（行车限制） */
-    VS_BT_ERR_NODEV   = -6,  /**< 设备不存在 */
-    VS_BT_ERR_FULL    = -7,  /**< 设备表满 */
-    VS_BT_ERR_REPEAT  = -8,  /**< 地址已存在 */
-    VS_BT_ERR_TIMEOUT = -9,  /**< 等待超时（scan_wait 等） */
-};
+/** 读取光感与自动主题状态到 status；空指针或底层失败返回 -1，是否有效应检查 valid。 */
+int vs_light_status_get(vs_light_status_t *status);
 
-/** BT 服务初始化（幂等）。启动关键路径勿调；UI 首帧后按需调用 */
-int vs_bt_init(void);
+/** 通知 OTA 页面状态：0 未进入、1 进入、2 退出；非法值返回 -1，否则返回 0。 */
+int vs_ota_page_set(int state);
 
-/** 启动后台扫描（duration_ms 内每 300ms 模拟发现一台设备）。立即返回 */
-int vs_bt_scan_start(int duration_ms);
+/** 确认已处理里程变化标志；保留原有单消费方清零语义，不提供任意信号写入口。 */
+void vs_mileage_change_ack(void);
 
-/** 等待扫描完成（一次性）。返回 >=0 发现设备数；VS_BT_ERR_TIMEOUT=超时可重试 */
-int vs_bt_scan_wait(int timeout_ms);
+/** 里程单位：0=公制(km/h)，1=英制(mph)。 */
+int vs_unit_get(void);
 
-/** 取消扫描并等待线程退出（幂等）。返回已发现设备数 */
-int vs_bt_scan_cancel(void);
+/** 保存里程单位；参数沿用中间件单位约定，返回 0 成功、-1 失败。 */
+int vs_unit_set(int unit);
 
-/** 启动自动重连服务（幂等重入=重定目标地址并立即唤醒） */
-int vs_bt_reconnect_start(const char *addr);
+typedef enum {
+    VS_THEME_MODE_DAY = 0,
+    VS_THEME_MODE_NIGHT,
+    VS_THEME_MODE_AUTO,
+} vs_theme_mode_e;
 
-/** 停止自动重连服务（幂等） */
-int vs_bt_reconnect_stop(void);
+/** 读取用户主题偏好；参数未恢复或值无效时返回 AUTO，区别于当前生效的日夜模式。 */
+vs_theme_mode_e vs_theme_mode_get(void);
 
-/** BT 适配层自检（8 项；含线程/定时器启停，调试用，勿在启动路径调用） */
-int vs_bt_selftest(void);
+/** 保存 DAY/NIGHT/AUTO 主题偏好；非法模式或保存失败返回 -1。 */
+int vs_theme_mode_set(vs_theme_mode_e mode);
+
+/** 读取持久化语言，读取失败返回 0；当前 0=中文、1=英文。 */
+uint8_t vs_language_get(void);
+
+/** 保存语言选择，当前仅接受 0/1；返回 0 成功、-1 失败。 */
+int vs_language_set(uint8_t language);
 
 /* ==================== 存储插拔门面(封装 lib_mw 的 msg_manage) ====================
- * 边界原则同 vs_bt_*：application 只见 vs_storage_*，不 include <mw/msg_manage.h>。
+ * 边界约束：application 只见 vs_storage_*，不 include <mw/msg_manage.h>。
  * 回调在 msg_manage 的 poll 线程上下文执行，必须秒返(只读值/发消息)，
  * 禁止在其中阻塞或做重活。event 取 VS_STORAGE_*，media_type 取 VS_STORAGE_MEDIA_*。
  * ============================================================================= */
 enum {
     VS_STORAGE_UNMOUNTED = 0,
-    VS_STORAGE_MOUNTED   = 1,
+    VS_STORAGE_MOUNTED = 1,
 };
 enum {
     VS_STORAGE_MEDIA_UNKNOWN = 0,
-    VS_STORAGE_MEDIA_SD      = 1,
-    VS_STORAGE_MEDIA_USB     = 2,
+    VS_STORAGE_MEDIA_SD = 1,
+    VS_STORAGE_MEDIA_USB = 2,
 };
-typedef void (*vs_storage_cb_t)(int event,
-                                const char* device,
-                                const char* mount_point,
-                                const char* fs_type,
-                                int media_type);
+typedef void (*vs_storage_cb_t)(int event, const char *device, const char *mount_point,
+                                const char *fs_type, int media_type);
 
 /* 当前挂载快照(纯数据，不依赖 <mw/msg_manage.h>，供 UI 直接用) */
 typedef struct {
     char device[64];
     char mount_point[128];
     char fs_type[16];
-    int  media_type;   /* VS_STORAGE_MEDIA_* */
+    int media_type; /* VS_STORAGE_MEDIA_* */
 } vs_storage_info_t;
-/** 查询当前挂载快照(拷贝到 out)。返回条目数(<=cap)；-1=参数错 */
-int vs_storage_get_mounts(vs_storage_info_t* out, int cap);
+
+/** 复制挂载快照到 out，返回数量（<=cap）；参数错误、查询失败或模块未启用返回 -1。 */
+int vs_storage_get_mounts(vs_storage_info_t *out, int cap);
 
 /* ==================== ARM2 核间通信门面(封装 module/dualarm) ====================
- * 边界原则同 vs_bt_*: application 只见 vs_arm2_*, 不 include <mw/dualarm.h>。
+ * 边界约束：application 只见 vs_arm2_*, 不 include <mw/dualarm.h>。
  * 回调在 dualarm parse 线程上下文执行, 必须秒返(只读值/发消息), 禁止阻塞。
  * send 全通; receive 默认不接收(MW_ARM2_COM_RX_MODULE=0xFF), 回调不触发。
  * ============================================================================= */
-typedef void (*vs_arm2_cb_t)(uint32_t module, uint32_t msg_id,
-                            uint32_t p2, uint32_t p3, uint32_t p4);
+typedef void (*vs_arm2_cb_t)(uint32_t module, uint32_t msg_id, uint32_t p2, uint32_t p3,
+                             uint32_t p4);
 
 typedef struct {
     uint32_t frames_ok;
@@ -160,208 +210,55 @@ typedef struct {
 int vs_arm2_init(void);
 
 /** 下发 16B 消息到 ARM2(module/msg_id 对齐 arm2system_service)。返回 0=成功 */
-int vs_arm2_send(uint32_t module, uint32_t msg_id,
-                 uint32_t p2, uint32_t p3, uint32_t p4);
+int vs_arm2_send(uint32_t module, uint32_t msg_id, uint32_t p2, uint32_t p3, uint32_t p4);
 
 /** 订阅 ARM2->SoC 上报消息(单订阅者; 建议在 vs_arm2_init 后设)。
  *  receive 默认不接收, 回调不会被触发。返回 0=成功 */
 int vs_arm2_subscribe(vs_arm2_cb_t cb);
 
 /** 运行统计(跨 init/deinit 累计, out=NULL 返回 -1) */
-int vs_arm2_get_stats(vs_arm2_stats_t* out);
+int vs_arm2_get_stats(vs_arm2_stats_t *out);
 
 /* ==================== User parameters (module/set_param) ==================== */
+/** 查询中间件用户参数是否已恢复；未就绪时不应把默认值当作持久化结果。 */
 bool vs_usr_param_ready(void);
-bool vs_usr_param_get(int id, void* param);
-bool vs_usr_param_set(int id, void* param);
 
 /* ==================== Backlight (module/backlight) ==================== */
 /* No-op when the board does not enable backlight PWM. */
+/** 设置底层背光档位；未启用 PWM 时无操作。百分比调节优先使用 brightness 接口。 */
 void vs_backlight_set(int level);
 
+/** 设置手动亮度，范围 0..100；越界或未启用 PWM 返回 -1，否则返回底层结果。 */
+int vs_brightness_set_percent(int percent);
+
+/** 读取亮度百分比与自动亮度开关；两个输出均须非空，失败不更新输出。 */
+int vs_brightness_get(int *percent, bool *auto_enabled);
+
+/** 切换自动亮度开关；未启用 PWM 返回 -1，否则返回底层结果。 */
+int vs_brightness_set_auto(bool enabled);
+
 /* ==================== SoC version (common/utils) ==================== */
-const char* vs_soc_version(void);
+/** 返回底层 SoC 版本字符串；指针由底层持有，调用方不得释放。 */
+const char *vs_soc_version(void);
 
 /* ==================== Key events (module/key_module) ==================== */
 typedef void (*vs_key_cb_t)(uint8_t event);
+
+/** 注册底层按键回调，返回底层结果；回调中应投递事件，避免阻塞与直接操作 UI。 */
 int vs_key_cb_set(vs_key_cb_t cb);
 
 /* ==================== Device state (module/dev_state) ==================== */
+/** 更新开机动画状态；state 沿用中间件 animation_state_e 编码。 */
 void vs_boot_anim_set(int state);
-int  vs_boot_anim_get(void);
+
+/** 读取开机动画状态，编码与 vs_boot_anim_set 一致。 */
+int vs_boot_anim_get(void);
+
+/** 更新自检状态；state 沿用中间件 check_self_state_e 编码。 */
 void vs_check_self_set(int state);
-int  vs_check_self_get(void);
 
-/* ==================== Radio (module/radio) ====================
- * Frequencies are in KHz. Band encoding is (band << 8) | index.
- * ============================================================ */
-enum {
-    VS_RADIO_AREA_USA = 0,
-    VS_RADIO_AREA_EUROPE,
-    VS_RADIO_AREA_LATIN,
-    VS_RADIO_AREA_OIRT,
-    VS_RADIO_AREA_CHINA,
-    VS_RADIO_AREA_JAPAN,
-    VS_RADIO_AREA_AUSTRALIA,
-    VS_RADIO_AREA_LATIN2,
-    VS_RADIO_AREA_NUM,
-};
-enum {
-    VS_RADIO_BAND_FM1 = 0x0000,
-    VS_RADIO_BAND_FM2 = 0x0001,
-    VS_RADIO_BAND_FM3 = 0x0002,
-    VS_RADIO_BAND_FM4 = 0x0003,
-    VS_RADIO_BAND_AM1 = 0x0100,
-    VS_RADIO_BAND_AM2 = 0x0101,
-    VS_RADIO_BAND_AM3 = 0x0102,
-    VS_RADIO_BAND_AM4 = 0x0103,
-};
-#define VS_RADIO_BAND_TYPE(b)   (((b) >> 8) & 0xff)
-#define VS_RADIO_BAND_INDEX(b)  ((b) & 0xff)
-#define VS_RADIO_BAND_IS_FM(b)  (VS_RADIO_BAND_TYPE(b) == 0)
-#define VS_RADIO_BAND_FM_COUNT  4
-#define VS_RADIO_BAND_AM_COUNT  4
-#define VS_RADIO_BAND_COUNT     8
-
-enum {
-    VS_RADIO_SCAN_AS     = 1,
-    VS_RADIO_SCAN_PLAY   = 2,
-    VS_RADIO_SCAN_UP     = 3,
-    VS_RADIO_SCAN_DOWN   = 4,
-    VS_RADIO_SCAN_PRESET = 5,
-    VS_RADIO_SCAN_RDS    = 6,
-};
-enum {
-    VS_RADIO_ICON_TP  = 0x01,
-    VS_RADIO_ICON_TA  = 0x02,
-    VS_RADIO_ICON_RDS = 0x04,
-};
-#define VS_RADIO_PS_MAX 8
-#define VS_RADIO_RT_MAX 64
-
-typedef struct {
-    int  freq;
-    int  scan_type;
-    bool stereo;
-    bool local;
-    bool mute;
-    int  level;
-    int  region;
-    int  band;
-    int  indexof;
-    char ps[VS_RADIO_PS_MAX + 1];
-    char rt[VS_RADIO_RT_MAX + 1];
-    int  pty;
-    int  rds_state;
-} vs_radio_info_t;
-
-int  vs_radio_init(int region);
-void vs_radio_deinit(void);
-void vs_radio_get_info(vs_radio_info_t* out);
-int  vs_radio_get_band(void);
-int  vs_radio_get_preset(int band, int* out, int max);
-bool vs_radio_is_scanning(void);
-int  vs_radio_set_mute(bool mute);
-int  vs_radio_set_local(bool local);
-int  vs_radio_prev(void);
-int  vs_radio_next(void);
-int  vs_radio_step_up(void);
-int  vs_radio_step_down(void);
-int  vs_radio_scan(int type);
-int  vs_radio_scan_as(int count);
-int  vs_radio_scan_stop(void);
-void vs_radio_preset_play(int seconds);
-void vs_radio_preset_stop(void);
-void vs_radio_set_uiband_freq(int band, int index, int freq_khz);
-int  vs_radio_set_band_restore(int band);
-
-/* ==================== DVR (module/dvr) ==================== */
-enum {
-    VS_DVR_FMT_RGBA8888 = 0,
-    VS_DVR_FMT_RGB888   = 1,
-};
-enum {
-    VS_DVR_MODE_F_VIDEO = 0,
-    VS_DVR_MODE_R_VIDEO = 1,
-    VS_DVR_MODE_F_PHOTO = 2,
-    VS_DVR_MODE_R_PHOTO = 3,
-    VS_DVR_MODE_NUM     = 4,
-};
-enum {
-    VS_DVR_VIEW_FRONT = 0,
-    VS_DVR_VIEW_REAR  = 1,
-};
-enum {
-    VS_DVR_STS_SD      = 0x01,
-    VS_DVR_STS_REC     = 0x02,
-    VS_DVR_STS_LOCK    = 0x04,
-    VS_DVR_STS_SD_ERR  = 0x08,
-    VS_DVR_STS_SD_FULL = 0x10,
-    VS_DVR_STS_MIC     = 0x20,
-};
-#define VS_DVR_FILE_NAME_MAX 15
-#define VS_DVR_FILELIST_MAX  64
-
-typedef struct {
-    char     name[VS_DVR_FILE_NAME_MAX + 1];
-    uint16_t file_no;
-    uint16_t year;
-    uint16_t mon, day, hour, min, sec;
-    bool     locked;
-} vs_dvr_file_t;
-
-typedef struct {
-    bool     online;
-    bool     running;
-    int      view_mode;
-    int      sd, rec, lock, sd_full, sd_err, mic;
-    bool     list_ready;
-    uint16_t file_count[VS_DVR_MODE_NUM];
-    uint32_t frame_seq;
-    uint32_t decode_ok;
-    uint32_t decode_fail;
-    uint32_t bad_frames;
-    char     version[32];
-    int      loop_min;
-} vs_dvr_status_t;
-
-int  vs_dvr_detect(void);
-bool vs_dvr_is_active(void);
-int  vs_dvr_init(void);
-void vs_dvr_deinit(void);
-int  vs_dvr_set_preview(int x, int y, int w, int h, int fmt);
-int  vs_dvr_start(void);
-int  vs_dvr_stop(void);
-int  vs_dvr_set_preview_visible(int on);
-int  vs_dvr_get_preview_rgba(uint8_t* dst, uint32_t stride, uint32_t w, uint32_t h);
-uint32_t vs_dvr_get_frame_seq(void);
-int  vs_dvr_snapshot(const char* path);
-int  vs_dvr_record_start(const char* path);
-int  vs_dvr_record_stop(void);
-int  vs_dvr_view_switch(int mode);
-int  vs_dvr_get_view_mode(void);
-int  vs_dvr_req_id(void);
-int  vs_dvr_get_id(char* out, uint32_t size);
-int  vs_dvr_req_status(void);
-void vs_dvr_get_status(vs_dvr_status_t* out);
-int  vs_dvr_get_list(int mode);
-bool vs_dvr_is_filelist_ready(void);
-void vs_dvr_clear_skip_jpeg(void);
-int  vs_dvr_get_file_count(int mode);
-int  vs_dvr_get_file(int mode, uint16_t index, vs_dvr_file_t* out);
-int  vs_dvr_pb_start(int mode, uint16_t index);
-int  vs_dvr_pb_pause(void);
-int  vs_dvr_pb_stop(void);
-int  vs_dvr_pb_ff(void);
-int  vs_dvr_pb_fb(void);
-int  vs_dvr_set_loop_time(uint8_t min);
-int  vs_dvr_format(void);
-int  vs_dvr_restore_default(void);
-int  vs_dvr_set_mic(uint8_t onoff);
-int  vs_dvr_set_stamp(uint8_t onoff);
-int  vs_dvr_del_file(int mode, uint16_t index);
-int  vs_dvr_set_time(const struct tm* t);
-int  vs_dvr_get_tf_capacity(uint32_t* used_mb, uint32_t* total_mb);
+/** 读取自检状态，编码与 vs_check_self_set 一致。 */
+int vs_check_self_get(void);
 
 #ifdef __cplusplus
 }
