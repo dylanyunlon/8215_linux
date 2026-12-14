@@ -4,10 +4,11 @@
 // Project name: SquareLine_Project
 
 #include "../ui.h"
+#include "hcn_page_surface.h"
 
 /* 可选适配层由 HCN_APP_HAVE_BT / HCN_APP_HAVE_AA 控制。 */
 #ifdef HCN_APP_HAVE_BT
-#include "bt_app.h"
+#include <bluetooth/vs_bt.h>
 #endif
 #ifdef HCN_APP_HAVE_AA
 #include "aa_app.h"
@@ -16,7 +17,7 @@
 #include <syslog.h>
 
 #ifdef LVGL_BUILD_CARPLAY
-#include "carplayapp_if.h"
+#include <projection/vs_projection.h>
 #include "carplayapp_ui.h"
 #include "carplaysetting_ui.h"
 #endif
@@ -146,10 +147,9 @@ void ui_event_AppItemBluetooth_appItemImage(lv_event_t * e)
 
     if(event_code == LV_EVENT_PRESSED) {
         /* Initialize Bluetooth lazily on first tap so it stays off the
-         * startup/first-frame path. bt_app_init_async() is idempotent. */
+         * startup/first-frame path. vs_bt_start() submits an idempotent request. */
 #ifdef HCN_APP_HAVE_BT
-        BtAppConfig bt_config = { "/data/bluetoothconfiguration.cfg" };
-        bt_app_init_async(&bt_config);
+        vs_bt_start("/data/bluetoothconfiguration.cfg");
 #endif
         videofocusmanager_open_app(APP_BLUETOOTH);
     }
@@ -193,10 +193,10 @@ void ui_event_AppItemCarPlayApp_appItemImage(lv_event_t * e)
 
     if(event_code == LV_EVENT_PRESSED) {
 #ifdef LVGL_BUILD_CARPLAY
-        CarplayApp* cp = carplayapp_get_instance();
-        if (carplayapp_is_connected(cp) && !carplayapp_is_show_limit(cp)) {
+        vs_carplay_snapshot_t cp;
+        if (vs_carplay_get_snapshot(&cp) == 0 && cp.connected && cp.display_allowed) {
             videofocusmanager_open_app(APP_CARPLAY);
-            carplayapp_request_ui(cp);
+            vs_carplay_request_ui();
         }
 #endif
     }
@@ -243,7 +243,7 @@ void ui_event_AppItemAndroidAutoSettings_appItemImage(lv_event_t * e)
 
 void ui_Home_screen_init(void)
 {
-    ui_Home = lv_obj_create(NULL);
+    ui_Home = hcn_page_surface_create_root();
     //lv_obj_set_style_bg_image_src(ui_Home, &ui_img_bg_png, LV_PART_MAIN | LV_STATE_DEFAULT);
     //lv_obj_set_style_bg_color(ui_Home, lv_color_hex(0XD8BFDB), 0);
     lv_obj_set_style_bg_color(ui_Home, lv_color_hex(0XC0C0C0), 0);

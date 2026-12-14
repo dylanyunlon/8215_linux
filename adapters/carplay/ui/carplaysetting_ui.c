@@ -1,9 +1,9 @@
 #include "carplaysetting_ui.h"
+#include "hcn_page_surface.h"
 #include "carplayapp_if.h"
 
 #include <string.h>
 #include "videofocusmanager.h"
-
 
 static lv_obj_t *carplaysetting_screen = NULL;
 static lv_obj_t *bonded_devices_list = NULL;
@@ -81,7 +81,9 @@ static void available_device_short_press_handler(lv_event_t *e)
                 if (lv_obj_check_type(child, &lv_label_class)) {
                     lv_obj_t *label = child;
                     const char *label_text = lv_label_get_text(label);
-                    if (label_text != NULL && lv_strcmp(label_text, lv_list_get_button_text(available_devices_list, btn)) != 0) {
+                    if (label_text != NULL &&
+                        lv_strcmp(label_text,
+                                  lv_list_get_button_text(available_devices_list, btn)) != 0) {
                         lv_label_set_text(label, "Connecting");
                         lv_obj_remove_flag(label, LV_OBJ_FLAG_HIDDEN);
                         break;
@@ -133,11 +135,10 @@ static void bonded_device_long_press_handler(lv_event_t *e)
         if (id != NULL) {
             lv_log("%s - popup", __func__);
             const char *name = lv_list_get_button_text(bonded_devices_list, long_pressed_device);
-            
+
             bool connected = carplayapp_id_is_connected(carplayapp_get_instance(), id);
             bool connecting = carplayapp_id_is_connecting(carplayapp_get_instance(), id);
             popup_show_for_device(id, name, !(connected || connecting));
-
         }
     }
 }
@@ -256,8 +257,10 @@ static lv_obj_t *create_popup(lv_obj_t *parent)
     lv_obj_set_width(popup_name_label, 280);
     lv_label_set_long_mode(popup_name_label, LV_LABEL_LONG_DOT);
     lv_obj_align(popup_name_label, LV_ALIGN_TOP_MID, 0, 10);
-    lv_obj_set_style_text_font(popup_name_label, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_color(popup_name_label, lv_color_white(), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(popup_name_label, &lv_font_montserrat_20,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(popup_name_label, lv_color_white(),
+                                LV_PART_MAIN | LV_STATE_DEFAULT);
 
     lv_obj_t *disconnect_btn = lv_button_create(panel);
     lv_obj_set_size(disconnect_btn, 220, 48);
@@ -266,7 +269,8 @@ static lv_obj_t *create_popup(lv_obj_t *parent)
     lv_obj_t *disconnect_label = lv_label_create(disconnect_btn);
     lv_label_set_text(disconnect_label, "Disconnect");
     lv_obj_center(disconnect_label);
-    lv_obj_set_style_text_font(disconnect_label, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(disconnect_label, &lv_font_montserrat_20,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(disconnect_btn, popup_disconnect_handler, LV_EVENT_SHORT_CLICKED, NULL);
     popup_disconnect_btn = disconnect_btn;
 
@@ -277,7 +281,8 @@ static lv_obj_t *create_popup(lv_obj_t *parent)
     lv_obj_t *forget_label = lv_label_create(forget_btn);
     lv_label_set_text(forget_label, "Forget");
     lv_obj_center(forget_label);
-    lv_obj_set_style_text_font(forget_label, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(forget_label, &lv_font_montserrat_20,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(forget_btn, popup_forget_handler, LV_EVENT_SHORT_CLICKED, NULL);
     popup_forget_btn = forget_btn;
 
@@ -286,12 +291,14 @@ static lv_obj_t *create_popup(lv_obj_t *parent)
     return bg;
 }
 
-static lv_obj_t *create_switch_with_label(lv_obj_t *parent, const char *label_text, lv_event_cb_t event_cb)
+static lv_obj_t *create_switch_with_label(lv_obj_t *parent, const char *label_text,
+                                          lv_event_cb_t event_cb)
 {
     lv_obj_t *container = lv_obj_create(parent);
     lv_obj_set_size(container, lv_pct(100), 50);
     lv_obj_set_flex_flow(container, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(container, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_flex_align(container, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_bg_opa(container, LV_OPA_TRANSP, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_width(container, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_pad_left(container, 20, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -351,7 +358,7 @@ static void style_list_item(lv_obj_t *item)
 
 void ui_CarPlaySetting_screen_init(lv_obj_t **screen)
 {
-    *screen = lv_obj_create(NULL);
+    *screen = hcn_page_surface_create_root();
     carplaysetting_screen = *screen;
     lv_obj_set_size(*screen, 1024, 600);
     lv_obj_remove_flag(*screen, LV_OBJ_FLAG_SCROLLABLE);
@@ -364,7 +371,8 @@ void ui_CarPlaySetting_screen_init(lv_obj_t **screen)
     lv_obj_t *topbar = lv_obj_create(*screen);
     lv_obj_set_size(topbar, lv_pct(100), 56);
     lv_obj_set_flex_flow(topbar, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(topbar, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_flex_align(topbar, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(topbar, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(topbar, lv_color_hex(0x202832), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(topbar, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -387,7 +395,8 @@ void ui_CarPlaySetting_screen_init(lv_obj_t **screen)
 
     lv_obj_t *title_label = lv_label_create(topbar);
     lv_label_set_text(title_label, "CarPlaySetting");
-    lv_obj_set_style_text_font(title_label, &lv_font_montserrat_26, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(title_label, &lv_font_montserrat_26,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(title_label, lv_color_white(), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     lv_obj_t *btn_back = lv_button_create(topbar);
@@ -437,7 +446,8 @@ void ui_CarPlaySetting_screen_init(lv_obj_t **screen)
     lv_obj_t *label_refresh = lv_label_create(btn_refresh);
     lv_label_set_text(label_refresh, "Refresh");
     lv_obj_center(label_refresh);
-    lv_obj_set_style_text_font(label_refresh, &lv_font_montserrat_24, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(label_refresh, &lv_font_montserrat_24,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(btn_refresh, refresh_handler, LV_EVENT_SHORT_CLICKED, NULL);
 
     popup_bg = create_popup(*screen);
@@ -511,8 +521,10 @@ void carplaysetting_add_bonded_device(const char *name, const char *id)
     lv_obj_t *status_label = lv_label_create(btn);
     lv_label_set_text(status_label, "");
     lv_obj_add_flag(status_label, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_style_text_color(status_label, lv_color_hex(0xAAAAAA), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(status_label, &lv_font_montserrat_18, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(status_label, lv_color_hex(0xAAAAAA),
+                                LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(status_label, &lv_font_montserrat_18,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_align(status_label, LV_ALIGN_RIGHT_MID, -10, 0);
 
     char *id_copy = lv_malloc(strlen(id) + 1);
@@ -562,7 +574,9 @@ void carplaysetting_update_bonded_device_status(const char *id, int status)
                 if (lv_obj_check_type(child, &lv_label_class)) {
                     lv_obj_t *label = child;
                     const char *label_text = lv_label_get_text(label);
-                    if (label_text != NULL && lv_strcmp(label_text, lv_list_get_button_text(bonded_devices_list, btn)) != 0) {
+                    if (label_text != NULL &&
+                        lv_strcmp(label_text, lv_list_get_button_text(bonded_devices_list, btn)) !=
+                            0) {
                         switch (status) {
                         case 0:
                             lv_obj_add_flag(label, LV_OBJ_FLAG_HIDDEN);
@@ -638,8 +652,10 @@ void carplaysetting_add_available_device(const char *name, const char *id)
     lv_obj_t *status_label = lv_label_create(btn);
     lv_label_set_text(status_label, "");
     lv_obj_add_flag(status_label, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_style_text_color(status_label, lv_color_hex(0xAAAAAA), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(status_label, &lv_font_montserrat_18, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(status_label, lv_color_hex(0xAAAAAA),
+                                LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(status_label, &lv_font_montserrat_18,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_align(status_label, LV_ALIGN_RIGHT_MID, -10, 0);
 
     char *id_copy = lv_malloc(strlen(id) + 1);
@@ -672,7 +688,9 @@ void carplaysetting_update_available_device_status(const char *id)
                 if (lv_obj_check_type(child, &lv_label_class)) {
                     lv_obj_t *label = child;
                     const char *label_text = lv_label_get_text(label);
-                    if (label_text != NULL && lv_strcmp(label_text, lv_list_get_button_text(available_devices_list, btn)) != 0) {
+                    if (label_text != NULL &&
+                        lv_strcmp(label_text,
+                                  lv_list_get_button_text(available_devices_list, btn)) != 0) {
                         lv_obj_add_flag(label, LV_OBJ_FLAG_HIDDEN);
                         return;
                     }

@@ -1,4 +1,5 @@
 #include "cp_event_queue.h"
+#include "carplayapp_if.h"
 
 #include <pthread.h>
 #include <string.h>
@@ -44,6 +45,8 @@ bool cp_event_post(const CpEvent *event)
     }
     pthread_mutex_unlock(&s_queue_mutex);
 
+    if (ok)
+        carplayapp_request_poll();
     return ok;
 }
 

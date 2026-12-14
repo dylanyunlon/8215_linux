@@ -8,16 +8,14 @@ typedef enum {
     CHECK_STATE_WAITING,
     CHECK_STATE_CHECKING,
     CHECK_STATE_FINISHED
-}check_state_e;
+} check_state_e;
 
-void selfcheck_init() ;
+void selfcheck_init();
 
-int  checkself_get_state() ;
-
-void checkself_set_state(check_state_e _state) ;
+int checkself_get_state();
 
 /// @brief 计算从自检开始，运行时长达到tick 毫秒
 /// @param tick 毫秒
-/// @return 
+/// @return
 bool checkout_time_out(uint32_t tick);
-#endif  // CHECKSELF_H_
+#endif // CHECKSELF_H_

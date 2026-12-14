@@ -1,4 +1,5 @@
 #include "bt_event_queue.h"
+#include <events/vs_events.h>
 
 #include <pthread.h>
 #include <stdint.h>
@@ -116,6 +117,8 @@ bool bt_event_post(const BtEvent *event)
 
     pthread_mutex_unlock(&s_queue_mutex);
 
+    if (ok)
+        vs_events_raise(VS_EVENT_BLUETOOTH);
     return ok;
 }
 

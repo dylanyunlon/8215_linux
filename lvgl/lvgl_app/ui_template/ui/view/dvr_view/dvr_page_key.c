@@ -9,21 +9,21 @@
 void dvr_manager_click(const click_e click)
 {
     switch (click) {
-        case CLICK_SHORT_BACK:
-            if (!dvr_logic_back()) {
-                window_manager_set_target(WINDOW_MAIN);
-            }
-            break;
-        case CLICK_SHORT_UP:
-            dvr_logic_action(DVR_ACTION_UP);
-            break;
-        case CLICK_SHORT_DOWN:
-            dvr_logic_action(DVR_ACTION_DOWN);
-            break;
-        case CLICK_SHORT_SET:
-            dvr_logic_action(DVR_ACTION_SELECT);
-            break;
-        default:
-            break;
+    case CLICK_SHORT_BACK:
+        if (!dvr_logic_back()) {
+            window_manager_set_target(WINDOW_MAIN);
+        }
+        break;
+    case CLICK_SHORT_UP:
+        dvr_logic_action(DVR_ACTION_UP);
+        break;
+    case CLICK_SHORT_DOWN:
+        dvr_logic_action(DVR_ACTION_DOWN);
+        break;
+    case CLICK_SHORT_SET:
+        dvr_logic_action(DVR_ACTION_SELECT);
+        break;
+    default:
+        break;
     }
 }

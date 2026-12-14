@@ -2,7 +2,7 @@
 #define UI_FEATURE_CONFIG_H
 
 #ifdef __cplusplus
-#include "vehicle_services.h"      /* ui 与中间件之间唯一的边界 */
+#include "vehicle_services.h" /* ui 与中间件之间唯一的边界 */
 extern "C" {
 #endif
 

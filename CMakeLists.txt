@@ -17,7 +17,7 @@
 #   HCN_APP_BT_USE_SDK  蓝牙后端用厂商 SDK（默认桩；需 blueclient/common 入图）
 #   HCN_APP_CARPLAY  CarPlay 适配层（需 carlink 系库入图，mk 跟随配置加依赖）
 #
-#  构建入口：buildroot cmake 包 hcn-application
+#  构建入口：buildroot cmake 包 hcn_application
 #    make DEVICE=ac83xx VARIANT=userdebug hcn_application-rebuild
 # =====================================================================
 cmake_minimum_required(VERSION 3.8.2)
@@ -33,10 +33,12 @@ if(NOT HCN_APP_MODE MATCHES "^(demo|full)$")
     message(FATAL_ERROR "HCN_APP_MODE must be 'demo' or 'full', got '${HCN_APP_MODE}'")
 endif()
 
+set(HCN_APP_MUSIC "${HCN_APP_CFG_MUSIC}" CACHE BOOL "Enable local music" FORCE)
+set(HCN_APP_MUSIC_USE_SDK "${HCN_APP_CFG_MUSIC_USE_SDK}" CACHE BOOL "Music SDK backend" FORCE)
+
 option(HCN_APP_BT "Enable bluetooth adapter (adapters/bt + ui_Bluetooth + focus bridge)" "${HCN_APP_CFG_BT}")
 option(HCN_APP_BT_USE_SDK "Bluetooth adapter vendor SDK backend (else pure C stub)" "${HCN_APP_CFG_BT_USE_SDK}")
 option(HCN_APP_CARPLAY "Enable CarPlay composite adapter (needs carlink libs in image)" "${HCN_APP_CFG_CARPLAY}")
-option(HCN_APP_MUSIC "Enable local music (adapters/music + ui_Music + music_focus; needs lib_mw with the music module)" "${HCN_APP_CFG_MUSIC}")
 option(HCN_APP_BUNDLE_SDK_LIBS "Install matching vendor runtime libraries under lib/hcn_application" ON)
 
 set(HCN_APPLICATION_SDK_LIB_DIR "" CACHE PATH
@@ -64,7 +66,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 message(STATUS "HCN_APP_MODE=${HCN_APP_MODE}")
 message(STATUS "HCN_APP_BT=${HCN_APP_BT} (use_sdk=${HCN_APP_BT_USE_SDK})")
 message(STATUS "HCN_APP_CARPLAY=${HCN_APP_CARPLAY}")
-message(STATUS "HCN_APP_MUSIC=${HCN_APP_MUSIC}")
 message(STATUS "HCN_APP_UI_VARIANT=${HCN_APP_UI_VARIANT} (mode=${HCN_APP_UI_VARIANT_MODE})")
 message(STATUS "HCN_APP_BUNDLE_SDK_LIBS=${HCN_APP_BUNDLE_SDK_LIBS} (dir=${HCN_APPLICATION_SDK_LIB_DIR})")
 message(STATUS "AC83XX_BOOT_DEVICE=${AC83XX_BOOT_DEVICE}")
@@ -102,6 +103,10 @@ if(NOT EXISTS "${HCN_APPLICATION_LV_CONF}")
 endif()
 message(STATUS "HCN_APPLICATION_LV_CONF=${HCN_APPLICATION_LV_CONF}")
 
+if(HCN_APP_MUSIC)
+    add_subdirectory(adapters/media)
+endif()
+
 add_subdirectory(lvgl/lvgl_app)
 
 # ---- 蓝牙适配层（adapters/bt + ui_Bluetooth + bt_focus_adapter） ----
@@ -123,12 +128,6 @@ if(HCN_APP_CARPLAY)
     add_subdirectory(adapters/carplay)
     # ui_Home.c/ui.c/bt_focus_adapter.c 中 LVGL_BUILD_CARPLAY 守卫段
     target_compile_definitions(lvgl_app PUBLIC LVGL_BUILD_CARPLAY)
-endif()
-
-if(HCN_APP_MUSIC)
-    add_subdirectory(adapters/music)
-    target_include_directories(lvgl_app PUBLIC ${HCN_MUSIC_INC_DIRS})
-    target_compile_definitions(lvgl_app PUBLIC HCN_APP_HAVE_MUSIC)
 endif()
 
 set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -Os")
@@ -155,9 +154,9 @@ endif()
 
 # application/src（MVVM "MVVM/..." 头前缀）：默认适配源码树内构建
 # （src 在 SITE 内，buildroot 拷贝树中相对路径同样成立）；
-# hcn-application.mk 仍注入绝对路径以双保险
+# hcn_application.mk 仍注入绝对路径以双保险
 set(HCN_APP_APPSRC "${PROJECT_SOURCE_DIR}/src" CACHE PATH
-    "hcn application src dir (MVVM), injected by hcn-application.mk for buildroot builds")
+    "hcn application src dir (MVVM), injected by hcn_application.mk for buildroot builds")
 
 target_include_directories(lvgl_app PUBLIC ${HCN_APP_APPSRC})
 
@@ -177,7 +176,7 @@ add_executable(hcn_application
         ${PROJECT_SOURCE_DIR}/lvgl/mouse_cursor_icon.c)
 
 set(_hcn_lv_conf_targets lvgl_app hcn_application)
-foreach(_hcn_optional_target lvgl_ui_template lvgl_bt lvgl_carplay lvgl_music)
+foreach(_hcn_optional_target lvgl_ui_template lvgl_bt lvgl_carplay)
     if(TARGET ${_hcn_optional_target})
         list(APPEND _hcn_lv_conf_targets ${_hcn_optional_target})
     endif()
@@ -201,6 +200,11 @@ endif()
 # jpeg/png/image：liblvgl.a 自带解码器依赖（lv_libjpeg_turbo/lv_libpng/lv_atcimage
 # 的 imgdec_*），与 cluster/lvgl_demo 链接清单一致 —— 不只是媒体应用需要
 set(_hcn_ui_link_libs lvgl_app)
+if(TARGET hcn_media)
+    list(APPEND _hcn_ui_link_libs hcn_media)
+    target_compile_definitions(hcn_application PRIVATE HCN_APP_HAVE_MUSIC)
+    target_include_directories(hcn_application PRIVATE "${PROJECT_SOURCE_DIR}/adapters/media/include")
+endif()
 if(TARGET lvgl_ui_template)
     list(APPEND _hcn_ui_link_libs lvgl_ui_template)
 endif()
@@ -209,9 +213,6 @@ if(TARGET lvgl_bt)
 endif()
 if(TARGET lvgl_carplay)
     list(APPEND _hcn_ui_link_libs lvgl_carplay)
-endif()
-if(TARGET lvgl_music)
-    list(APPEND _hcn_ui_link_libs lvgl_music)
 endif()
 if(TARGET lvgl_bt OR TARGET lvgl_carplay)
     list(APPEND _hcn_ui_link_libs policyaux)
@@ -300,5 +301,16 @@ if(HCN_APP_BUNDLE_SDK_LIBS)
     endif()
 endif()
 
+if(HCN_APP_MUSIC AND HCN_APP_MUSIC_USE_SDK)
+    set_target_properties(hcn_application PROPERTIES
+        INSTALL_RPATH "$ORIGIN/../lib/hcn_application:$ORIGIN/lib/hcn_application"
+        BUILD_WITH_INSTALL_RPATH TRUE)
+endif()
+
 install(TARGETS hcn_application DESTINATION bin)
 install(PROGRAMS  ${PROJECT_SOURCE_DIR}/lvgl/S01hcn_application DESTINATION /etc/init.d/)
+
+include("${PROJECT_SOURCE_DIR}/cmake/HcnApplicationAssets.cmake")
+hcn_application_stage_assets(hcn_application "${PROJECT_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/bin/assets")
+install(CODE "file(REMOVE_RECURSE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/share/hcn_application/assets\")")
+install(DIRECTORY "${CMAKE_BINARY_DIR}/bin/assets/" DESTINATION share/hcn_application/assets)

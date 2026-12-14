@@ -5,10 +5,10 @@
 void radio_manager_click(const click_e click)
 {
     switch (click) {
-        case CLICK_SHORT_BACK:
-            window_manager_set_target(WINDOW_MAIN);
-            break;
-        default:
-            break;
+    case CLICK_SHORT_BACK:
+        window_manager_set_target(WINDOW_MAIN);
+        break;
+    default:
+        break;
     }
 }

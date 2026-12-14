@@ -6,9 +6,10 @@
  */
 
 #include "ui_objects.h"
-#include "aic_ui.h"
+#include "hcn_page_surface.h"
+#include "hcn_ui.h"
 #include "ui_util.h"
-#include "aic_lang.h"
+#include "hcn_lang.h"
 #include "setting_menu.h"
 #include "ui_feature_config.h"
 
@@ -22,7 +23,7 @@ void setting_page_create(ui_manager_t *ui)
     }
 
     // Init scr->obj
-    scr->obj = lv_obj_create(NULL);
+    scr->obj = hcn_page_surface_create_root();
     lv_obj_set_scrollbar_mode(scr->obj, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_size(scr->obj , 480 ,270) ;
     lv_obj_set_pos(scr->obj ,0,0);
@@ -50,7 +51,7 @@ void setting_page_create(ui_manager_t *ui)
 
     // Init scr->tmps
     scr->tmps = lv_label_create(scr->setting_menu);
-    lv_label_set_text(scr->tmps, aic_get_translation(tmps));
+    lv_label_set_text(scr->tmps, hcn_get_translation(tmps));
     lv_label_set_long_mode(scr->tmps, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->tmps, 0, 0);
     lv_obj_set_size(scr->tmps, 110, 39);
@@ -58,11 +59,11 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->tmps
     lv_obj_set_style_text_color(scr->tmps, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->tmps, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->tmps, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->tmps, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->connect
     scr->connect = lv_label_create(scr->setting_menu);
-    lv_label_set_text(scr->connect, aic_get_translation(connect));
+    lv_label_set_text(scr->connect, hcn_get_translation(connect));
     lv_label_set_long_mode(scr->connect, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->connect, 0, 39);
     lv_obj_set_size(scr->connect, 110, 39);
@@ -70,11 +71,11 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->connect
     lv_obj_set_style_text_color(scr->connect, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->connect, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->connect, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->connect, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->language
     scr->language = lv_label_create(scr->setting_menu);
-    lv_label_set_text(scr->language, aic_get_translation(language));
+    lv_label_set_text(scr->language, hcn_get_translation(language));
     lv_label_set_long_mode(scr->language, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->language, 0, 78);
     lv_obj_set_size(scr->language, 110, 39);
@@ -82,11 +83,11 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->language
     lv_obj_set_style_text_color(scr->language, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->language, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->language, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->language, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->brightness
     scr->brightness = lv_label_create(scr->setting_menu);
-    lv_label_set_text(scr->brightness, aic_get_translation(brightness));
+    lv_label_set_text(scr->brightness, hcn_get_translation(brightness));
     lv_label_set_long_mode(scr->brightness, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->brightness, 0, 117);
     lv_obj_set_size(scr->brightness, 110, 39);
@@ -94,11 +95,11 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->brightness
     lv_obj_set_style_text_color(scr->brightness, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->brightness, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->brightness, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->brightness, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->unit
     scr->unit = lv_label_create(scr->setting_menu);
-    lv_label_set_text(scr->unit, aic_get_translation(unit));
+    lv_label_set_text(scr->unit, hcn_get_translation(unit));
     lv_label_set_long_mode(scr->unit, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->unit, 0, 156);
     lv_obj_set_size(scr->unit, 110, 39);
@@ -106,11 +107,11 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->unit
     lv_obj_set_style_text_color(scr->unit, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->unit, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->unit, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->unit, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->clock
     scr->clock = lv_label_create(scr->setting_menu);
-    lv_label_set_text(scr->clock, aic_get_translation(Time));
+    lv_label_set_text(scr->clock, hcn_get_translation(Time));
     lv_label_set_long_mode(scr->clock, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->clock, 0, 195);
     lv_obj_set_size(scr->clock, 110, 39);
@@ -118,11 +119,11 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->clock
     lv_obj_set_style_text_color(scr->clock, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->clock, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->clock, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->clock, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->display
     scr->display = lv_label_create(scr->setting_menu);
-    lv_label_set_text(scr->display, aic_get_translation(display));
+    lv_label_set_text(scr->display, hcn_get_translation(display));
     lv_label_set_long_mode(scr->display, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->display, 0, 195);
     lv_obj_set_size(scr->display, 110, 39);
@@ -130,11 +131,11 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->display
     lv_obj_set_style_text_color(scr->display, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->display, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->display, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->display, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->device
     scr->device = lv_label_create(scr->setting_menu);
-    lv_label_set_text(scr->device, aic_get_translation(device));
+    lv_label_set_text(scr->device, hcn_get_translation(device));
     lv_label_set_long_mode(scr->device, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->device, 0, 195);
     lv_obj_set_size(scr->device, 110, 39);
@@ -142,7 +143,7 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->device
     lv_obj_set_style_text_color(scr->device, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->device, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->device, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->device, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->nfc
 #if UI_NFC_ENABLE
@@ -155,12 +156,12 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->nfc
     lv_obj_set_style_text_color(scr->nfc, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->nfc, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->nfc, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->nfc, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
 #endif
 
     // Init scr->wireless
     scr->wireless = lv_label_create(scr->setting_menu);
-    lv_label_set_text(scr->wireless, aic_get_translation(wireless));
+    lv_label_set_text(scr->wireless, hcn_get_translation(wireless));
     lv_label_set_long_mode(scr->wireless, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->wireless, 0, 234);
     lv_obj_set_size(scr->wireless, 110, 39);
@@ -168,7 +169,7 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->wireless
     lv_obj_set_style_text_color(scr->wireless, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->wireless, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->wireless, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->wireless, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->tabView
 #if LVGL_VERSION_MAJOR == 8
@@ -178,27 +179,27 @@ void setting_page_create(ui_manager_t *ui)
     lv_tabview_set_tab_bar_position(scr->tabView, LV_DIR_TOP);
     lv_tabview_set_tab_bar_size(scr->tabView, 0);
 #endif
-    lv_obj_t *setting_page_tabView_tab_1 = lv_tabview_add_tab(scr->tabView, aic_get_translation(tmps));
+    lv_obj_t *setting_page_tabView_tab_1 = lv_tabview_add_tab(scr->tabView, hcn_get_translation(tmps));
     lv_obj_set_style_pad_all(setting_page_tabView_tab_1, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_t *setting_page_tabView_tab_2 = lv_tabview_add_tab(scr->tabView, aic_get_translation(connect));
+    lv_obj_t *setting_page_tabView_tab_2 = lv_tabview_add_tab(scr->tabView, hcn_get_translation(connect));
     lv_obj_set_style_pad_all(setting_page_tabView_tab_2, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_t *setting_page_tabView_tab_3 = lv_tabview_add_tab(scr->tabView, aic_get_translation(language));
+    lv_obj_t *setting_page_tabView_tab_3 = lv_tabview_add_tab(scr->tabView, hcn_get_translation(language));
     lv_obj_set_style_pad_all(setting_page_tabView_tab_3, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_t *setting_page_tabView_tab_4 = lv_tabview_add_tab(scr->tabView, aic_get_translation(brightness));
+    lv_obj_t *setting_page_tabView_tab_4 = lv_tabview_add_tab(scr->tabView, hcn_get_translation(brightness));
     lv_obj_set_style_pad_all(setting_page_tabView_tab_4, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_t *setting_page_tabView_tab_5 = lv_tabview_add_tab(scr->tabView, aic_get_translation(unit));
+    lv_obj_t *setting_page_tabView_tab_5 = lv_tabview_add_tab(scr->tabView, hcn_get_translation(unit));
     lv_obj_set_style_pad_all(setting_page_tabView_tab_5, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_t *setting_page_tabView_tab_6 = lv_tabview_add_tab(scr->tabView, aic_get_translation(Time));
+    lv_obj_t *setting_page_tabView_tab_6 = lv_tabview_add_tab(scr->tabView, hcn_get_translation(Time));
     lv_obj_set_style_pad_all(setting_page_tabView_tab_6, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_t *setting_page_tabView_tab_7 = lv_tabview_add_tab(scr->tabView, aic_get_translation(display));
+    lv_obj_t *setting_page_tabView_tab_7 = lv_tabview_add_tab(scr->tabView, hcn_get_translation(display));
     lv_obj_set_style_pad_all(setting_page_tabView_tab_7, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_t *setting_page_tabView_tab_8 = lv_tabview_add_tab(scr->tabView, aic_get_translation(device));
+    lv_obj_t *setting_page_tabView_tab_8 = lv_tabview_add_tab(scr->tabView, hcn_get_translation(device));
     lv_obj_set_style_pad_all(setting_page_tabView_tab_8, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
 #if UI_NFC_ENABLE
     lv_obj_t *setting_page_tabView_tab_9 = lv_tabview_add_tab(scr->tabView, "NFC");
     lv_obj_set_style_pad_all(setting_page_tabView_tab_9, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
 #endif
-    lv_obj_t *setting_page_tabView_tab_10 = lv_tabview_add_tab(scr->tabView, aic_get_translation(wireless));
+    lv_obj_t *setting_page_tabView_tab_10 = lv_tabview_add_tab(scr->tabView, hcn_get_translation(wireless));
     lv_obj_set_style_pad_all(setting_page_tabView_tab_10, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_tabview_set_act(scr->tabView, 7, LV_ANIM_ON);
     lv_obj_set_pos(scr->tabView, 137, 11);
@@ -209,7 +210,7 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_bg_opa(scr->tabView, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(lv_tabview_get_tab_btns(scr->tabView), 0, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_opa(lv_tabview_get_tab_btns(scr->tabView), 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(lv_tabview_get_tab_btns(scr->tabView), aic_get_multi_lang_font(16), LV_PART_ITEMS | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(lv_tabview_get_tab_btns(scr->tabView), hcn_get_multi_lang_font(16), LV_PART_ITEMS | LV_STATE_DEFAULT);
 
     // Init scr->image_3
     scr->image_3 = lv_image_create(setting_page_tabView_tab_1);
@@ -248,14 +249,14 @@ void setting_page_create(ui_manager_t *ui)
 
     // Init scr->label_2
     scr->label_2 = lv_label_create(setting_page_tabView_tab_2);
-    lv_label_set_text(scr->label_2, aic_get_translation(bluetooth));
+    lv_label_set_text(scr->label_2, hcn_get_translation(bluetooth));
     lv_label_set_long_mode(scr->label_2, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->label_2, 0, 27);
     lv_obj_set_size(scr->label_2, 86, 30);
 
     // Set style of scr->label_2
     lv_obj_set_style_text_color(scr->label_2, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_2, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_2, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->bt_status
     scr->bt_status = lv_image_create(setting_page_tabView_tab_2);
@@ -276,11 +277,11 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->bt_name
     lv_obj_set_style_text_color(scr->bt_name, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->bt_name, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->bt_name, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->bt_name, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->bt_option_open
     scr->bt_option_open = lv_label_create(setting_page_tabView_tab_2);
-    lv_label_set_text(scr->bt_option_open, aic_get_translation(bt_open));
+    lv_label_set_text(scr->bt_option_open, hcn_get_translation(bt_open));
     lv_label_set_long_mode(scr->bt_option_open, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->bt_option_open, 7, 84);
     lv_obj_set_size(scr->bt_option_open, 316, 43);
@@ -289,11 +290,11 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->bt_option_open, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->bt_option_open, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->bt_option_open, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->bt_option_open, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->bt_option_open, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->bt_option_close
     scr->bt_option_close = lv_label_create(setting_page_tabView_tab_2);
-    lv_label_set_text(scr->bt_option_close, aic_get_translation(bt_close));
+    lv_label_set_text(scr->bt_option_close, hcn_get_translation(bt_close));
     lv_label_set_long_mode(scr->bt_option_close, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->bt_option_close, 7, 135);
     lv_obj_set_size(scr->bt_option_close, 316, 43);
@@ -302,11 +303,11 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->bt_option_close, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->bt_option_close, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->bt_option_close, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->bt_option_close, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->bt_option_close, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->language_option_open
     scr->language_option_open = lv_label_create(setting_page_tabView_tab_3);
-    lv_label_set_text(scr->language_option_open, aic_get_translation(chinese));
+    lv_label_set_text(scr->language_option_open, hcn_get_translation(chinese));
     lv_label_set_long_mode(scr->language_option_open, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->language_option_open, 7, 84);
     lv_obj_set_size(scr->language_option_open, 316, 43);
@@ -315,11 +316,11 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->language_option_open, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->language_option_open, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->language_option_open, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->language_option_open, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->language_option_open, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_11
     scr->label_11 = lv_label_create(setting_page_tabView_tab_3);
-    lv_label_set_text(scr->label_11, aic_get_translation(language));
+    lv_label_set_text(scr->label_11, hcn_get_translation(language));
     lv_label_set_long_mode(scr->label_11, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->label_11, 115, 28);
     lv_obj_set_size(scr->label_11, 100, 31);
@@ -327,11 +328,11 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->label_11
     lv_obj_set_style_text_color(scr->label_11, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->label_11, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_11, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_11, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->language_option_en
     scr->language_option_en = lv_label_create(setting_page_tabView_tab_3);
-    lv_label_set_text(scr->language_option_en, aic_get_translation(english));
+    lv_label_set_text(scr->language_option_en, hcn_get_translation(english));
     lv_label_set_long_mode(scr->language_option_en, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->language_option_en, 7, 135);
     lv_obj_set_size(scr->language_option_en, 316, 43);
@@ -340,11 +341,11 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->language_option_en, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->language_option_en, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->language_option_en, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->language_option_en, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->language_option_en, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_15
     scr->label_15 = lv_label_create(setting_page_tabView_tab_4);
-    lv_label_set_text(scr->label_15, aic_get_translation(brightness));
+    lv_label_set_text(scr->label_15, hcn_get_translation(brightness));
     lv_label_set_long_mode(scr->label_15, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->label_15, 115, 28);
     lv_obj_set_size(scr->label_15, 100, 31);
@@ -352,7 +353,7 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->label_15
     lv_obj_set_style_text_color(scr->label_15, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->label_15, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_15, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_15, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->brightness_list
     scr->brightness_list = lv_obj_create(setting_page_tabView_tab_4);
@@ -375,7 +376,7 @@ void setting_page_create(ui_manager_t *ui)
 
     // Init scr->brigh_option_auto
     // scr->brigh_option_auto = lv_label_create(scr->brightness_list);
-    // lv_label_set_text(scr->brigh_option_auto, aic_get_translation(auto_TXT));
+    // lv_label_set_text(scr->brigh_option_auto, hcn_get_translation(auto_TXT));
     // lv_label_set_long_mode(scr->brigh_option_auto, LV_LABEL_LONG_WRAP);
     // lv_obj_set_pos(scr->brigh_option_auto, 0, 0);
     // lv_obj_set_size(scr->brigh_option_auto, 316, 43);
@@ -384,7 +385,7 @@ void setting_page_create(ui_manager_t *ui)
     // lv_obj_set_style_pad_top(scr->brigh_option_auto, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     // lv_obj_set_style_text_color(scr->brigh_option_auto, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     // lv_obj_set_style_text_align(scr->brigh_option_auto, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    // lv_obj_set_style_text_font(scr->brigh_option_auto, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    // lv_obj_set_style_text_font(scr->brigh_option_auto, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->brigh_option_1
     scr->brigh_option_1 = lv_label_create(scr->brightness_list);
@@ -398,7 +399,7 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->brigh_option_1, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->brigh_option_1, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->brigh_option_1, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->brigh_option_1, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->brigh_option_1, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->brigh_option_2
     scr->brigh_option_2 = lv_label_create(scr->brightness_list);
@@ -411,7 +412,7 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->brigh_option_2, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->brigh_option_2, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->brigh_option_2, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->brigh_option_2, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->brigh_option_2, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->brigh_option_3
     scr->brigh_option_3 = lv_label_create(scr->brightness_list);
@@ -424,7 +425,7 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->brigh_option_3, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->brigh_option_3, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->brigh_option_3, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->brigh_option_3, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->brigh_option_3, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->brigh_option_4
     scr->brigh_option_4 = lv_label_create(scr->brightness_list);
@@ -437,11 +438,11 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->brigh_option_4, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->brigh_option_4, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->brigh_option_4, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->brigh_option_4, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->brigh_option_4, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_21
     scr->label_21 = lv_label_create(setting_page_tabView_tab_5);
-    lv_label_set_text(scr->label_21, aic_get_translation(unit));
+    lv_label_set_text(scr->label_21, hcn_get_translation(unit));
     lv_label_set_long_mode(scr->label_21, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->label_21, 115, 28);
     lv_obj_set_size(scr->label_21, 100, 31);
@@ -449,11 +450,11 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->label_21
     lv_obj_set_style_text_color(scr->label_21, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->label_21, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_21, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_21, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->unit_option_km
     scr->unit_option_km = lv_label_create(setting_page_tabView_tab_5);
-    lv_label_set_text(scr->unit_option_km, aic_get_translation(unit_km));
+    lv_label_set_text(scr->unit_option_km, hcn_get_translation(unit_km));
     lv_label_set_long_mode(scr->unit_option_km, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->unit_option_km, 7, 84);
     lv_obj_set_size(scr->unit_option_km, 316, 43);
@@ -462,11 +463,11 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->unit_option_km, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->unit_option_km, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->unit_option_km, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->unit_option_km, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->unit_option_km, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->unit_option_mile
     scr->unit_option_mile = lv_label_create(setting_page_tabView_tab_5);
-    lv_label_set_text(scr->unit_option_mile, aic_get_translation(unit_mile));
+    lv_label_set_text(scr->unit_option_mile, hcn_get_translation(unit_mile));
     lv_label_set_long_mode(scr->unit_option_mile, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->unit_option_mile, 7, 135);
     lv_obj_set_size(scr->unit_option_mile, 316, 43);
@@ -475,11 +476,11 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->unit_option_mile, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->unit_option_mile, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->unit_option_mile, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->unit_option_mile, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->unit_option_mile, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_24
     scr->label_24 = lv_label_create(setting_page_tabView_tab_6);
-    lv_label_set_text(scr->label_24, aic_get_translation(Time));
+    lv_label_set_text(scr->label_24, hcn_get_translation(Time));
     lv_label_set_long_mode(scr->label_24, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->label_24, 115, 28);
     lv_obj_set_size(scr->label_24, 100, 31);
@@ -487,11 +488,11 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->label_24
     lv_obj_set_style_text_color(scr->label_24, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->label_24, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_24, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_24, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->clock_h_1
     scr->clock_h_1 = lv_label_create(setting_page_tabView_tab_6);
-    lv_label_set_text(scr->clock_h_1, aic_get_translation(brightness_num));
+    lv_label_set_text(scr->clock_h_1, hcn_get_translation(brightness_num));
     lv_label_set_long_mode(scr->clock_h_1, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->clock_h_1, 59, 110);
     lv_obj_set_size(scr->clock_h_1, 46, 75);
@@ -500,11 +501,11 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->clock_h_1, 14, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->clock_h_1, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->clock_h_1, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->clock_h_1, aic_get_multi_lang_font(41), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->clock_h_1, hcn_get_multi_lang_font(41), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->clock_h_2
     scr->clock_h_2 = lv_label_create(setting_page_tabView_tab_6);
-    lv_label_set_text(scr->clock_h_2, aic_get_translation(brightness_num));
+    lv_label_set_text(scr->clock_h_2, hcn_get_translation(brightness_num));
     lv_label_set_long_mode(scr->clock_h_2, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->clock_h_2, 108, 110);
     lv_obj_set_size(scr->clock_h_2, 46, 75);
@@ -513,11 +514,11 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->clock_h_2, 14, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->clock_h_2, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->clock_h_2, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->clock_h_2, aic_get_multi_lang_font(41), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->clock_h_2, hcn_get_multi_lang_font(41), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->clock_m_1
     scr->clock_m_1 = lv_label_create(setting_page_tabView_tab_6);
-    lv_label_set_text(scr->clock_m_1, aic_get_translation(brightness_num));
+    lv_label_set_text(scr->clock_m_1, hcn_get_translation(brightness_num));
     lv_label_set_long_mode(scr->clock_m_1, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->clock_m_1, 188, 110);
     lv_obj_set_size(scr->clock_m_1, 46, 75);
@@ -526,11 +527,11 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->clock_m_1, 14, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->clock_m_1, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->clock_m_1, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->clock_m_1, aic_get_multi_lang_font(41), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->clock_m_1, hcn_get_multi_lang_font(41), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->clock_m_2
     scr->clock_m_2 = lv_label_create(setting_page_tabView_tab_6);
-    lv_label_set_text(scr->clock_m_2, aic_get_translation(brightness_num));
+    lv_label_set_text(scr->clock_m_2, hcn_get_translation(brightness_num));
     lv_label_set_long_mode(scr->clock_m_2, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->clock_m_2, 237, 110);
     lv_obj_set_size(scr->clock_m_2, 46, 75);
@@ -539,11 +540,11 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->clock_m_2, 14, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->clock_m_2, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->clock_m_2, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->clock_m_2, aic_get_multi_lang_font(41), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->clock_m_2, hcn_get_multi_lang_font(41), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_30
     scr->label_30 = lv_label_create(setting_page_tabView_tab_6);
-    lv_label_set_text(scr->label_30, aic_get_translation(colon));
+    lv_label_set_text(scr->label_30, hcn_get_translation(colon));
     lv_label_set_long_mode(scr->label_30, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->label_30, 148, 114);
     lv_obj_set_size(scr->label_30, 46, 75);
@@ -552,11 +553,11 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->label_30, 4, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->label_30, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->label_30, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_30, aic_get_multi_lang_font(41), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_30, hcn_get_multi_lang_font(41), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_31
     scr->label_31 = lv_label_create(setting_page_tabView_tab_7);
-    lv_label_set_text(scr->label_31, aic_get_translation(display));
+    lv_label_set_text(scr->label_31, hcn_get_translation(display));
     lv_label_set_long_mode(scr->label_31, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->label_31, 115, 28);
     lv_obj_set_size(scr->label_31, 100, 31);
@@ -564,7 +565,7 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->label_31
     lv_obj_set_style_text_color(scr->label_31, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->label_31, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_31, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_31, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->display_option_1
     scr->display_option_1 = lv_label_create(setting_page_tabView_tab_7);
@@ -577,7 +578,7 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->display_option_1, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->display_option_1, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->display_option_1, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->display_option_1, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->display_option_1, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->display_option_2
     scr->display_option_2 = lv_label_create(setting_page_tabView_tab_7);
@@ -590,7 +591,7 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->display_option_2, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->display_option_2, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->display_option_2, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->display_option_2, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->display_option_2, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->display_option_3
     scr->display_option_3 = lv_label_create(setting_page_tabView_tab_7);
@@ -603,11 +604,11 @@ void setting_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->display_option_3, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->display_option_3, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->display_option_3, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->display_option_3, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->display_option_3, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_35
     scr->label_35 = lv_label_create(setting_page_tabView_tab_8);
-    lv_label_set_text(scr->label_35, aic_get_translation(device));
+    lv_label_set_text(scr->label_35, hcn_get_translation(device));
     lv_label_set_long_mode(scr->label_35, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->label_35, 115, 28);
     lv_obj_set_size(scr->label_35, 100, 31);
@@ -615,51 +616,51 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->label_35
     lv_obj_set_style_text_color(scr->label_35, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->label_35, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_35, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_35, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_36
     scr->label_36 = lv_label_create(setting_page_tabView_tab_8);
-    lv_label_set_text(scr->label_36, aic_get_translation(sn));
+    lv_label_set_text(scr->label_36, hcn_get_translation(sn));
     lv_label_set_long_mode(scr->label_36, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->label_36, 14, 92);
     lv_obj_set_size(scr->label_36, 77, 24);
 
     // Set style of scr->label_36
     lv_obj_set_style_text_color(scr->label_36, lv_color_hex(0x989898), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_36, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_36, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_37
     scr->label_37 = lv_label_create(setting_page_tabView_tab_8);
-    lv_label_set_text(scr->label_37, aic_get_translation(sn));
+    lv_label_set_text(scr->label_37, hcn_get_translation(sn));
     lv_label_set_long_mode(scr->label_37, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->label_37, 14, 120);
     lv_obj_set_size(scr->label_37, 248, 31);
 
     // Set style of scr->label_37
     lv_obj_set_style_text_color(scr->label_37, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_37, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_37, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_38
     scr->label_38 = lv_label_create(setting_page_tabView_tab_8);
-    lv_label_set_text(scr->label_38, aic_get_translation(board_version));
+    lv_label_set_text(scr->label_38, hcn_get_translation(board_version));
     lv_label_set_long_mode(scr->label_38, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->label_38, 14, 168);
     lv_obj_set_size(scr->label_38, 77, 24);
 
     // Set style of scr->label_38
     lv_obj_set_style_text_color(scr->label_38, lv_color_hex(0x989898), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_38, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_38, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_39
     scr->label_39 = lv_label_create(setting_page_tabView_tab_8);
-    lv_label_set_text(scr->label_39, aic_get_translation(board_version));
+    lv_label_set_text(scr->label_39, hcn_get_translation(board_version));
     lv_label_set_long_mode(scr->label_39, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->label_39, 14, 195);
     lv_obj_set_size(scr->label_39, 300, 31);
 
     // Set style of scr->label_39
     lv_obj_set_style_text_color(scr->label_39, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_39, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_39, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_40
     scr->label_40 = lv_label_create(setting_page_tabView_tab_1);
@@ -670,7 +671,7 @@ void setting_page_create(ui_manager_t *ui)
 
     // Set style of scr->label_40
     lv_obj_set_style_text_color(scr->label_40, lv_color_hex(0xcfcfcf), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_40, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_40, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_41
     scr->label_41 = lv_label_create(setting_page_tabView_tab_1);
@@ -681,7 +682,7 @@ void setting_page_create(ui_manager_t *ui)
 
     // Set style of scr->label_41
     lv_obj_set_style_text_color(scr->label_41, lv_color_hex(0xcfcfcf), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_41, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_41, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_42
     scr->label_42 = lv_label_create(setting_page_tabView_tab_1);
@@ -693,7 +694,7 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->label_42
     lv_obj_set_style_text_color(scr->label_42, lv_color_hex(0xcfcfcf), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->label_42, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_42, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_42, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->label_43
     scr->label_43 = lv_label_create(setting_page_tabView_tab_1);
@@ -705,7 +706,7 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->label_43
     lv_obj_set_style_text_color(scr->label_43, lv_color_hex(0xc37b15), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->label_43, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->label_43, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->label_43, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->nfc_title
 #if UI_NFC_ENABLE
@@ -718,7 +719,7 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->nfc_title
     lv_obj_set_style_text_color(scr->nfc_title, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->nfc_title, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->nfc_title, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->nfc_title, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->nfc_list
     scr->nfc_list = lv_obj_create(setting_page_tabView_tab_9);
@@ -741,27 +742,27 @@ void setting_page_create(ui_manager_t *ui)
 
     // Init nfc_list items
     scr->nfc_learn_item = lv_label_create(scr->nfc_list);
-    lv_label_set_text(scr->nfc_learn_item, aic_get_translation(nfc_learn_item));
+    lv_label_set_text(scr->nfc_learn_item, hcn_get_translation(nfc_learn_item));
     lv_label_set_long_mode(scr->nfc_learn_item, LV_LABEL_LONG_WRAP);
     lv_obj_set_size(scr->nfc_learn_item, 316, 43);
     lv_obj_set_style_pad_top(scr->nfc_learn_item, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->nfc_learn_item, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->nfc_learn_item, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->nfc_learn_item, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->nfc_learn_item, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     scr->nfc_delete_item = lv_label_create(scr->nfc_list);
-    lv_label_set_text(scr->nfc_delete_item, aic_get_translation(nfc_delete_item));
+    lv_label_set_text(scr->nfc_delete_item, hcn_get_translation(nfc_delete_item));
     lv_label_set_long_mode(scr->nfc_delete_item, LV_LABEL_LONG_WRAP);
     lv_obj_set_size(scr->nfc_delete_item, 316, 43);
     lv_obj_set_style_pad_top(scr->nfc_delete_item, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->nfc_delete_item, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->nfc_delete_item, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->nfc_delete_item, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->nfc_delete_item, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 #endif
 
     // Init scr->wireless_title
     scr->wireless_title = lv_label_create(setting_page_tabView_tab_10);
-    lv_label_set_text(scr->wireless_title, aic_get_translation(wireless));
+    lv_label_set_text(scr->wireless_title, hcn_get_translation(wireless));
     lv_label_set_long_mode(scr->wireless_title, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->wireless_title, 115, 28);
     lv_obj_set_size(scr->wireless_title, 100, 31);
@@ -769,7 +770,7 @@ void setting_page_create(ui_manager_t *ui)
     // Set style of scr->wireless_title
     lv_obj_set_style_text_color(scr->wireless_title, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->wireless_title, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->wireless_title, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->wireless_title, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->wireless_list
     scr->wireless_list = lv_obj_create(setting_page_tabView_tab_10);
@@ -792,22 +793,22 @@ void setting_page_create(ui_manager_t *ui)
 
     // Init wireless_list items
     scr->wireless_learn_item = lv_label_create(scr->wireless_list);
-    lv_label_set_text(scr->wireless_learn_item, aic_get_translation(wireless_learn_item));
+    lv_label_set_text(scr->wireless_learn_item, hcn_get_translation(wireless_learn_item));
     lv_label_set_long_mode(scr->wireless_learn_item, LV_LABEL_LONG_WRAP);
     lv_obj_set_size(scr->wireless_learn_item, 316, 43);
     lv_obj_set_style_pad_top(scr->wireless_learn_item, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->wireless_learn_item, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->wireless_learn_item, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->wireless_learn_item, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->wireless_learn_item, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     scr->wireless_delete_item = lv_label_create(scr->wireless_list);
-    lv_label_set_text(scr->wireless_delete_item, aic_get_translation(wireless_delete_item));
+    lv_label_set_text(scr->wireless_delete_item, hcn_get_translation(wireless_delete_item));
     lv_label_set_long_mode(scr->wireless_delete_item, LV_LABEL_LONG_WRAP);
     lv_obj_set_size(scr->wireless_delete_item, 316, 43);
     lv_obj_set_style_pad_top(scr->wireless_delete_item, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->wireless_delete_item, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->wireless_delete_item, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->wireless_delete_item, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->wireless_delete_item, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->image_2
     scr->image_2 = lv_image_create(scr->obj);
@@ -839,111 +840,111 @@ void setting_page_create(ui_manager_t *ui)
 
 void setting_page_update_language(lang_type_t lang)
 {
-    aic_set_language(lang);
+    hcn_set_language(lang);
     setting_page_update_current_language();
 }
 
 void setting_page_update_current_language()
 {
     setting_page_t *scr = setting_page_get(&ui_manager);
-    lv_obj_set_style_text_font(scr->tmps, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->tmps, aic_get_translation(tmps));
+    lv_obj_set_style_text_font(scr->tmps, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->tmps, hcn_get_translation(tmps));
 
-    lv_obj_set_style_text_font(scr->connect, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->connect, aic_get_translation(connect));
+    lv_obj_set_style_text_font(scr->connect, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->connect, hcn_get_translation(connect));
 
-    lv_obj_set_style_text_font(scr->language, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->language, aic_get_translation(language));
+    lv_obj_set_style_text_font(scr->language, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->language, hcn_get_translation(language));
 
-    lv_obj_set_style_text_font(scr->brightness, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->brightness, aic_get_translation(brightness));
+    lv_obj_set_style_text_font(scr->brightness, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->brightness, hcn_get_translation(brightness));
 
-    lv_obj_set_style_text_font(scr->unit, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->unit, aic_get_translation(unit));
+    lv_obj_set_style_text_font(scr->unit, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->unit, hcn_get_translation(unit));
 
-    lv_obj_set_style_text_font(scr->clock, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->clock, aic_get_translation(Time));
+    lv_obj_set_style_text_font(scr->clock, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->clock, hcn_get_translation(Time));
 
-    lv_obj_set_style_text_font(scr->display, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->display, aic_get_translation(display));
+    lv_obj_set_style_text_font(scr->display, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->display, hcn_get_translation(display));
 
-    lv_obj_set_style_text_font(scr->device, aic_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->device, aic_get_translation(device));
+    lv_obj_set_style_text_font(scr->device, hcn_get_multi_lang_font(18), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->device, hcn_get_translation(device));
 
-    lv_obj_set_style_text_font(lv_tabview_get_tab_btns(scr->tabView), aic_get_multi_lang_font(16), LV_PART_ITEMS | LV_STATE_DEFAULT);
-    // lv_tabview_rename_tab(scr->tabView, 0, aic_get_translation(tmps));
-    // lv_tabview_rename_tab(scr->tabView, 1, aic_get_translation(connect));
-    // lv_tabview_rename_tab(scr->tabView, 2, aic_get_translation(language));
-    // lv_tabview_rename_tab(scr->tabView, 3, aic_get_translation(brightness));
-    // lv_tabview_rename_tab(scr->tabView, 4, aic_get_translation(unit));
-    // lv_tabview_rename_tab(scr->tabView, 5, aic_get_translation(Time));
-    // lv_tabview_rename_tab(scr->tabView, 6, aic_get_translation(display));
-    // lv_tabview_rename_tab(scr->tabView, 7, aic_get_translation(device));
+    lv_obj_set_style_text_font(lv_tabview_get_tab_btns(scr->tabView), hcn_get_multi_lang_font(16), LV_PART_ITEMS | LV_STATE_DEFAULT);
+    // lv_tabview_rename_tab(scr->tabView, 0, hcn_get_translation(tmps));
+    // lv_tabview_rename_tab(scr->tabView, 1, hcn_get_translation(connect));
+    // lv_tabview_rename_tab(scr->tabView, 2, hcn_get_translation(language));
+    // lv_tabview_rename_tab(scr->tabView, 3, hcn_get_translation(brightness));
+    // lv_tabview_rename_tab(scr->tabView, 4, hcn_get_translation(unit));
+    // lv_tabview_rename_tab(scr->tabView, 5, hcn_get_translation(Time));
+    // lv_tabview_rename_tab(scr->tabView, 6, hcn_get_translation(display));
+    // lv_tabview_rename_tab(scr->tabView, 7, hcn_get_translation(device));
 
-    lv_obj_set_style_text_font(scr->label_2, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->label_2, aic_get_translation(bluetooth));
+    lv_obj_set_style_text_font(scr->label_2, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->label_2, hcn_get_translation(bluetooth));
 
-    lv_obj_set_style_text_font(scr->bt_option_open, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->bt_option_open, aic_get_translation(bt_open));
+    lv_obj_set_style_text_font(scr->bt_option_open, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->bt_option_open, hcn_get_translation(bt_open));
 
-    lv_obj_set_style_text_font(scr->bt_option_close, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->bt_option_close, aic_get_translation(bt_close));
+    lv_obj_set_style_text_font(scr->bt_option_close, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->bt_option_close, hcn_get_translation(bt_close));
 
-    lv_obj_set_style_text_font(scr->language_option_open, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->language_option_open, aic_get_translation(chinese));
+    lv_obj_set_style_text_font(scr->language_option_open, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->language_option_open, hcn_get_translation(chinese));
 
-    lv_obj_set_style_text_font(scr->label_11, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->label_11, aic_get_translation(language));
+    lv_obj_set_style_text_font(scr->label_11, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->label_11, hcn_get_translation(language));
 
-    lv_obj_set_style_text_font(scr->language_option_en, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->language_option_en, aic_get_translation(english));
+    lv_obj_set_style_text_font(scr->language_option_en, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->language_option_en, hcn_get_translation(english));
 
-    lv_obj_set_style_text_font(scr->label_15, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->label_15, aic_get_translation(brightness));
+    lv_obj_set_style_text_font(scr->label_15, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->label_15, hcn_get_translation(brightness));
 
-    // lv_obj_set_style_text_font(scr->brigh_option_auto, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    // lv_label_set_text(scr->brigh_option_auto, aic_get_translation(auto_TXT));
+    // lv_obj_set_style_text_font(scr->brigh_option_auto, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    // lv_label_set_text(scr->brigh_option_auto, hcn_get_translation(auto_TXT));
 
-    lv_obj_set_style_text_font(scr->label_21, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->label_21, aic_get_translation(unit));
+    lv_obj_set_style_text_font(scr->label_21, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->label_21, hcn_get_translation(unit));
 
-    lv_obj_set_style_text_font(scr->unit_option_km, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->unit_option_km, aic_get_translation(unit_km));
+    lv_obj_set_style_text_font(scr->unit_option_km, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->unit_option_km, hcn_get_translation(unit_km));
 
-    lv_obj_set_style_text_font(scr->unit_option_mile, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->unit_option_mile, aic_get_translation(unit_mile));
+    lv_obj_set_style_text_font(scr->unit_option_mile, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->unit_option_mile, hcn_get_translation(unit_mile));
 
-    lv_obj_set_style_text_font(scr->label_24, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->label_24, aic_get_translation(Time));
+    lv_obj_set_style_text_font(scr->label_24, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->label_24, hcn_get_translation(Time));
 
-    lv_obj_set_style_text_font(scr->label_30, aic_get_multi_lang_font(41), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->label_30, aic_get_translation(colon));
+    lv_obj_set_style_text_font(scr->label_30, hcn_get_multi_lang_font(41), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->label_30, hcn_get_translation(colon));
 
-    lv_obj_set_style_text_font(scr->label_31, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->label_31, aic_get_translation(display));
+    lv_obj_set_style_text_font(scr->label_31, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->label_31, hcn_get_translation(display));
 
-    lv_obj_set_style_text_font(scr->label_35, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->label_35, aic_get_translation(device));
+    lv_obj_set_style_text_font(scr->label_35, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->label_35, hcn_get_translation(device));
 
 #if UI_NFC_ENABLE
-    lv_obj_set_style_text_font(scr->nfc_learn_item, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->nfc_learn_item, aic_get_translation(nfc_learn_item));
+    lv_obj_set_style_text_font(scr->nfc_learn_item, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->nfc_learn_item, hcn_get_translation(nfc_learn_item));
 
-    lv_obj_set_style_text_font(scr->nfc_delete_item, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->nfc_delete_item, aic_get_translation(nfc_delete_item));
+    lv_obj_set_style_text_font(scr->nfc_delete_item, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->nfc_delete_item, hcn_get_translation(nfc_delete_item));
 #endif
 
-    lv_obj_set_style_text_font(scr->wireless, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->wireless, aic_get_translation(wireless));
+    lv_obj_set_style_text_font(scr->wireless, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->wireless, hcn_get_translation(wireless));
 
-    lv_obj_set_style_text_font(scr->wireless_title, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->wireless_title, aic_get_translation(wireless));
+    lv_obj_set_style_text_font(scr->wireless_title, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->wireless_title, hcn_get_translation(wireless));
 
-    lv_obj_set_style_text_font(scr->wireless_learn_item, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->wireless_learn_item, aic_get_translation(wireless_learn_item));
+    lv_obj_set_style_text_font(scr->wireless_learn_item, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->wireless_learn_item, hcn_get_translation(wireless_learn_item));
 
-    lv_obj_set_style_text_font(scr->wireless_delete_item, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->wireless_delete_item, aic_get_translation(wireless_delete_item));
+    lv_obj_set_style_text_font(scr->wireless_delete_item, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->wireless_delete_item, hcn_get_translation(wireless_delete_item));
 
 }
 

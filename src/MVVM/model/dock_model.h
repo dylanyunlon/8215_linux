@@ -23,10 +23,10 @@ typedef struct {
     dock_tab_e current_tab;
 } dock_model_t;
 
-int                     dock_model_init(void);
-mvvm_emitter_t*         dock_model_get_emitter(void);
-int                     dock_model_set_current_tab(dock_tab_e tab);
-const dock_model_t*     dock_model_get_data(void);
+int dock_model_init(void);
+mvvm_emitter_t *dock_model_get_emitter(void);
+int dock_model_set_current_tab(dock_tab_e tab);
+const dock_model_t *dock_model_get_data(void);
 
 #ifdef __cplusplus
 }

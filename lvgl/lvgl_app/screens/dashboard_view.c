@@ -17,11 +17,16 @@ static lv_obj_t *s_gear_label = NULL;
 static const char *gear_to_str(int gear)
 {
     switch (gear) {
-    case DASHBOARD_GEAR_PARK:    return "P";
-    case DASHBOARD_GEAR_NEUTRAL: return "N";
-    case DASHBOARD_GEAR_DRIVE:   return "D";
-    case DASHBOARD_GEAR_REVERSE: return "R";
-    default:                     return "-";
+    case DASHBOARD_GEAR_PARK:
+        return "P";
+    case DASHBOARD_GEAR_NEUTRAL:
+        return "N";
+    case DASHBOARD_GEAR_DRIVE:
+        return "D";
+    case DASHBOARD_GEAR_REVERSE:
+        return "R";
+    default:
+        return "-";
     }
 }
 

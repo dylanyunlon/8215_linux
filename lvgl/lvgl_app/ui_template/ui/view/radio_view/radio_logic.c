@@ -1,3 +1,4 @@
+#include <media/vs_media.h>
 /*
  * radio_logic.c --- 收音机页面控制层
  *
@@ -13,24 +14,27 @@
 #include "radio_logic.h"
 #include "radio_view.h"
 #include "vehicle_services.h"
+#include <audio/vs_audio.h>
 
 #include <string.h>
 
 #define REFRESH_INTERVAL_MS (200)
-#define PRESET_MAX          (128)   /* 单波段预置台上限，与中间件对齐 */
+#define PRESET_MAX (18) /* 单波段预置台上限，与中间件对齐 */
 
 /* 可切换波段：只在 FM1/FM2/FM3/AM1 之间循环
  * （目标硬件不支持 AM 时，把 AM1 去掉只留 FM1~FM3 即可）。 */
 static const int g_switchable_bands[] = {
-    VS_RADIO_BAND_FM1, VS_RADIO_BAND_FM2, VS_RADIO_BAND_FM3, VS_RADIO_BAND_AM1,
+    VS_RADIO_BAND_FM1,
+    VS_RADIO_BAND_FM2,
+    VS_RADIO_BAND_FM3,
+    VS_RADIO_BAND_AM1,
 };
 #define SWITCHABLE_BAND_N ((int)(sizeof(g_switchable_bands) / sizeof(g_switchable_bands[0])))
 
-static lv_timer_t     *s_radio_timer = NULL;
-static bool            s_mw_inited   = false;
-static int             s_band        = VS_RADIO_BAND_FM1;
-static int             s_presets[PRESET_MAX];
-static int             s_preset_n    = 0;
+static lv_timer_t *s_radio_timer = NULL;
+static int s_band = VS_RADIO_BAND_FM1;
+static int s_presets[PRESET_MAX];
+static int s_preset_n = 0;
 static vs_radio_info_t s_info;
 
 /* 当前频率在预置表中的下标（-1 = 不在预置）：逐项比对，
@@ -88,7 +92,7 @@ static void timer_refresh(lv_timer_t *info)
     radio_view_refresh_freq(cur.freq);
 
     index = current_preset_index();
-    radio_view_refresh_station_no(index + 1);   /* 未命中传 0 -> 显示 "--" */
+    radio_view_refresh_station_no(index + 1); /* 未命中传 0 -> 显示 "--" */
     radio_view_highlight_preset(index);
 
     radio_view_refresh_ps(cur.ps);
@@ -131,8 +135,7 @@ void radio_logic_action(radio_action_e action)
             vs_radio_scan(VS_RADIO_SCAN_DOWN);
         }
         break;
-    case RADIO_ACTION_BAND:
-    {
+    case RADIO_ACTION_BAND: {
         /* 在可切换波段列表里循环；当前波段不在列表(如历史状态落在 FM4)时回绕到 FM1 */
         int cur = -1, i;
         for (i = 0; i < SWITCHABLE_BAND_N; i++) {
@@ -142,7 +145,7 @@ void radio_logic_action(radio_action_e action)
             }
         }
         s_band = g_switchable_bands[(cur + 1) % SWITCHABLE_BAND_N];
-        vs_radio_set_band_restore(s_band);   /* 恢复到该波段上次的位置 */
+        vs_radio_set_band_restore(s_band); /* 恢复到该波段上次的位置 */
         load_presets();
         break;
     }
@@ -160,6 +163,8 @@ void radio_logic_action(radio_action_e action)
         vs_radio_preset_stop();
         break;
     case RADIO_ACTION_MUTE:
+        if (vs_audio_set_mute(!s_info.mute) != 0)
+            break;
         vs_radio_set_mute(!s_info.mute);
         break;
     case RADIO_ACTION_LOCAL:
@@ -169,23 +174,16 @@ void radio_logic_action(radio_action_e action)
         break;
     }
 
-    timer_refresh(NULL);   /* 立即回读一次，不等下一个 200ms */
+    timer_refresh(NULL); /* 立即回读一次，不等下一个 200ms */
 }
 
 void radio_page_init(void)
 {
     radio_view_init();
 
-    if (!s_mw_inited) {
-        /* 常见原因：dev_config.h 未开 MW_RADIO_ENABLE（radio_mw.h 退化为空转桩），
-         * 或 /dev/fmradio 打不开。 */
-        int r = vs_radio_init(VS_RADIO_AREA_CHINA);
-        if (r != 0) {
-            LV_LOG_WARN("radio init failed: %d (查 dev_config.h 的 MW_RADIO_ENABLE, 再查 /dev/fmradio)", r);
-        }
-        s_mw_inited = true;
-    }
-
+    int result = vs_media_select(VS_MEDIA_RADIO);
+    if (result != 0)
+        LV_LOG_WARN("radio media session unavailable: %d", result);
     radio_view_set_preset_cb(on_preset_click);
 
     s_band = vs_radio_get_band();

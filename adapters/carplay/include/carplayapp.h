@@ -35,14 +35,14 @@ using vendor::autochips::carplay::CarplayEnableState;
 using vendor::autochips::carplay::service::ICarplayCallback;
 
 struct CarplayApp {
-    ICarplayClient* carplay_client;
-    ICarplay* carplay_manager;
-    IAccessoryInfo* accessory_info;
+    ICarplayClient *carplay_client;
+    ICarplay *carplay_manager;
+    IAccessoryInfo *accessory_info;
 
-    void* carplay_callback;
-    void* accessory_callback;
+    void *carplay_callback;
+    void *accessory_callback;
 
-    IAtcSurface* surface;
+    IAtcSurface *surface;
 
     int screen_width;
     int screen_height;
@@ -50,51 +50,59 @@ struct CarplayApp {
 
     char device_id[18];
 
-    std::mutex* connecting_mtx;
-    std::set<std::string>* connecting_devices;
+    std::mutex *connecting_mtx;
+    std::set<std::string> *connecting_devices;
 };
 
-class CarplayCallback : public ICarplayCallback {
-public:
-    CarplayCallback(CarplayApp* outer);
-    static void on_carplay_focus_changed(const audio_focus_change_info_t* info, void* user_data);
+class CarplayCallback : public ICarplayCallback
+{
+  public:
+    CarplayCallback(CarplayApp *outer);
+    static void on_carplay_focus_changed(const audio_focus_change_info_t *info, void *user_data);
 
-    void onControllerStreamStateChanged(const std::string& deviceId, CarplayStreamID streamId,
-        CarplayAudioType audioType, CarplayStreamState streamState) override;
+    void onControllerStreamStateChanged(const std::string &deviceId, CarplayStreamID streamId,
+                                        CarplayAudioType audioType,
+                                        CarplayStreamState streamState) override;
     void onReceivedDuckCommand(double durationsSecs, double volume) override;
     void onReceivedUnduckCommand(double durationSecs) override;
-    void onConnectionStateChanged(const std::string& deviceId, CarplayConnectionState state, int reason) override;
-    void onRequestAccessoryUI(const std::string& deviceId, CarplayAccessoryURLIdentifier url) override;
-    void onDisableBluetooth(const std::string& deviceId) override;
-    void onConnectClassicBluetooth(const std::string& deviceId) override;
+    void onConnectionStateChanged(const std::string &deviceId, CarplayConnectionState state,
+                                  int reason) override;
+    void onRequestAccessoryUI(const std::string &deviceId,
+                              CarplayAccessoryURLIdentifier url) override;
+    void onDisableBluetooth(const std::string &deviceId) override;
+    void onConnectClassicBluetooth(const std::string &deviceId) override;
     void onAbandonAudioFocus(CarplayType cyType) override;
-    void onAudioFocusRequest(const std::string& deviceId, CarplayType cyType, AudioFocusType focusType) override;
-    void onBluetoothPairingStatus(const std::string& deviceId, bool isStarted, CarplayBluetoothPairingStopReason stopReason) override;
-    void onMainBufferedAudioSetRate(const std::string& deviceId, int rate) override;
+    void onAudioFocusRequest(const std::string &deviceId, CarplayType cyType,
+                             AudioFocusType focusType) override;
+    void onBluetoothPairingStatus(const std::string &deviceId, bool isStarted,
+                                  CarplayBluetoothPairingStopReason stopReason) override;
+    void onMainBufferedAudioSetRate(const std::string &deviceId, int rate) override;
     void onCallbackRegistered() override;
     void onServiceDied() override;
 
-    void onWirelessAvailableDeviceAdded(const std::string& deviceId, const std::string& name) override;
+    void onWirelessAvailableDeviceAdded(const std::string &deviceId,
+                                        const std::string &name) override;
     void onEnableStateChanged(CarplayEnableState preState, CarplayEnableState newState) override;
-    void onFirstConnectRequest(const std::string& deviceId) override;
-    void onPassiveConnectRequest(const std::string& deviceId) override;
-    void onDeviceBondStateChanged(const std::string& deviceId, int bondState) override;
-    void onDeviceNameUpdate(const std::string& deviceId, const std::string& name) override;
+    void onFirstConnectRequest(const std::string &deviceId) override;
+    void onPassiveConnectRequest(const std::string &deviceId) override;
+    void onDeviceBondStateChanged(const std::string &deviceId, int bondState) override;
+    void onDeviceNameUpdate(const std::string &deviceId, const std::string &name) override;
 
-private:
-    CarplayApp* mOuter;
+  private:
+    CarplayApp *mOuter;
 };
 
-class AccessoryInfoCallback : public IAccessoryInfoCallback {
-public:
-    AccessoryInfoCallback(CarplayApp* outer);
+class AccessoryInfoCallback : public IAccessoryInfoCallback
+{
+  public:
+    AccessoryInfoCallback(CarplayApp *outer);
     void setExpectedEnableType(int type);
     void onBluetoothScanModeChanged(AccessoryBluetoothScanMode mode) override;
     void onClientStateChanged(std::string stationMacAddr, bool connected, uint32_t reason) override;
     void onAccessoryReady(int type, AccessoryStage stage, AccessoryStatus status) override;
 
-private:
-    CarplayApp* mOuter;
+  private:
+    CarplayApp *mOuter;
     int mExpectedEnableType;
     int mPendingEnableType;
 };

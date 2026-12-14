@@ -25,8 +25,8 @@ static void format_address_from_long(long long address, char *dst, size_t dst_si
     }
 
     bytes = (const unsigned char *)&address;
-    (void)snprintf(dst, dst_size, "%02X:%02X:%02X:%02X:%02X:%02X",
-                   bytes[5], bytes[4], bytes[3], bytes[2], bytes[1], bytes[0]);
+    (void)snprintf(dst, dst_size, "%02X:%02X:%02X:%02X:%02X:%02X", bytes[5], bytes[4], bytes[3],
+                   bytes[2], bytes[1], bytes[0]);
 }
 
 static bool parse_address_to_long(const char *address, long long *out)
@@ -95,7 +95,8 @@ void load_config_locked(void)
     memset(&config, 0, sizeof(config));
     if (fread(&config, sizeof(config), 1U, file) == 1U) {
         s_state.auto_connect = config.auto_connect;
-        format_address_from_long(config.latest_address, s_state.latest_address, sizeof(s_state.latest_address));
+        format_address_from_long(config.latest_address, s_state.latest_address,
+                                 sizeof(s_state.latest_address));
     }
     fclose(file);
 }

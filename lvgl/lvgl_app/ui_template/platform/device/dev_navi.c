@@ -16,7 +16,7 @@
 /* ------------------------------------------------------------ 简易导航 --- */
 
 static easy_navi_data_t s_easy_navi;
-static char             s_easy_navi_bt_name[64] = "AC8215-Navi";
+static char s_easy_navi_bt_name[64] = "AC8215-Navi";
 
 const easy_navi_data_t *get_easy_navi_info(void)
 {
@@ -25,7 +25,8 @@ const easy_navi_data_t *get_easy_navi_info(void)
 
 void set_easy_navi_info(const easy_navi_data_t *data)
 {
-    if (data == NULL) return;
+    if (data == NULL)
+        return;
     s_easy_navi = *data;
 }
 

@@ -42,7 +42,8 @@ static bool ensure_call_record_capacity_locked(size_t needed)
         return false;
     }
 
-    records = (BtCallRecord *)realloc(s_state.call_records, new_capacity * sizeof(s_state.call_records[0]));
+    records = (BtCallRecord *)realloc(s_state.call_records,
+                                      new_capacity * sizeof(s_state.call_records[0]));
     if (records == NULL) {
         return false;
     }
@@ -327,23 +328,16 @@ static bool call_record_time_has_minute(const char *time_text)
     }
 
     len = strlen(time_text);
-    return len >= 16U &&
-           time_text[0] >= '0' && time_text[0] <= '9' &&
-           time_text[1] >= '0' && time_text[1] <= '9' &&
-           time_text[2] >= '0' && time_text[2] <= '9' &&
-           time_text[3] >= '0' && time_text[3] <= '9' &&
-           time_text[4] == '-' &&
-           time_text[5] >= '0' && time_text[5] <= '9' &&
-           time_text[6] >= '0' && time_text[6] <= '9' &&
-           time_text[7] == '-' &&
-           time_text[8] >= '0' && time_text[8] <= '9' &&
-           time_text[9] >= '0' && time_text[9] <= '9' &&
-           time_text[10] == ' ' &&
-           time_text[11] >= '0' && time_text[11] <= '9' &&
-           time_text[12] >= '0' && time_text[12] <= '9' &&
-           time_text[13] == ':' &&
-           time_text[14] >= '0' && time_text[14] <= '9' &&
-           time_text[15] >= '0' && time_text[15] <= '9';
+    return len >= 16U && time_text[0] >= '0' && time_text[0] <= '9' && time_text[1] >= '0' &&
+           time_text[1] <= '9' && time_text[2] >= '0' && time_text[2] <= '9' &&
+           time_text[3] >= '0' && time_text[3] <= '9' && time_text[4] == '-' &&
+           time_text[5] >= '0' && time_text[5] <= '9' && time_text[6] >= '0' &&
+           time_text[6] <= '9' && time_text[7] == '-' && time_text[8] >= '0' &&
+           time_text[8] <= '9' && time_text[9] >= '0' && time_text[9] <= '9' &&
+           time_text[10] == ' ' && time_text[11] >= '0' && time_text[11] <= '9' &&
+           time_text[12] >= '0' && time_text[12] <= '9' && time_text[13] == ':' &&
+           time_text[14] >= '0' && time_text[14] <= '9' && time_text[15] >= '0' &&
+           time_text[15] <= '9';
 }
 
 static bool call_record_exists_locked(const BtCallRecord *record)
@@ -404,7 +398,7 @@ static void trim_call_records_to_max_locked(void)
     if (s_state.call_records != NULL) {
         memset(&s_state.call_records[BT_CALL_RECORD_MAX_RECORDS], 0,
                (s_state.call_record_count - BT_CALL_RECORD_MAX_RECORDS) *
-               sizeof(s_state.call_records[0]));
+                   sizeof(s_state.call_records[0]));
     }
     s_state.call_record_count = BT_CALL_RECORD_MAX_RECORDS;
 }
@@ -430,8 +424,7 @@ bool insert_call_record_sorted_locked(const BtCallRecord *record)
     }
 
     if (index < s_state.call_record_count) {
-        memmove(&s_state.call_records[index + 1U],
-                &s_state.call_records[index],
+        memmove(&s_state.call_records[index + 1U], &s_state.call_records[index],
                 (s_state.call_record_count - index) * sizeof(s_state.call_records[0]));
     }
     s_state.call_records[index] = *record;
@@ -457,8 +450,7 @@ bool insert_call_record_front_locked(const BtCallRecord *record)
     }
 
     if (s_state.call_record_count > 0U) {
-        memmove(&s_state.call_records[1],
-                &s_state.call_records[0],
+        memmove(&s_state.call_records[1], &s_state.call_records[0],
                 s_state.call_record_count * sizeof(s_state.call_records[0]));
     }
     s_state.call_records[0] = *record;
@@ -535,7 +527,8 @@ void sync_call_record_names_locked(void)
         contact_name = find_contact_name_locked(s_state.call_records[i].number);
         if (contact_name != NULL && contact_name[0] != '\0' &&
             strcmp(s_state.call_records[i].name, contact_name) != 0) {
-            bt_copy_string(s_state.call_records[i].name, sizeof(s_state.call_records[i].name), contact_name);
+            bt_copy_string(s_state.call_records[i].name, sizeof(s_state.call_records[i].name),
+                           contact_name);
             changed = true;
         }
     }

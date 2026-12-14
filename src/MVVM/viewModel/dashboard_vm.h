@@ -17,15 +17,15 @@ extern "C" {
 
 typedef struct {
     dashboard_field_e field;
-    const void*       value;
+    const void *value;
 } dashboard_vm_change_t;
 
-int               dashboard_vm_init(void);
-mvvm_emitter_t*   dashboard_vm_emitter(void);
+int dashboard_vm_init(void);
+mvvm_emitter_t *dashboard_vm_emitter(void);
 
 /* GUI 线程冲刷:全量 diff model 与上次已推送快照,有变化再 emit。
  * model 变更(CAN 线程)只置脏;本函数由 GUI 线程周期调用消费脏标志。 */
-void              dashboard_vm_flush(void);
+void dashboard_vm_flush(void);
 
 #ifdef __cplusplus
 }

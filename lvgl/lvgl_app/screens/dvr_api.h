@@ -10,19 +10,19 @@
 #include <stdint.h>
 
 /* Command IDs (wire protocol). */
-#define BD_CTRL_REC_START       0x01
-#define BD_CTRL_REC_STOP        0x02
-#define BD_CTRL_SNAP            0x03
-#define BD_CTRL_GET_LIST        0x05
-#define BD_CTRL_PB_START        0x06
-#define BD_CTRL_PB_PAUSE        0x07
-#define BD_CTRL_PB_STOP         0x08
-#define BD_CTRL_GET_STS         0x09
-#define BD_CTRL_SET_REC_TIME    0x0C
-#define BD_CTRL_MIC_ON          0x0D
-#define BD_CTRL_FORMAT          0x11
-#define BD_CTRL_DEL_FILE        0x14
-#define BD_CTRL_SENSOR_SEL      0x22
+#define BD_CTRL_REC_START 0x01
+#define BD_CTRL_REC_STOP 0x02
+#define BD_CTRL_SNAP 0x03
+#define BD_CTRL_GET_LIST 0x05
+#define BD_CTRL_PB_START 0x06
+#define BD_CTRL_PB_PAUSE 0x07
+#define BD_CTRL_PB_STOP 0x08
+#define BD_CTRL_GET_STS 0x09
+#define BD_CTRL_SET_REC_TIME 0x0C
+#define BD_CTRL_MIC_ON 0x0D
+#define BD_CTRL_FORMAT 0x11
+#define BD_CTRL_DEL_FILE 0x14
+#define BD_CTRL_SENSOR_SEL 0x22
 
 /* Send a command to DVR via USB elene protocol.
  * Backend implementation is linked by the application target. */
@@ -153,7 +153,7 @@ extern uint8_t dvr_api_get_tf_capacity(uint32_t *total_kib, uint32_t *free_kib);
 
 /* ---------- Per-bucket filename cache ---------- */
 
-#define DVR_NAME_MAX  16
+#define DVR_NAME_MAX 16
 
 extern uint16_t dvr_api_get_video_list_f(char *out, uint16_t max_entries);
 extern uint16_t dvr_api_get_video_list_r(char *out, uint16_t max_entries);
@@ -173,6 +173,6 @@ extern uint8_t dvr_api_get_fps_print(void);
  * until it returns 1, then call dvr_api_clear_filelist_ready() and
  * read the bucket data. Set by USB-task, cleared by UI-task. */
 extern uint8_t dvr_api_is_filelist_ready(void);
-extern void    dvr_api_clear_filelist_ready(void);
+extern void dvr_api_clear_filelist_ready(void);
 
 #endif /* DVR_API_H */

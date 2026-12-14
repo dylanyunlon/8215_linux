@@ -1,4 +1,5 @@
 #include "carplayapp_ui.h"
+#include "hcn_page_surface.h"
 #include "carplayapp_if.h"
 #include <string.h>
 
@@ -19,7 +20,7 @@ void carplayapp_touch_event_handler(lv_event_t *e)
         return;
     }
 
-    CarplayApp* app = carplayapp_get_instance();
+    CarplayApp *app = carplayapp_get_instance();
     if (app == NULL) {
         return;
     }
@@ -63,7 +64,7 @@ void on_video_focus_changed(app_id_t app_id, bool focused, void *user_data)
 void ui_CarPlayApp_screen_init(lv_obj_t **screen)
 {
     lv_log("%s", __func__);
-    *screen = lv_obj_create(NULL);
+    *screen = hcn_page_surface_create_root();
     carplayapp_screen = *screen;
 
     lv_obj_set_size(*screen, 1024, 600);
@@ -206,19 +207,22 @@ void carplayapp_show_first_connect_popup(char *device_name, char *device_id)
     lv_obj_t *connect_label = lv_label_create(connect_btn);
     lv_label_set_text(connect_label, "Confirm");
     lv_obj_center(connect_label);
-    lv_obj_set_style_text_font(connect_label, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(connect_label, &lv_font_montserrat_20,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(connect_btn, first_confirm_btn_handler, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t *disconnect_btn = lv_button_create(panel);
     lv_obj_set_size(disconnect_btn, 220, 48);
     lv_obj_align(disconnect_btn, LV_ALIGN_BOTTOM_MID, 0, -5);
-    lv_obj_set_style_bg_color(disconnect_btn, lv_color_hex(0x278FCB), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_color(disconnect_btn, lv_color_hex(0x278FCB),
+                              LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(disconnect_btn, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_radius(disconnect_btn, 8, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_t *disconnect_label = lv_label_create(disconnect_btn);
     lv_label_set_text(disconnect_label, "Disconnect");
     lv_obj_center(disconnect_label);
-    lv_obj_set_style_text_font(disconnect_label, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(disconnect_label, &lv_font_montserrat_20,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(disconnect_btn, first_disconnect_btn_handler, LV_EVENT_CLICKED, NULL);
 }
 
@@ -308,8 +312,10 @@ void carplayapp_show_passive_connect_popup(char *device_name, char *device_id)
         passive_connect_list = lv_obj_create(panel);
         lv_obj_set_size(passive_connect_list, lv_pct(100), lv_pct(100));
         lv_obj_set_flex_flow(passive_connect_list, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_flex_align(passive_connect_list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-        lv_obj_set_style_bg_opa(passive_connect_list, LV_OPA_TRANSP, LV_PART_MAIN | LV_STATE_DEFAULT);
+        lv_obj_set_flex_align(passive_connect_list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
+                              LV_FLEX_ALIGN_START);
+        lv_obj_set_style_bg_opa(passive_connect_list, LV_OPA_TRANSP,
+                                LV_PART_MAIN | LV_STATE_DEFAULT);
         lv_obj_set_style_border_width(passive_connect_list, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
         lv_obj_set_style_pad_all(passive_connect_list, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
         lv_obj_set_style_pad_row(passive_connect_list, 5, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -318,7 +324,8 @@ void carplayapp_show_passive_connect_popup(char *device_name, char *device_id)
     lv_obj_t *item = lv_obj_create(passive_connect_list);
     lv_obj_set_size(item, lv_pct(100), 50);
     lv_obj_set_flex_flow(item, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(item, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_flex_align(item, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_bg_opa(item, LV_OPA_TRANSP, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_width(item, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_pad_all(item, 5, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -350,19 +357,22 @@ void carplayapp_show_passive_connect_popup(char *device_name, char *device_id)
     lv_obj_t *connect_label = lv_label_create(connect_btn);
     lv_label_set_text(connect_label, "Connect");
     lv_obj_center(connect_label);
-    lv_obj_set_style_text_font(connect_label, &lv_font_montserrat_16, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(connect_label, &lv_font_montserrat_16,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(connect_btn, passive_connect_btn_handler, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t *disconnect_btn = lv_button_create(btn_container);
     lv_obj_set_size(disconnect_btn, 90, 36);
-    lv_obj_set_style_bg_color(disconnect_btn, lv_color_hex(0x278FCB), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_color(disconnect_btn, lv_color_hex(0x278FCB),
+                              LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(disconnect_btn, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_radius(disconnect_btn, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_margin_left(disconnect_btn, 5, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_t *disconnect_label = lv_label_create(disconnect_btn);
     lv_label_set_text(disconnect_label, "Disconnect");
     lv_obj_center(disconnect_label);
-    lv_obj_set_style_text_font(disconnect_label, &lv_font_montserrat_16, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(disconnect_label, &lv_font_montserrat_16,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(disconnect_btn, passive_disconnect_btn_handler, LV_EVENT_CLICKED, NULL);
 }
 
@@ -401,24 +411,29 @@ void carplayapp_show_connect_fail_popup(const char *reason_text)
 
     lv_obj_t *title_label = lv_label_create(panel);
     if (strncmp(reason_text, "DISCONNECT_REASON_NET_IFACE_CLIENT_DISCONNECTED",
-            strlen("DISCONNECT_REASON_NET_IFACE_CLIENT_DISCONNECTED")) == 0) {
+                strlen("DISCONNECT_REASON_NET_IFACE_CLIENT_DISCONNECTED")) == 0) {
         lv_label_set_text(title_label, "Disconnect reason");
     } else {
         lv_label_set_text(title_label, "Connection Failed");
     }
     lv_obj_align(title_label, LV_ALIGN_TOP_MID, 0, 30);
-    lv_obj_set_style_text_font(title_label, &lv_font_montserrat_22, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_color(title_label, lv_color_hex(0xE74C3C), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(title_label, &lv_font_montserrat_22,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(title_label, lv_color_hex(0xE74C3C),
+                                LV_PART_MAIN | LV_STATE_DEFAULT);
 
     lv_obj_t *reason_label = lv_label_create(panel);
     lv_label_set_text(reason_label, reason_text ? reason_text : "Unknown error");
     lv_obj_align(reason_label, LV_ALIGN_CENTER, 0, 10);
-    lv_obj_set_style_text_font(reason_label, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_color(reason_label, lv_color_hex(0x333333), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(reason_label, &lv_font_montserrat_14,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(reason_label, lv_color_hex(0x333333),
+                                LV_PART_MAIN | LV_STATE_DEFAULT);
 
     lv_obj_t *hint_label = lv_label_create(panel);
     lv_label_set_text(hint_label, "Tap anywhere to dismiss");
     lv_obj_align(hint_label, LV_ALIGN_BOTTOM_MID, 0, -20);
     lv_obj_set_style_text_font(hint_label, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_color(hint_label, lv_color_hex(0x999999), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(hint_label, lv_color_hex(0x999999),
+                                LV_PART_MAIN | LV_STATE_DEFAULT);
 }

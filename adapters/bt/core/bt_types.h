@@ -52,7 +52,8 @@ typedef enum BtEventType {
     BT_EVENT_CALL_RECORD,
     BT_EVENT_CALL_RECORDS_COMPLETE,
     BT_EVENT_LOCAL_INFO,
-    BT_EVENT_STATUS
+    BT_EVENT_STATUS,
+    BT_EVENT_MEDIA_LYRICS
 } BtEventType;
 
 typedef struct BtEvent {
@@ -67,6 +68,7 @@ typedef struct BtEvent {
     char text[BT_STATUS_LEN];
     char number[BT_NUMBER_LEN];
     char media_title[BT_MEDIA_TEXT_LEN];
+    char media_lyrics[256];
     char media_artist[BT_MEDIA_TEXT_LEN];
     char media_album[BT_MEDIA_TEXT_LEN];
     char media_position[16];
@@ -121,6 +123,7 @@ typedef struct BtState {
     char active_number[BT_NUMBER_LEN];
     char active_contact_name[BT_CONTACT_NAME_LEN];
     char media_title[BT_MEDIA_TEXT_LEN];
+    char media_lyrics[256];
     char media_artist[BT_MEDIA_TEXT_LEN];
     char media_album[BT_MEDIA_TEXT_LEN];
     char media_position[16];

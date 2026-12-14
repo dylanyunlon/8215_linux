@@ -34,7 +34,8 @@ set(HCN_APP_CFG_BT_USE_SDK ON)
 # OFF: 全部剔除
 set(HCN_APP_CFG_CARPLAY ON)
 
-set(HCN_APP_CFG_MUSIC OFF)
+set(HCN_APP_CFG_MUSIC ON)
+set(HCN_APP_CFG_MUSIC_USE_SDK ON)
 
 # ---- UI 变体：auto / template / fallback ----
 # auto     : 模板资源存在则启动模板 UI，否则回退当前 UI

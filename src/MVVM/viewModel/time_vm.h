@@ -15,11 +15,11 @@ typedef struct {
 
 ret_t time_vm_init(void);
 
-mvvm_emitter_t* time_vm_get_time_emitter(void);
+mvvm_emitter_t *time_vm_get_time_emitter(void);
 
 ret_t time_vm_set_time(int32_t hour, int32_t minute);
 
-void time_vm_get_current(int32_t* hour, int32_t* minute);
+void time_vm_get_current(int32_t *hour, int32_t *minute);
 void time_vm_poll_once(void);
 
 END_C_DECLS

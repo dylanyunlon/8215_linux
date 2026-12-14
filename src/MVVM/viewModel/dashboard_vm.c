@@ -4,25 +4,27 @@
 #include <string.h>
 #include <stdbool.h>
 
-static bool             g_t_init = false;
+static bool g_t_init = false;
 /* model 变更置脏标志：写者线程(vehicle_services/CAN 上下文)只置位，
  * GUI 线程在 dashboard_vm_flush() 中消费——emitter 派发始终在 GUI 线程，
  * 保证 UI 控件操作线程安全。 */
-static volatile bool    g_pending = false;
-static mvvm_emitter_t   g_emitter;
-static dashboard_model_t  g_sent;
+static volatile bool g_pending = false;
+static mvvm_emitter_t g_emitter;
+static dashboard_model_t g_sent;
 
-static void emit_field(dashboard_field_e field, const void* value) {
+static void emit_field(dashboard_field_e field, const void *value)
+{
     dashboard_vm_change_t ev;
     ev.field = field;
     ev.value = value;
     mvvm_emitter_emit(&g_emitter, &ev);
 }
 
-
-static void vm_flush_locked(void) {
-    const dashboard_model_t* cur = dashboard_model_get_data();
-    if (cur == NULL) return;
+static void vm_flush_locked(void)
+{
+    const dashboard_model_t *cur = dashboard_model_get_data();
+    if (cur == NULL)
+        return;
 
     if (cur->speed != g_sent.speed) {
         g_sent.speed = cur->speed;
@@ -50,17 +52,19 @@ static void vm_flush_locked(void) {
     }
 }
 
-
 /* model emitter 回调：可能在中间件写线程(CAN/vehicle_param)上下文执行，
  * 只置脏标志，不 emit、不做任何 UI 操作。 */
-static void on_model_changed(void* ctx, const void* value) {
+static void on_model_changed(void *ctx, const void *value)
+{
     (void)ctx;
     (void)value;
     g_pending = true;
 }
 
-int dashboard_vm_init(void) {
-    if (g_t_init) return 0;
+int dashboard_vm_init(void)
+{
+    if (g_t_init)
+        return 0;
 
     mvvm_emitter_init(&g_emitter, "dashboard.vm");
 
@@ -68,8 +72,7 @@ int dashboard_vm_init(void) {
     g_sent.gear = DASHBOARD_GEAR_INVALID;
 
     dashboard_model_init();
-    mvvm_emitter_on(dashboard_model_get_emitter(),
-                    on_model_changed, NULL);
+    mvvm_emitter_on(dashboard_model_get_emitter(), on_model_changed, NULL);
 
     g_t_init = true;
 
@@ -82,12 +85,15 @@ int dashboard_vm_init(void) {
 
 // 供 GUI 线程主动冲刷(如页面初始化后、重新显示时)。
 // LVGL: main 循环每帧调用。
-void dashboard_vm_flush(void) {
-    if (!g_t_init || !g_pending) return;
+void dashboard_vm_flush(void)
+{
+    if (!g_t_init || !g_pending)
+        return;
     g_pending = false;
     vm_flush_locked();
 }
 
-mvvm_emitter_t* dashboard_vm_emitter(void) {
+mvvm_emitter_t *dashboard_vm_emitter(void)
+{
     return &g_emitter;
 }

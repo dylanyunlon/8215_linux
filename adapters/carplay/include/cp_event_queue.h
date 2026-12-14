@@ -37,6 +37,10 @@ typedef struct CpEvent {
     int value3;
 } CpEvent;
 
+/*
+ * SDK 回调与 UI 线程通过加锁队列交接，post/pop 复制整个事件。
+ * 固定容量满时拒绝新事件并累计丢弃数；reset 清空队列与计数，不负责停止生产者。
+ */
 void cp_event_queue_reset(void);
 bool cp_event_post(const CpEvent *event);
 bool cp_event_pop(CpEvent *event);

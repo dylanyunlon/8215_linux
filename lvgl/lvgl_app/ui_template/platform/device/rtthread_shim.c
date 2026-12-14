@@ -36,16 +36,17 @@ static rt_uint32_t posix_now_ms(void)
 /* 线程控制块：create 只登记，startup 才真正拉起（与 RT-Thread 两段式语义一致） */
 typedef struct {
     const char *name;
-    void      (*entry)(void *parameter);
-    void       *parameter;
-    pthread_t   hdl;
-    int         started;
+    void (*entry)(void *parameter);
+    void *parameter;
+    pthread_t hdl;
+    int started;
 } rt_shim_cb_t;
 
 static void *rt_shim_trampoline(void *arg)
 {
     rt_shim_cb_t *cb = (rt_shim_cb_t *)arg;
-    if (cb != NULL && cb->entry != NULL) cb->entry(cb->parameter);
+    if (cb != NULL && cb->entry != NULL)
+        cb->entry(cb->parameter);
     return NULL;
 }
 
@@ -69,13 +70,16 @@ rt_thread_t rt_thread_create(const char *name, void (*entry)(void *parameter), v
 {
     rt_shim_cb_t *cb;
 
-    (void)stack_size; (void)priority; (void)tick;
+    (void)stack_size;
+    (void)priority;
+    (void)tick;
 
     cb = (rt_shim_cb_t *)calloc(1, sizeof(*cb));
-    if (cb == NULL) return RT_NULL;
+    if (cb == NULL)
+        return RT_NULL;
 
-    cb->name      = name;
-    cb->entry     = entry;
+    cb->name = name;
+    cb->entry = entry;
     cb->parameter = parameter;
     return (rt_thread_t)cb;
 }
@@ -83,34 +87,40 @@ rt_thread_t rt_thread_create(const char *name, void (*entry)(void *parameter), v
 rt_err_t rt_thread_startup(rt_thread_t thread)
 {
     rt_shim_cb_t *cb = (rt_shim_cb_t *)thread;
-    if (cb == NULL || cb->started) return RT_ERROR;
-    if (pthread_create(&cb->hdl, NULL, rt_shim_trampoline, cb) != 0) return RT_ERROR;
+    if (cb == NULL || cb->started)
+        return RT_ERROR;
+    if (pthread_create(&cb->hdl, NULL, rt_shim_trampoline, cb) != 0)
+        return RT_ERROR;
     cb->started = 1;
     return RT_EOK;
 }
 
 rt_err_t rt_thread_mdelay(rt_int32_t ms)
 {
-    if (ms > 0) posix_sleep_ms((unsigned int)ms);
+    if (ms > 0)
+        posix_sleep_ms((unsigned int)ms);
     return RT_EOK;
 }
 
 rt_err_t rt_thread_delay(rt_tick_t tick)
 {
-    if (tick > 0) posix_sleep_ms((unsigned int)tick);
+    if (tick > 0)
+        posix_sleep_ms((unsigned int)tick);
     return RT_EOK;
 }
 
 rt_err_t rt_thread_delay_until(rt_tick_t *prev, rt_tick_t inc)
 {
-    rt_tick_t  target;
+    rt_tick_t target;
     rt_int32_t remain;
 
-    if (prev == NULL || inc == 0) return RT_EOK;
+    if (prev == NULL || inc == 0)
+        return RT_EOK;
 
     target = *prev + inc;
     remain = (rt_int32_t)(target - (rt_tick_t)posix_now_ms());
-    if (remain > 0) posix_sleep_ms((unsigned int)remain);
+    if (remain > 0)
+        posix_sleep_ms((unsigned int)remain);
 
     *prev = target;
     return RT_EOK;

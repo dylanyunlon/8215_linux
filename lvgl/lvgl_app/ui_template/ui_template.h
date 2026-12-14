@@ -12,6 +12,7 @@ extern "C" {
 
 int hcn_ui_template_init(void);
 void hcn_ui_template_deinit(void);
+int hcn_ui_template_home_layout_active(void);
 
 #ifdef __cplusplus
 }

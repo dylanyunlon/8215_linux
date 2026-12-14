@@ -5,7 +5,7 @@
 #include <string.h>
 #include "setting_menu.h"
 #include "definition.h"
-#include "aic_lang.h"
+#include "hcn_lang.h"
 
 #include "nfc_manage.h"
 
@@ -16,29 +16,26 @@
 
 #define NFC_MAX_CARDS 2
 
-typedef enum
-{
+typedef enum {
     NFC_MENU_LEARN,
     NFC_MENU_DELETE,
     NFC_MENU_NUM_MAX,
 } nfc_menu_e;
 
 // NFC工作模式状态
-typedef enum
-{
+typedef enum {
     NFC_MODE_NONE,
     NFC_MODE_LEARNING,    // 学习中
     NFC_MODE_DELETE_LIST, // 删除列表
 } nfc_mode_e;
 
 // 学习状态枚举
-typedef enum
-{
-    NFC_LEARN_NOT_LEARN = 0,    // 未学习
-    NFC_LEARN_LEARNING = 1,    // 学习中
-    NFC_LEARN_SUCCESS = 2,     // 学习成功
-    NFC_LEARN_TIMEOUT = 3,     // 学习超时
-    NFC_LEARN_DUPLICATE = 4,   // NFC重复学习（已存在）
+typedef enum {
+    NFC_LEARN_NOT_LEARN = 0, // 未学习
+    NFC_LEARN_LEARNING = 1,  // 学习中
+    NFC_LEARN_SUCCESS = 2,   // 学习成功
+    NFC_LEARN_TIMEOUT = 3,   // 学习超时
+    NFC_LEARN_DUPLICATE = 4, // NFC重复学习（已存在）
 } nfc_learn_status_e;
 
 // static char learned_cards[NFC_MENU_NUM_MAX][32] = {0};
@@ -51,7 +48,7 @@ static lv_obj_t *msgbox = NULL;
 static nfc_mode_e nfc_mode = NFC_MODE_NONE;
 static lv_timer_t *learn_poll_timer = NULL;
 
-static int delete_card_index_map[NFC_MAX_CARDS];  // 删除列表下标卡片index的映射
+static int delete_card_index_map[NFC_MAX_CARDS]; // 删除列表下标卡片index的映射
 
 static void nfc_update_delete_list_selection(void);
 static void nfc_close_delete_list(void);
@@ -61,27 +58,23 @@ static void nfc_msgbox_auto_close_cb(lv_timer_t *timer);
 // 返回上一级菜单
 static void nfc_view_deal_back(void)
 {
-    if (nfc_mode == NFC_MODE_DELETE_LIST)
-    {
+    if (nfc_mode == NFC_MODE_DELETE_LIST) {
         nfc_close_delete_list();
         return;
     }
 
-    if (nfc_mode == NFC_MODE_LEARNING)
-    {
+    if (nfc_mode == NFC_MODE_LEARNING) {
         // 学习模式下，BACK取消学习
-        if (learn_poll_timer)
-        {
+        if (learn_poll_timer) {
             lv_timer_delete(learn_poll_timer);
             learn_poll_timer = NULL;
         }
 
-        nfc_stop_cur();  // 停止学习
+        nfc_stop_cur(); // 停止学习
 
         nfc_mode = NFC_MODE_NONE;
 
-        if (learn_dialog)
-        {
+        if (learn_dialog) {
             lv_obj_delete(learn_dialog);
             learn_dialog = NULL;
         }
@@ -90,7 +83,7 @@ static void nfc_view_deal_back(void)
         return;
     }
 
-    if(!learn_dialog && !msgbox)  //确认删除可返回
+    if (!learn_dialog && !msgbox) //确认删除可返回
     {
         set_current_menu_level(MENU_LEVEL_1);
         // nfc_view_clean_state();
@@ -101,8 +94,7 @@ static void nfc_view_deal_back(void)
 // 上键处理
 static void nfc_view_deal_up(void)
 {
-    if (nfc_mode == NFC_MODE_DELETE_LIST && learned_count > 0)
-    {
+    if (nfc_mode == NFC_MODE_DELETE_LIST && learned_count > 0) {
         delete_list_focused = (delete_list_focused - 1 + learned_count) % learned_count;
         nfc_update_delete_list_selection();
         return;
@@ -121,8 +113,7 @@ static void nfc_view_deal_up(void)
 // 下键处理
 static void nfc_view_deal_down(void)
 {
-    if (nfc_mode == NFC_MODE_DELETE_LIST && learned_count > 0)
-    {
+    if (nfc_mode == NFC_MODE_DELETE_LIST && learned_count > 0) {
         delete_list_focused = (delete_list_focused + 1) % learned_count;
         nfc_update_delete_list_selection();
         return;
@@ -144,15 +135,13 @@ static void nfc_update_delete_list_selection(void)
     if (delete_list == NULL || learned_count == 0)
         return;
 
-    for (int i = 0; i < learned_count; i++)
-    {
+    for (int i = 0; i < learned_count; i++) {
         lv_obj_t *card_item = lv_obj_get_child(delete_list, i);
-        if (card_item)
-        {
-            if (i == delete_list_focused){
-                lv_obj_set_style_bg_image_src(card_item, LVGL_IMAGE_PATH(setting/setting_selected.png), 0);
-            }
-            else{
+        if (card_item) {
+            if (i == delete_list_focused) {
+                lv_obj_set_style_bg_image_src(card_item,
+                                              LVGL_IMAGE_PATH(setting / setting_selected.png), 0);
+            } else {
                 lv_obj_remove_local_style_prop(card_item, LV_STYLE_BG_IMAGE_SRC, 0);
             }
         }
@@ -169,11 +158,11 @@ static void nfc_close_delete_list(void)
     nfc_mode = NFC_MODE_NONE;
 
     // 恢复显示原有的nfc_list
-    if (page->nfc_list){
+    if (page->nfc_list) {
         lv_obj_remove_flag(page->nfc_list, LV_OBJ_FLAG_HIDDEN);
     }
 
-    if (delete_list){
+    if (delete_list) {
         lv_obj_delete(delete_list);
         delete_list = NULL;
     }
@@ -189,28 +178,25 @@ static void nfc_rebuild_delete_list(void)
 
     lv_obj_t *child = lv_obj_get_child(delete_list, delete_list_focused);
 
-    if (child)
-    {
+    if (child) {
         lv_obj_delete(child);
-        lv_obj_set_style_bg_image_src(lv_obj_get_child(delete_list, 0), LVGL_IMAGE_PATH(setting/setting_selected.png), 0);
+        lv_obj_set_style_bg_image_src(lv_obj_get_child(delete_list, 0),
+                                      LVGL_IMAGE_PATH(setting / setting_selected.png), 0);
 
         //高亮第一个选项
         delete_list_focused = 0;
     }
-
 }
 
 // 弹窗自动关闭回调
 static void nfc_msgbox_auto_close_cb(lv_timer_t *timer)
 {
-    if (msgbox)
-    {
+    if (msgbox) {
         lv_obj_delete(msgbox);
         msgbox = NULL;
     }
 
-    if (learn_dialog)
-    {
+    if (learn_dialog) {
         lv_obj_delete(learn_dialog);
         learn_dialog = NULL;
     }
@@ -223,33 +209,28 @@ static void nfc_learn_poll_cb(lv_timer_t *timer)
     uint8_t status = nfc_manage_get_nfc_learn_status();
     printf("[NFC] Learn poll status: %d\n", status);
 
-    if (status == NFC_LEARN_SUCCESS || status == NFC_LEARN_TIMEOUT || status == NFC_LEARN_DUPLICATE)
-    {
-        if (learn_poll_timer)
-        {
+    if (status == NFC_LEARN_SUCCESS || status == NFC_LEARN_TIMEOUT ||
+        status == NFC_LEARN_DUPLICATE) {
+        if (learn_poll_timer) {
             lv_timer_delete(learn_poll_timer);
             learn_poll_timer = NULL;
         }
 
-        lv_obj_t* box = lv_obj_get_child(learn_dialog, 0);
+        lv_obj_t *box = lv_obj_get_child(learn_dialog, 0);
 
-        if(NULL == box) return ;
+        if (NULL == box)
+            return;
 
-        if (status == NFC_LEARN_SUCCESS)
-        {
-            lv_msgbox_add_text(box, aic_get_translation(nfc_success));
+        if (status == NFC_LEARN_SUCCESS) {
+            lv_msgbox_add_text(box, hcn_get_translation(nfc_success));
             printf("[NFC] Learn success!\n");
-        }
-        else if (status == NFC_LEARN_TIMEOUT)
-        {
+        } else if (status == NFC_LEARN_TIMEOUT) {
 
-            lv_msgbox_add_text(box, aic_get_translation(nfc_timeout));
+            lv_msgbox_add_text(box, hcn_get_translation(nfc_timeout));
             printf("[NFC] Learn timeout!\n");
-        }
-        else if (status == NFC_LEARN_DUPLICATE)
-        {
+        } else if (status == NFC_LEARN_DUPLICATE) {
 
-            lv_msgbox_add_text(box, aic_get_translation(nfc_duplicate));
+            lv_msgbox_add_text(box, hcn_get_translation(nfc_duplicate));
             printf("[NFC] Learn duplicate!\n");
         }
 
@@ -269,11 +250,11 @@ static void nfc_view_deal_set(void)
     // VIEW_MEMBER_VALID(page, nfc_list);
 
     // 删除列表模式：SET删除选中卡片
-    if (nfc_mode == NFC_MODE_DELETE_LIST)
-    {
+    if (nfc_mode == NFC_MODE_DELETE_LIST) {
         // 使用映射获取卡片index
         int bsp_card_index = delete_card_index_map[delete_list_focused];
-        printf("[NFC] Delete card, list index: %d, bsp index: %d\n", delete_list_focused, bsp_card_index);
+        printf("[NFC] Delete card, list index: %d, bsp index: %d\n", delete_list_focused,
+               bsp_card_index);
 
         //删除卡片
         nfc_delete(bsp_card_index);
@@ -284,39 +265,32 @@ static void nfc_view_deal_set(void)
         // 删除成功后刷新列表
         //learned_count = nfc_manager_get_card_count();
         learned_count -= 1;
-        if (learned_count == 0)
-        {
+        if (learned_count == 0) {
             nfc_close_delete_list();
-        }
-        else
-        {
+        } else {
             nfc_rebuild_delete_list();
         }
         return;
     }
 
     // 学习中不允许其他SET操作
-    if (nfc_mode == NFC_MODE_LEARNING)
-    {
+    if (nfc_mode == NFC_MODE_LEARNING) {
         return;
     }
 
-    if (focused_index == NFC_MENU_LEARN)
-    {
+    if (focused_index == NFC_MENU_LEARN) {
         // 检查当前卡片数量是否已达最大值
-        if (nfc_manager_get_card_count() >= NFC_MAX_CARDS)
-        {
-            if (msgbox == NULL)
-            {
+        if (nfc_manager_get_card_count() >= NFC_MAX_CARDS) {
+            if (msgbox == NULL) {
                 msgbox = lv_obj_create(page->obj);
                 lv_obj_set_size(msgbox, 327, 155);
                 lv_obj_set_scrollbar_mode(msgbox, LV_SCROLLBAR_MODE_OFF);
                 lv_obj_set_pos(msgbox, 137, 90);
                 lv_obj_t *box = lv_msgbox_create(msgbox);
                 lv_msgbox_add_title(box, "NFC");
-                lv_msgbox_add_text(box, aic_get_translation(nfc_max_reached));
+                lv_msgbox_add_text(box, hcn_get_translation(nfc_max_reached));
                 lv_obj_set_size(box, 327, 155);
-                lv_obj_set_style_text_font(box, aic_get_multi_lang_font(16), LV_PART_MAIN);
+                lv_obj_set_style_text_font(box, hcn_get_multi_lang_font(16), LV_PART_MAIN);
                 lv_obj_set_pos(box, 0, 0);
                 // 2秒后自动关闭
                 lv_timer_create(nfc_msgbox_auto_close_cb, 2000, msgbox);
@@ -334,11 +308,11 @@ static void nfc_view_deal_set(void)
         lv_obj_set_size(box, 327, 155);
         lv_obj_set_pos(box, 0, 0);
 
-        lv_msgbox_add_title(box, aic_get_translation(nfc_learning));
-        lv_msgbox_add_text(box, aic_get_translation(nfc_put_card));
+        lv_msgbox_add_title(box, hcn_get_translation(nfc_learning));
+        lv_msgbox_add_text(box, hcn_get_translation(nfc_put_card));
 
         // 设置msgbox文字字体为c_default_16
-        lv_obj_set_style_text_font(box, aic_get_multi_lang_font(16), LV_PART_MAIN);
+        lv_obj_set_style_text_font(box, hcn_get_multi_lang_font(16), LV_PART_MAIN);
 
         //启动学习
         nfc_learn();
@@ -346,34 +320,28 @@ static void nfc_view_deal_set(void)
         learn_poll_timer = lv_timer_create(nfc_learn_poll_cb, 500, NULL);
 
         nfc_mode = NFC_MODE_LEARNING;
-    }
-    else if (focused_index == NFC_MENU_DELETE)
-    {
+    } else if (focused_index == NFC_MENU_DELETE) {
         //获取已学习卡片数量
         learned_count = nfc_manager_get_card_count();
 
-        if (learned_count == 0)
-        {
+        if (learned_count == 0) {
             // 无已学习卡片，显示提示弹窗
-            if (msgbox == NULL)
-            {
+            if (msgbox == NULL) {
                 msgbox = lv_obj_create(page->obj);
                 lv_obj_set_size(msgbox, 327, 155);
                 lv_obj_set_scrollbar_mode(msgbox, LV_SCROLLBAR_MODE_OFF);
                 lv_obj_set_pos(msgbox, 137, 90);
                 lv_obj_t *box = lv_msgbox_create(msgbox);
                 lv_msgbox_add_title(box, "NFC");
-                lv_msgbox_add_text(box, aic_get_translation(nfc_no_card));
+                lv_msgbox_add_text(box, hcn_get_translation(nfc_no_card));
                 lv_obj_set_size(box, 327, 155);
-                lv_obj_set_style_text_font(box, aic_get_multi_lang_font(16), LV_PART_MAIN);
-                lv_obj_set_style_text_font(box, aic_get_multi_lang_font(16), LV_PART_MAIN);
+                lv_obj_set_style_text_font(box, hcn_get_multi_lang_font(16), LV_PART_MAIN);
+                lv_obj_set_style_text_font(box, hcn_get_multi_lang_font(16), LV_PART_MAIN);
                 lv_obj_set_pos(box, 0, 0);
                 // 2秒后自动关闭
                 lv_timer_create(nfc_msgbox_auto_close_cb, 2000, msgbox);
             }
-        }
-        else
-        {
+        } else {
             // 显示删除列表
             nfc_mode = NFC_MODE_DELETE_LIST;
 
@@ -398,22 +366,17 @@ static void nfc_view_deal_set(void)
             // 添加卡片选项 - 使用BSP接口获取有效卡片
             int valid_count = 0;
 
-            for (int i = 0; i < NFC_MAX_CARDS; i++)
-            {
-                if (nfc_manage_get_card_valid(i) == 0)
-                {
-                    delete_card_index_map[valid_count] = i;  // 记录映射
+            for (int i = 0; i < NFC_MAX_CARDS; i++) {
+                if (nfc_manage_get_card_valid(i) == 0) {
+                    delete_card_index_map[valid_count] = i; // 记录映射
 
                     uint8_t uid[10] = {0};
                     uint8_t uid_len = 0;
                     char card_name[32] = {0};
 
-                    if (nfc_manager_get_card_uid(i, uid, &uid_len) == 0)
-                    {
+                    if (nfc_manager_get_card_uid(i, uid, &uid_len) == 0) {
                         snprintf(card_name, 32, "NFC_%02X%02X", uid[0], uid[1]);
-                    }
-                    else
-                    {
+                    } else {
                         snprintf(card_name, 32, "NFC_%d", i + 1);
                     }
 
@@ -422,7 +385,8 @@ static void nfc_view_deal_set(void)
                     lv_obj_set_style_text_color(label, lv_color_hex(0xFFFFFF), 0);
                     lv_obj_set_size(label, DIALOG_WIDTH, 43);
                     lv_obj_set_style_bg_opa(label, 0, 0);
-                    lv_obj_set_style_text_font(label, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+                    lv_obj_set_style_text_font(label, hcn_get_multi_lang_font(16),
+                                               LV_PART_MAIN | LV_STATE_DEFAULT);
                     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
                     lv_obj_set_style_pad_top(label, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
                     lv_obj_center(label);
@@ -459,8 +423,7 @@ void nfc_view_init(void)
 void on_nfc_view_deal_short_key(click_e key)
 {
     printf("on_nfc_view_deal_short_key = %d\n", key);
-    if (key < sizeof(short_click) / sizeof(short_click_deal) && short_click[key])
-    {
+    if (key < sizeof(short_click) / sizeof(short_click_deal) && short_click[key]) {
         short_click[key]();
     }
 }
@@ -474,15 +437,12 @@ void nfc_view_set_focused_item(int index)
     if (count == 0 || index >= count)
         return;
 
-    for (int i = 0; i < count; i++)
-    {
+    for (int i = 0; i < count; i++) {
         lv_obj_t *child = lv_obj_get_child(page->nfc_list, i);
-        if (i == index)
-        {
-            lv_obj_set_style_bg_image_src(child, LVGL_IMAGE_PATH(setting/setting_selected.png), 0);
-        }
-        else
-        {
+        if (i == index) {
+            lv_obj_set_style_bg_image_src(child, LVGL_IMAGE_PATH(setting / setting_selected.png),
+                                          0);
+        } else {
             lv_obj_remove_local_style_prop(child, LV_STYLE_BG_IMAGE_SRC, 0);
         }
     }
@@ -495,14 +455,12 @@ void nfc_view_clean_state(void)
 {
     nfc_mode = NFC_MODE_NONE;
 
-    if (learn_dialog)
-    {
+    if (learn_dialog) {
         lv_obj_delete(learn_dialog);
         learn_dialog = NULL;
     }
 
-    if (delete_list)
-    {
+    if (delete_list) {
         lv_obj_delete(delete_list);
         delete_list = NULL;
     }
@@ -510,11 +468,9 @@ void nfc_view_clean_state(void)
     setting_page_t *page = setting_page_get(&ui_manager);
 
     int count = lv_obj_get_child_count(page->nfc_list);
-    for (int i = 0; i < count; i++)
-    {
+    for (int i = 0; i < count; i++) {
         lv_obj_t *child = lv_obj_get_child(page->nfc_list, i);
-        if (child)
-        {
+        if (child) {
             lv_obj_remove_local_style_prop(child, LV_STYLE_BG_IMAGE_SRC, 0);
         }
     }

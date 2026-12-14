@@ -3,10 +3,12 @@
 #endif
 
 #include "bt_app.h"
+#include <events/vs_events.h>
 
 #include "bt_a2dp.h"
 #include "bt_avrcp.h"
 #include "bt_core.h"
+#include "bt_event_queue.h"
 #include "bt_gap.h"
 #include "bt_hfp.h"
 #include "bt_pbap.h"
@@ -17,6 +19,57 @@
 #include <stdint.h>
 #include <string.h>
 #include <time.h>
+#include <stdlib.h>
+
+static pthread_mutex_t cover_mutex = PTHREAD_MUTEX_INITIALIZER;
+static unsigned char *cover_data;
+static size_t cover_size;
+static unsigned cover_revision;
+
+void bt_app_media_cover_update(const unsigned char *data, size_t size)
+{
+    if (size > 4u * 1024u * 1024u || (size != 0 && data == NULL))
+        size = 0;
+    pthread_mutex_lock(&cover_mutex);
+    if (size == cover_size && (size == 0 || memcmp(data, cover_data, size) == 0)) {
+        pthread_mutex_unlock(&cover_mutex);
+        return;
+    }
+    unsigned char *copy = size != 0 ? malloc(size) : NULL;
+    if (size != 0 && copy == NULL) {
+        pthread_mutex_unlock(&cover_mutex);
+        return;
+    }
+    if (size != 0)
+        memcpy(copy, data, size);
+    free(cover_data);
+    cover_data = copy;
+    cover_size = size;
+    cover_revision++;
+    pthread_mutex_unlock(&cover_mutex);
+}
+unsigned bt_app_media_cover_revision(void)
+{
+    pthread_mutex_lock(&cover_mutex);
+    unsigned revision = cover_revision;
+    pthread_mutex_unlock(&cover_mutex);
+    return revision;
+}
+size_t bt_app_media_cover_copy(unsigned revision, unsigned char **data)
+{
+    *data = NULL;
+    pthread_mutex_lock(&cover_mutex);
+    size_t size = revision == cover_revision ? cover_size : 0;
+    if (size != 0) {
+        *data = malloc(size);
+        if (*data != NULL)
+            memcpy(*data, cover_data, size);
+        else
+            size = 0;
+    }
+    pthread_mutex_unlock(&cover_mutex);
+    return size;
+}
 
 #define BT_APP_CONFIG_PATH_LEN 260U
 #define BT_APP_RETRY_INTERVAL_MS 5000U
@@ -74,9 +127,12 @@ static void set_init_state(BtAppInitState state)
 {
     pthread_mutex_lock(&s_init_mutex);
     s_init_state = state;
-    s_next_retry_ms = state == BT_APP_INIT_FAILED ?
-                      monotonic_time_ms() + BT_APP_RETRY_INTERVAL_MS : 0U;
+    s_next_retry_ms =
+        state == BT_APP_INIT_FAILED ? monotonic_time_ms() + BT_APP_RETRY_INTERVAL_MS : 0U;
     pthread_mutex_unlock(&s_init_mutex);
+    vs_events_raise(VS_EVENT_BLUETOOTH);
+    if (state == BT_APP_INIT_FAILED)
+        vs_events_schedule(VS_EVENT_BLUETOOTH, BT_APP_RETRY_INTERVAL_MS);
 }
 
 static void set_core_initialized(bool initialized)
@@ -185,6 +241,10 @@ int bt_app_init(const BtAppConfig *config)
     return bt_app_init_worker(config);
 }
 
+/*
+ * 先在初始化锁内认领状态，再启动分离线程，避免 UI 多次进入页面重复创建 SDK。
+ * 配置路径存入模块缓冲区，不引用调用方栈内的 config_path。
+ */
 void bt_app_init_async(const BtAppConfig *config)
 {
     pthread_t thread;
@@ -230,6 +290,7 @@ void bt_app_deinit(void)
         return;
     }
 
+    bt_app_media_cover_update(NULL, 0);
     if (state == BT_APP_INIT_READY) {
         bt_a2dp_deinit();
         bt_avrcp_deinit();
@@ -270,6 +331,8 @@ void bt_app_poll(void)
         bt_app_init_async(NULL);
         return;
     }
+    if (state == BT_APP_INIT_FAILED && next_retry_ms > now_ms)
+        vs_events_schedule(VS_EVENT_BLUETOOTH, (uint32_t)(next_retry_ms - now_ms));
     if (!core_initialized) {
         return;
     }
@@ -291,6 +354,9 @@ void bt_app_poll(void)
             s_scan_after_power_on = false;
             s_scan_after_power_on_deadline_ms = 0U;
             bt_core_notify_status("Bluetooth power on timeout");
+        } else if (s_scan_after_power_on_deadline_ms > now_ms) {
+            vs_events_schedule(VS_EVENT_BLUETOOTH,
+                               (uint32_t)(s_scan_after_power_on_deadline_ms - now_ms));
         }
     }
     if (bt_core_pending_auto_connect(auto_connect_address, sizeof(auto_connect_address))) {
@@ -341,6 +407,7 @@ void bt_app_start_scan(void)
     if (!snapshot.power_on) {
         s_scan_after_power_on = true;
         s_scan_after_power_on_deadline_ms = monotonic_time_ms() + BT_APP_SCAN_POWER_TIMEOUT_MS;
+        vs_events_schedule(VS_EVENT_BLUETOOTH, BT_APP_SCAN_POWER_TIMEOUT_MS);
         bt_core_notify_status("Bluetooth power off; powering on...");
         bt_gap_set_power(true);
         return;
@@ -513,6 +580,16 @@ void bt_app_filter_call_records(BtCallRecordType type)
     bt_core_filter_call_records(type);
 }
 
+void bt_app_music_play(void)
+{
+    BtAppSnapshot snapshot;
+    if (!bt_app_ready())
+        return;
+    bt_core_get_snapshot(&snapshot);
+    if (snapshot.media_connected)
+        bt_avrcp_play_pause(false);
+}
+
 void bt_app_music_play_pause(void)
 {
     BtAppSnapshot snapshot;
@@ -582,4 +659,13 @@ void bt_app_set_pairing_pin(const char *pin)
     if (bt_platform_set_pairing_pin(pin) != 0) {
         bt_core_notify_status("Set Bluetooth PIN failed");
     }
+}
+
+void bt_app_media_lyrics_changed(const char *lyrics)
+{
+    BtEvent event;
+    memset(&event, 0, sizeof(event));
+    event.type = BT_EVENT_MEDIA_LYRICS;
+    bt_copy_string(event.media_lyrics, sizeof(event.media_lyrics), lyrics != NULL ? lyrics : "");
+    (void)bt_event_post(&event);
 }

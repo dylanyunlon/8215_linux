@@ -11,6 +11,7 @@
 #include "radio_view.h"
 #include "definition.h"
 #include "vehicle_services.h"
+#include "ui_layout_radio.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -25,6 +26,18 @@ static int s_highlight = -1;
 
 /* 上次刷新的波段值：只在波段变化/异常时打一行日志，便于定位"波段文案不对"这类问题 */
 static int s_last_band = -1;
+
+#define RADIO_MEMBER_VALID(page, member, type)                                                     \
+    lv_obj_t *member = ui_layout_radio_active() ? ui_layout_radio_widget(#member, (type))          \
+                                                : ((page) != NULL ? (page)->member : NULL);        \
+    if (member == NULL)                                                                            \
+    return
+
+void radio_view_select_preset(int index)
+{
+    if (s_preset_cb != NULL)
+        s_preset_cb(index);
+}
 
 void radio_view_set_preset_cb(radio_view_preset_cb_t cb)
 {
@@ -68,7 +81,7 @@ static void on_preset_clicked(lv_event_t *e)
 void radio_view_refresh_title(void)
 {
     radio_page_t *page = radio_page_get(&ui_manager);
-    VIEW_MEMBER_VALID(page, title);
+    RADIO_MEMBER_VALID(page, title, UI_LAYOUT_TYPE_LABEL);
 
     lv_label_set_text(title, "Radio");
 }
@@ -78,11 +91,13 @@ void radio_view_refresh_level(int level)
     char text[16];
     radio_page_t *page = radio_page_get(&ui_manager);
 
-    VIEW_MEMBER_VALID(page, level_bar);
-    VIEW_MEMBER_VALID(page, level_value);
+    RADIO_MEMBER_VALID(page, level_bar, UI_LAYOUT_TYPE_BAR);
+    RADIO_MEMBER_VALID(page, level_value, UI_LAYOUT_TYPE_LABEL);
 
-    if (level < 0)  level = 0;
-    if (level > 15) level = 15;
+    if (level < 0)
+        level = 0;
+    if (level > 15)
+        level = 15;
 
     lv_bar_set_value(level_bar, level * 100 / 15, LV_ANIM_OFF);
     snprintf(text, sizeof(text), "%d/15", level);
@@ -92,7 +107,7 @@ void radio_view_refresh_level(int level)
 void radio_view_refresh_scan(bool scanning)
 {
     radio_page_t *page = radio_page_get(&ui_manager);
-    VIEW_MEMBER_VALID(page, scan_state);
+    RADIO_MEMBER_VALID(page, scan_state, UI_LAYOUT_TYPE_LABEL);
 
     lv_label_set_text(scan_state, scanning ? "SCANNING" : "STANDBY");
     set_text_color(scan_state, scanning ? RADIO_COLOR_ON : RADIO_COLOR_DIM);
@@ -101,7 +116,7 @@ void radio_view_refresh_scan(bool scanning)
 void radio_view_refresh_stereo(bool on)
 {
     radio_page_t *page = radio_page_get(&ui_manager);
-    VIEW_MEMBER_VALID(page, stereo);
+    RADIO_MEMBER_VALID(page, stereo, UI_LAYOUT_TYPE_LABEL);
 
     lv_label_set_text(stereo, on ? "ST" : "MONO");
     set_text_color(stereo, on ? RADIO_COLOR_ON : RADIO_COLOR_DIM);
@@ -111,9 +126,9 @@ void radio_view_refresh_rds(int rds_state)
 {
     radio_page_t *page = radio_page_get(&ui_manager);
 
-    VIEW_MEMBER_VALID(page, rds);
-    VIEW_MEMBER_VALID(page, tp);
-    VIEW_MEMBER_VALID(page, ta);
+    RADIO_MEMBER_VALID(page, rds, UI_LAYOUT_TYPE_LABEL);
+    RADIO_MEMBER_VALID(page, tp, UI_LAYOUT_TYPE_LABEL);
+    RADIO_MEMBER_VALID(page, ta, UI_LAYOUT_TYPE_LABEL);
 
     lv_label_set_text(rds, (rds_state & VS_RADIO_ICON_RDS) ? "RDS" : "--");
     set_text_color(rds, (rds_state & VS_RADIO_ICON_RDS) ? RADIO_COLOR_ON : RADIO_COLOR_DIM);
@@ -130,7 +145,7 @@ void radio_view_refresh_rds(int rds_state)
 void radio_view_refresh_station_no(int no)
 {
     radio_page_t *page = radio_page_get(&ui_manager);
-    VIEW_MEMBER_VALID(page, station_no);
+    RADIO_MEMBER_VALID(page, station_no, UI_LAYOUT_TYPE_LABEL);
 
     if (no > 0) {
         lv_label_set_text_fmt(station_no, "%d", no);
@@ -142,7 +157,7 @@ void radio_view_refresh_station_no(int no)
 void radio_view_refresh_ps(const char *ps_text)
 {
     radio_page_t *page = radio_page_get(&ui_manager);
-    VIEW_MEMBER_VALID(page, ps);
+    RADIO_MEMBER_VALID(page, ps, UI_LAYOUT_TYPE_LABEL);
 
     lv_label_set_text(ps, (ps_text != NULL && ps_text[0]) ? ps_text : "--");
 }
@@ -150,7 +165,7 @@ void radio_view_refresh_ps(const char *ps_text)
 void radio_view_refresh_rt(const char *rt_text)
 {
     radio_page_t *page = radio_page_get(&ui_manager);
-    VIEW_MEMBER_VALID(page, rt);
+    RADIO_MEMBER_VALID(page, rt, UI_LAYOUT_TYPE_LABEL);
 
     lv_label_set_text(rt, (rt_text != NULL && rt_text[0]) ? rt_text : " ");
 }
@@ -163,7 +178,7 @@ void radio_view_refresh_rt(const char *rt_text)
  * AM-81(低字节 80) 这种读不通的文案。非法值一律显示 "--" 并把原始值打进日志。 */
 static bool band_is_valid(int band)
 {
-    int type  = VS_RADIO_BAND_TYPE(band);
+    int type = VS_RADIO_BAND_TYPE(band);
     int index = VS_RADIO_BAND_INDEX(band);
 
     if (type == 0) {
@@ -178,7 +193,7 @@ static bool band_is_valid(int band)
 void radio_view_refresh_band(int band)
 {
     radio_page_t *page = radio_page_get(&ui_manager);
-    VIEW_MEMBER_VALID(page, band_lab);
+    RADIO_MEMBER_VALID(page, band_lab, UI_LAYOUT_TYPE_LABEL);
 
     if (!band_is_valid(band)) {
         if (band != s_last_band) {
@@ -196,8 +211,7 @@ void radio_view_refresh_band(int band)
                     VS_RADIO_BAND_IS_FM(band) ? "FM" : "AM", VS_RADIO_BAND_INDEX(band) + 1);
     }
 
-    lv_label_set_text_fmt(band_lab, "%s-%d",
-                          VS_RADIO_BAND_IS_FM(band) ? "FM" : "AM",
+    lv_label_set_text_fmt(band_lab, "%s-%d", VS_RADIO_BAND_IS_FM(band) ? "FM" : "AM",
                           VS_RADIO_BAND_INDEX(band) + 1);
 }
 
@@ -207,8 +221,8 @@ void radio_view_refresh_freq(int freq_khz)
     const char *unit_text = NULL;
     radio_page_t *page = radio_page_get(&ui_manager);
 
-    VIEW_MEMBER_VALID(page, freq);
-    VIEW_MEMBER_VALID(page, unit);
+    RADIO_MEMBER_VALID(page, freq, UI_LAYOUT_TYPE_LABEL);
+    RADIO_MEMBER_VALID(page, unit, UI_LAYOUT_TYPE_LABEL);
 
     format_freq(freq_khz, text, sizeof(text), &unit_text);
     lv_label_set_text(freq, text);
@@ -220,7 +234,7 @@ void radio_view_refresh_freq(int freq_khz)
 void radio_view_refresh_mute(bool mute)
 {
     radio_page_t *page = radio_page_get(&ui_manager);
-    VIEW_MEMBER_VALID(page, mute_lab);
+    RADIO_MEMBER_VALID(page, mute_lab, UI_LAYOUT_TYPE_LABEL);
 
     lv_label_set_text(mute_lab, mute ? "MUTE:ON" : "MUTE:OFF");
     set_text_color(mute_lab, mute ? RADIO_COLOR_ON : RADIO_COLOR_TEXT);
@@ -229,7 +243,7 @@ void radio_view_refresh_mute(bool mute)
 void radio_view_refresh_local(bool local)
 {
     radio_page_t *page = radio_page_get(&ui_manager);
-    VIEW_MEMBER_VALID(page, local_lab);
+    RADIO_MEMBER_VALID(page, local_lab, UI_LAYOUT_TYPE_LABEL);
 
     lv_label_set_text(local_lab, local ? "LOCAL" : "DX");
     set_text_color(local_lab, local ? RADIO_COLOR_ON : RADIO_COLOR_TEXT);
@@ -239,12 +253,16 @@ void radio_view_refresh_local(bool local)
 
 void radio_view_rebuild_presets(const int *freqs, int n)
 {
+    if (ui_layout_radio_active()) {
+        ui_layout_radio_presets(freqs, n);
+        return;
+    }
     int i;
     radio_page_t *page = radio_page_get(&ui_manager);
-    VIEW_MEMBER_VALID(page, preset_cont);
+    RADIO_MEMBER_VALID(page, preset_cont, UI_LAYOUT_TYPE_CONTAINER);
 
     lv_obj_clean(preset_cont);
-    s_highlight = -1;   /* 列表重建，下次刷新重新滚一次 */
+    s_highlight = -1; /* 列表重建，下次刷新重新滚一次 */
 
     if (freqs == NULL || n <= 0) {
         return;
@@ -270,18 +288,23 @@ void radio_view_rebuild_presets(const int *freqs, int n)
         format_freq(freqs[i], text, sizeof(text), &unit_text);
         lv_label_set_text_fmt(lab, "%d %s", i + 1, text);
         lv_obj_center(lab);
-        lv_obj_set_style_text_font(lab, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+        lv_obj_set_style_text_font(lab, hcn_get_multi_lang_font(16),
+                                   LV_PART_MAIN | LV_STATE_DEFAULT);
     }
 }
 
 void radio_view_highlight_preset(int index)
 {
+    if (ui_layout_radio_active()) {
+        ui_layout_radio_highlight(index);
+        return;
+    }
     uint32_t i;
     uint32_t n;
-    bool moved = (index != s_highlight);   /* 高亮变化才滚，别打断用户手动滑动 */
+    bool moved = (index != s_highlight); /* 高亮变化才滚，别打断用户手动滑动 */
     lv_obj_t *page_obj = NULL;
     radio_page_t *page = radio_page_get(&ui_manager);
-    VIEW_MEMBER_VALID(page, preset_cont);
+    RADIO_MEMBER_VALID(page, preset_cont, UI_LAYOUT_TYPE_CONTAINER);
 
     s_highlight = index;
     n = lv_obj_get_child_count(preset_cont);
@@ -289,7 +312,8 @@ void radio_view_highlight_preset(int index)
         lv_obj_t *btn = lv_obj_get_child(preset_cont, (int32_t)i);
 
         if ((int)i == index) {
-            lv_obj_set_style_bg_color(btn, lv_color_hex(RADIO_COLOR_ACTIVE), LV_PART_MAIN | LV_STATE_DEFAULT);
+            lv_obj_set_style_bg_color(btn, lv_color_hex(RADIO_COLOR_ACTIVE),
+                                      LV_PART_MAIN | LV_STATE_DEFAULT);
             page_obj = btn;
         } else {
             lv_obj_remove_local_style_prop(btn, LV_STYLE_BG_COLOR, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -301,10 +325,12 @@ void radio_view_highlight_preset(int index)
      * 只在下标变化时翻，别打断用户手动滑动。 */
     if (page_obj != NULL && moved) {
         int page_n = (int)RADIO_PRESET_PAGE_N((int)n);
-        int pg     = index / RADIO_PRESET_VISIBLE;
+        int pg = index / RADIO_PRESET_VISIBLE;
 
-        if (pg < 0) pg = 0;
-        if (pg > page_n - 1) pg = page_n - 1;
+        if (pg < 0)
+            pg = 0;
+        if (pg > page_n - 1)
+            pg = page_n - 1;
 
         lv_obj_scroll_to_x(preset_cont, pg * RADIO_PRESET_PAGE_STEP, LV_ANIM_ON);
         lv_log("[RADIO-UI] preset highlight -> #%d (page %d/%d)\n", index + 1, pg + 1, page_n);

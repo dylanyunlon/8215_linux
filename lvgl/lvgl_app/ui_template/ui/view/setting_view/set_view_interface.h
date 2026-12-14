@@ -7,8 +7,8 @@
 #include "bt_connect.h"
 #include "language.h"
 #include "unit.h"
-#include "display.h" 
-#include "brightness.h" 
+#include "display.h"
+#include "brightness.h"
 #include "device.h"
 
 #endif

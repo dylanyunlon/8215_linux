@@ -15,9 +15,9 @@
 #include <string.h>
 
 /*=================== CONSTANTS ===================*/
-#define MAX_APPS         32
-#define MAX_STACK_DEPTH  32
-#define MAX_FOCUS_CBS    8
+#define MAX_APPS 32
+#define MAX_STACK_DEPTH 32
+#define MAX_FOCUS_CBS 8
 
 /*=================== INTERNAL TYPES ===================*/
 typedef struct {
@@ -51,7 +51,7 @@ static videofocus_manager_t g_vm = {0};
 
 /*=================== INTERNAL HELPERS ===================*/
 
-static app_reg_t* find_app_by_id(app_id_t app_id)
+static app_reg_t *find_app_by_id(app_id_t app_id)
 {
     for (int i = 0; i < g_vm.app_count; i++) {
         if (g_vm.apps[i].app_id == app_id) {
@@ -71,7 +71,7 @@ static int find_in_stack(app_id_t app_id)
     return -1;
 }
 
-static app_reg_t* get_current_app_reg(void)
+static app_reg_t *get_current_app_reg(void)
 {
     if (g_vm.stack_size == 0) {
         return NULL;
@@ -119,7 +119,7 @@ static int ensure_app_initialized(app_reg_t *app)
 
 static void destroy_app_resources(app_reg_t *app)
 {
-    
+
     if (!app || !app->initialized) {
         VIDEO_LOGW("destory app is null or not initialized");
         return;
@@ -262,8 +262,8 @@ int videofocusmanager_register_app(const app_desc_t *desc)
     reg->initialized = false;
     g_vm.app_count++;
 
-    VIDEO_LOGI("Registered APP: %s(id=%d, pri=%s)",
-               desc->name, (int)desc->app_id, app_priority_to_str(desc->priority));
+    VIDEO_LOGI("Registered APP: %s(id=%d, pri=%s)", desc->name, (int)desc->app_id,
+               app_priority_to_str(desc->priority));
     return APP_OK;
 }
 
@@ -282,10 +282,8 @@ int videofocusmanager_set_app_priority(app_id_t app_id, app_priority_t priority)
         return APP_ERR_PARAM;
     }
 
-    VIDEO_LOGI("APP %s(id=%d) priority: %s -> %s",
-               reg->name, (int)app_id,
-               app_priority_to_str(reg->priority),
-               app_priority_to_str(priority));
+    VIDEO_LOGI("APP %s(id=%d) priority: %s -> %s", reg->name, (int)app_id,
+               app_priority_to_str(reg->priority), app_priority_to_str(priority));
     reg->priority = priority;
     return APP_OK;
 }
@@ -319,11 +317,10 @@ int videofocusmanager_open_app(app_id_t app_id)
         return APP_OK;
     }
 
-    if (current && current->priority != APP_PRIORITY_SYSTEM &&
-        app->priority < current->priority) {
-        VIDEO_LOGW("[PRIORITY] Reject: %s(id=%d, pri=%s) < current=%s(id=%d, pri=%s)",
-                   app->name, (int)app->app_id, app_priority_to_str(app->priority),
-                   current->name, (int)current->app_id, app_priority_to_str(current->priority));
+    if (current && current->priority != APP_PRIORITY_SYSTEM && app->priority < current->priority) {
+        VIDEO_LOGW("[PRIORITY] Reject: %s(id=%d, pri=%s) < current=%s(id=%d, pri=%s)", app->name,
+                   (int)app->app_id, app_priority_to_str(app->priority), current->name,
+                   (int)current->app_id, app_priority_to_str(current->priority));
         return APP_ERR_BUSY;
     }
 
@@ -348,8 +345,7 @@ int videofocusmanager_open_app(app_id_t app_id)
     load_app_screen(app);
     notify_focus_change(app_id, true);
 
-    VIDEO_LOGI("Opened %s(id=%d, pri=%s), stack_size=%d",
-               app->name, (int)app->app_id,
+    VIDEO_LOGI("Opened %s(id=%d, pri=%s), stack_size=%d", app->name, (int)app->app_id,
                app_priority_to_str(app->priority), g_vm.stack_size);
     return APP_OK;
 }
@@ -388,8 +384,8 @@ int videofocusmanager_close_current_app(void)
         notify_focus_change(restored_app->app_id, true);
     }
 
-    VIDEO_LOGI("Closed current app: %s(id=%d), stack_size=%d",
-               closing_app->name, (int)closing_id, g_vm.stack_size);
+    VIDEO_LOGI("Closed current app: %s(id=%d), stack_size=%d", closing_app->name, (int)closing_id,
+               g_vm.stack_size);
     return APP_OK;
 }
 
@@ -440,8 +436,7 @@ int videofocusmanager_close_app(app_id_t app_id)
         }
     }
 
-    VIDEO_LOGI("Closed %s(id=%d), stack_size=%d",
-               app->name, (int)app_id, g_vm.stack_size);
+    VIDEO_LOGI("Closed %s(id=%d), stack_size=%d", app->name, (int)app_id, g_vm.stack_size);
     return APP_OK;
 }
 
@@ -519,7 +514,8 @@ bool videofocusmanager_is_in_stack(app_id_t app_id)
     return find_in_stack(app_id) >= 0;
 }
 
-void videofocusmanager_register_focus_callback(app_id_t app_id, app_focus_change_cb_t cb, void *user_data)
+void videofocusmanager_register_focus_callback(app_id_t app_id, app_focus_change_cb_t cb,
+                                               void *user_data)
 {
     if (!g_vm.initialized) {
         VIDEO_LOGE("Not initialized");
@@ -549,8 +545,8 @@ void videofocusmanager_register_focus_callback(app_id_t app_id, app_focus_change
     g_vm.focus_cbs[g_vm.focus_cb_count].user_data = user_data;
     g_vm.focus_cb_count++;
 
-    VIDEO_LOGD("Registered focus callback for app_id=%d, total=%d",
-               (int)app_id, g_vm.focus_cb_count);
+    VIDEO_LOGD("Registered focus callback for app_id=%d, total=%d", (int)app_id,
+               g_vm.focus_cb_count);
 }
 
 void videofocusmanager_unregister_focus_callback(app_id_t app_id)
@@ -568,7 +564,8 @@ void videofocusmanager_unregister_focus_callback(app_id_t app_id)
                 g_vm.focus_cbs[j] = g_vm.focus_cbs[j + 1];
             }
             g_vm.focus_cb_count--;
-            memset(&g_vm.focus_cbs[g_vm.focus_cb_count], 0, sizeof(g_vm.focus_cbs[g_vm.focus_cb_count]));
+            memset(&g_vm.focus_cbs[g_vm.focus_cb_count], 0,
+                   sizeof(g_vm.focus_cbs[g_vm.focus_cb_count]));
             return;
         }
     }
@@ -590,11 +587,9 @@ void videofocusmanager_dump(void)
     for (int i = 0; i < g_vm.stack_size; i++) {
         app_reg_t *app = find_app_by_id(g_vm.stack[i]);
         if (app) {
-            printf("  [%d] %s(id=%d, pri=%s, screen=%p, init=%d)%s\n",
-                   i, app->name, (int)app->app_id,
-                   app_priority_to_str(app->priority),
-                   (void *)app->screen, (int)app->initialized,
-                   (i == g_vm.stack_size - 1) ? " [TOP]" : "");
+            printf("  [%d] %s(id=%d, pri=%s, screen=%p, init=%d)%s\n", i, app->name,
+                   (int)app->app_id, app_priority_to_str(app->priority), (void *)app->screen,
+                   (int)app->initialized, (i == g_vm.stack_size - 1) ? " [TOP]" : "");
         } else {
             printf("  [%d] id=%d (NOT REGISTERED)\n", i, (int)g_vm.stack[i]);
         }
@@ -602,9 +597,8 @@ void videofocusmanager_dump(void)
 
     printf("Registered APPs (%d):\n", g_vm.app_count);
     for (int i = 0; i < g_vm.app_count; i++) {
-        printf("  %s(id=%d, pri=%s, screen=%p, init=%d)\n",
-               g_vm.apps[i].name, (int)g_vm.apps[i].app_id,
-               app_priority_to_str(g_vm.apps[i].priority),
+        printf("  %s(id=%d, pri=%s, screen=%p, init=%d)\n", g_vm.apps[i].name,
+               (int)g_vm.apps[i].app_id, app_priority_to_str(g_vm.apps[i].priority),
                (void *)g_vm.apps[i].screen, (int)g_vm.apps[i].initialized);
     }
 

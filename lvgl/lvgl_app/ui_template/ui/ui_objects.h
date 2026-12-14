@@ -14,7 +14,7 @@ extern "C" {
 
 #include "lvgl.h"
 #include "lv_conf_custom.h"
-#include "aic_lang.h"
+#include "hcn_lang.h"
 
 #define DEVICE_SN ((const char*)"HCNBB001XXXZN")
 

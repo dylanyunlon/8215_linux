@@ -147,6 +147,10 @@ typedef enum {
     ///<  NFC card learn status
     VEH_NFC_CARD_LEARN_STATUS, ///< 0:unlearned 1:learning 2:learned 3:learning timeout 4:nfc card already learned
     
+    VEH_NET_4G_SIGNAL,         ///< 4G signal bars 0-4
+
+    VEH_LIGHT_PARKING,         ///< PC 替身驻车灯；设备枚举使用中间件原始头。
+
     VEH_DATA_END,
 } veh_data_e;
 

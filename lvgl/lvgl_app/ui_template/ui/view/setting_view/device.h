@@ -2,11 +2,11 @@
 #define DEVICE__H_
 
 #include "ui_init.h"
-#include "aic_ui.h"
+#include "hcn_ui.h"
 
-void refresh_sn(const char* str) ;
+void refresh_sn(const char *str);
 
-void refresh_ver(const char* str) ;
+void refresh_ver(const char *str);
 
 void device_init(void);
 // void refresh_mcu(const char* str) ;

@@ -32,7 +32,7 @@ void ui_style_init(lv_style_t *style)
 
 /*
  * LV_USE_FREETYPE=0 时本函数返回 NULL：不引 FreeType 源码、不链 freetype。
- * 调用方（ui/aic_lang.c）会回退到 ui/font/ 的 C 数组字体，中文照常显示。
+ * 调用方（ui/hcn_lang.c）会回退到 ui/font/ 的 C 数组字体，中文照常显示。
  * TTF 需要 LV_USE_FREETYPE=1 并提供 FreeType 源码。
  */
 lv_font_t *ui_font_init(char *path, int size) {

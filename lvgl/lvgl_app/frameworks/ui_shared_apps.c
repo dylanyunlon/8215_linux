@@ -5,71 +5,101 @@
 
 #include "ui_shared_apps.h"
 #include "displayfocusmanager.h"
+#include "ui_variant.h"
+#include "ui_layout_page.h"
+#include <string.h>
 
 #ifdef HCN_APP_HAVE_BT
-#include "bt_app.h"
-#include "frameworks/bt_focus_adapter.h"
+#include <bluetooth/vs_bt.h>
+#include "mvvm/viewmodel/call_viewmodel.h"
+#include "port/bt_focus_adapter.h"
 #include "screens/ui_Bluetooth.h"
 #endif
 
 #ifdef LVGL_BUILD_CARPLAY
-#include "carplayapp_if.h"
+#include <projection/vs_projection.h>
 #include "carplayapp_ui.h"
 #include "carplaysetting_ui.h"
 #endif
 
-#ifdef HCN_APP_HAVE_MUSIC
-#include "music_logic.h"
-#include "frameworks/music_focus.h"
-#include "screens/ui_Music.h"
-#include <stdio.h>
-#endif
-
 #ifdef HCN_APP_HAVE_BT
-static void shared_bt_enter_main_page(void *user_data)
+
+static ui_layout_page_t s_call_popup;
+static bool s_shared_initialized;
+
+static void shared_call_action(void *user, const char *page, const char *action,
+                               lv_event_code_t event, lv_obj_t *widget)
 {
-    (void)user_data;
-    displayfocusmanager_open_app(APP_BLUETOOTH);
+    (void)user;
+    (void)page;
+    (void)widget;
+    if (event != LV_EVENT_CLICKED)
+        return;
+    if (strcmp(action, "accept") == 0)
+        (void)call_viewmodel_accept();
+    else if (strcmp(action, "hangup") == 0)
+        (void)call_viewmodel_hangup();
 }
 
-static void shared_bt_go_home(void *user_data)
+static void shared_call_text(const char *bind, const char *text)
 {
-    (void)user_data;
-    displayfocusmanager_go_home();
+    lv_obj_t *label = ui_layout_page_bind_widget("call_popup", bind);
+    if (label != NULL && strcmp(lv_label_get_text(label), text) != 0)
+        lv_label_set_text(label, text);
 }
 
-static void shared_bt_invalidate(void *user_data)
+/** VM 通知及首帧渲染都在 UI 线程执行，不定时读取 VS。 */
+static int shared_call_render(void)
+{
+    const call_viewmodel_t *state = call_viewmodel_get();
+    if (hcn_ui_active_variant() != HCN_UI_VARIANT_TEMPLATE || !state->active) {
+        if (s_call_popup.root != NULL)
+            ui_layout_page_close(&s_call_popup);
+        return APP_OK;
+    }
+    if (s_call_popup.root == NULL &&
+        ui_layout_page_create_in(&s_call_popup, "call_popup", lv_layer_top()) == NULL)
+        return APP_ERR_INIT;
+    lv_obj_move_foreground(s_call_popup.root);
+    shared_call_text("call.title", state->incoming ? "蓝牙来电" : "通话中");
+    shared_call_text("call.number", state->number);
+    shared_call_text("call.name", state->contact);
+    lv_obj_t *accept = ui_layout_page_bind_widget("call_popup", "call.accept");
+    if (accept != NULL)
+        lv_obj_set_hidden(accept, !state->incoming);
+    return APP_OK;
+}
+
+static void shared_call_refresh(void *context)
+{
+    (void)context;
+    (void)shared_call_render();
+}
+
+/** VS 在消费线程派发；这里只处理页面导航和失效刷新，不执行 SDK 操作。 */
+static int s_bt_subscription;
+static void shared_bt_changed(unsigned events, void *user_data)
 {
     (void)user_data;
-    bt_focus_adapter_sync();
-    ui_Bluetooth_refresh();
+    if (events & VS_BT_EVENT_OPEN_REQUEST)
+        displayfocusmanager_open_app(APP_BLUETOOTH);
+    if (events & VS_BT_EVENT_HOME_REQUEST)
+        displayfocusmanager_go_home();
+    if (events & VS_BT_EVENT_STATE) {
+        bt_focus_adapter_sync();
+        ui_Bluetooth_refresh();
+    }
 }
 
 static void shared_bt_on_enter(void)
 {
-    bt_app_init_async(NULL);
+    vs_bt_start(NULL);
 }
 #endif
 
 int hcn_ui_shared_apps_register(void)
 {
     int ret = APP_OK;
-
-#ifdef HCN_APP_HAVE_MUSIC
-    const app_desc_t music_desc = {
-        .app_id = APP_MUSIC,
-        .priority = APP_PRIORITY_LOW,
-        .name = "Music",
-        .init_cb = ui_Music_screen_init,
-        .destroy_cb = ui_Music_screen_destroy,
-        .screen_policy = APP_SCREEN_PERSISTENT,
-        .on_enter = ui_Music_refresh,
-    };
-    ret = displayfocusmanager_register_app(&music_desc);
-    if (ret != APP_OK) {
-        return ret;
-    }
-#endif
 
 #ifdef HCN_APP_HAVE_BT
     const app_desc_t bluetooth_desc = {
@@ -121,22 +151,32 @@ int hcn_ui_shared_apps_register(void)
 int hcn_ui_shared_apps_init(void)
 {
 #ifdef HCN_APP_HAVE_BT
-    BtAppUiHooks hooks = {
-        .enter_main_page = shared_bt_enter_main_page,
-        .go_home = shared_bt_go_home,
-        .invalidate = shared_bt_invalidate,
-        .user_data = NULL,
-    };
-
-    bt_app_set_ui_hooks(&hooks);
-    bt_focus_adapter_init();
-#endif
-#ifdef HCN_APP_HAVE_MUSIC
-    music_focus_init();
-    music_logic_add_listener(music_focus_on_event);
-    music_logic_add_listener(ui_Music_on_event);
-    if (music_logic_open() != 0) {
-        fprintf(stderr, "[ui] music logic open failed, music screen stays empty\n");
+    if (s_shared_initialized)
+        return APP_OK;
+    s_bt_subscription = vs_bt_subscribe(shared_bt_changed, NULL);
+    if (s_bt_subscription < 0) {
+        s_bt_subscription = 0;
+        return APP_ERR_INIT;
+    }
+    if (bt_focus_adapter_init() != 0) {
+        vs_bt_unsubscribe(s_bt_subscription);
+        s_bt_subscription = 0;
+        return APP_ERR_INIT;
+    }
+    if (ui_layout_page_action_register("call_popup", "accept", shared_call_action, NULL) != 0 ||
+        ui_layout_page_action_register("call_popup", "hangup", shared_call_action, NULL) != 0 ||
+        call_viewmodel_open(shared_call_refresh, NULL) != 0) {
+        ui_layout_page_action_unregister("call_popup", "accept");
+        ui_layout_page_action_unregister("call_popup", "hangup");
+        bt_focus_adapter_deinit();
+        vs_bt_unsubscribe(s_bt_subscription);
+        s_bt_subscription = 0;
+        return APP_ERR_INIT;
+    }
+    s_shared_initialized = true;
+    if (shared_call_render() != APP_OK) {
+        hcn_ui_shared_apps_deinit();
+        return APP_ERR_INIT;
     }
 #endif
     return APP_OK;
@@ -145,7 +185,7 @@ int hcn_ui_shared_apps_init(void)
 void hcn_ui_shared_apps_open_bluetooth(void)
 {
 #ifdef HCN_APP_HAVE_BT
-    bt_app_init_async(NULL);
+    vs_bt_start(NULL);
     displayfocusmanager_open_app(APP_BLUETOOTH);
 #endif
 }
@@ -153,39 +193,28 @@ void hcn_ui_shared_apps_open_bluetooth(void)
 void hcn_ui_shared_apps_open_carplay(void)
 {
 #ifdef LVGL_BUILD_CARPLAY
-    CarplayApp *app = carplayapp_get_instance();
-
-    if (app == NULL) {
-        lv_log("%s carplay instance is NULL", __func__);
-        return;
-    }
-
-    if (carplayapp_is_connected(app) && !carplayapp_is_show_limit(app)) {
-        if (displayfocusmanager_open_app(APP_CARPLAY) == APP_OK) {
-            carplayapp_request_ui(app);
-        }
+    vs_carplay_snapshot_t state;
+    if (vs_carplay_get_snapshot(&state) == 0 && state.connected && state.display_allowed) {
+        if (displayfocusmanager_open_app(APP_CARPLAY) == APP_OK)
+            vs_carplay_request_ui();
     } else {
         displayfocusmanager_open_app(APP_CARPLAY_SETTINGS);
     }
 #endif
 }
 
-void hcn_ui_shared_apps_open_music(void)
-{
-#ifdef HCN_APP_HAVE_MUSIC
-    displayfocusmanager_open_app(APP_MUSIC);
-#endif
-}
-
 void hcn_ui_shared_apps_deinit(void)
 {
-#ifdef HCN_APP_HAVE_MUSIC
-    music_logic_close();
-    music_logic_clear_listeners();
-    music_focus_deinit();
-#endif
 #ifdef HCN_APP_HAVE_BT
+    if (!s_shared_initialized)
+        return;
+    s_shared_initialized = false;
+    call_viewmodel_close();
+    ui_layout_page_close(&s_call_popup);
+    ui_layout_page_action_unregister("call_popup", "accept");
+    ui_layout_page_action_unregister("call_popup", "hangup");
     bt_focus_adapter_deinit();
-    bt_app_set_ui_hooks(NULL);
+    vs_bt_unsubscribe(s_bt_subscription);
+    s_bt_subscription = 0;
 #endif
 }

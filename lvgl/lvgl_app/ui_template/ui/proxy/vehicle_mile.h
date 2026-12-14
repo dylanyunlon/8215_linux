@@ -15,19 +15,16 @@ bool vehicle_get_mile_recovery();
 
 //odo
 uint32_t vehicle_get_mile_odo();
-void vehicle_set_mile_odo(double value) ;
-
+void vehicle_set_mile_odo(double value);
 
 //tripA
 uint32_t vehicle_get_mile_tripA();
-void vehicle_set_mile_tripA(double value) ;
-
+void vehicle_set_mile_tripA(double value);
 
 //tripB
 uint32_t vehicle_get_mile_tripB();
-void vehicle_set_mile_tripB(double value) ;
+void vehicle_set_mile_tripB(double value);
 
-
-int32_t vehicle_get_mile_changed() ;
+int32_t vehicle_get_mile_changed();
 
 #endif

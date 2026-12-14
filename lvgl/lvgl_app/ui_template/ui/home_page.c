@@ -6,10 +6,10 @@
  */
 
 #include "ui_objects.h"
-#include "aic_ui.h"
+#include "hcn_page_surface.h"
+#include "hcn_ui.h"
 #include "ui_util.h"
-#include "aic_lang.h"
-#include "home_view_interface.h"
+#include "hcn_lang.h"
 
 void home_page_create(ui_manager_t *ui)
 {
@@ -21,7 +21,7 @@ void home_page_create(ui_manager_t *ui)
     }
 
     // Init scr->obj
-    scr->obj = lv_obj_create(NULL);
+    scr->obj = hcn_page_surface_create_root();
     lv_obj_set_scrollbar_mode(scr->obj, LV_SCROLLBAR_MODE_OFF);
 
     // Set style of scr->obj
@@ -73,7 +73,7 @@ void home_page_create(ui_manager_t *ui)
 
     // Init scr->speed_lab
     scr->speed_lab = lv_label_create(scr->speed_cont);
-    lv_label_set_text(scr->speed_lab, aic_get_translation(speed));
+    lv_label_set_text(scr->speed_lab, hcn_get_translation(speed));
     lv_label_set_long_mode(scr->speed_lab, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->speed_lab, 56, 55);
     lv_obj_set_size(scr->speed_lab, 161, 113);
@@ -82,7 +82,7 @@ void home_page_create(ui_manager_t *ui)
     lv_obj_set_style_text_color(scr->speed_lab, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->speed_lab, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_pad_top(scr->speed_lab, 17, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->speed_lab, aic_get_lang_font(SPEEDLABEL_TTF, 90, true), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->speed_lab, hcn_get_lang_font(SPEEDLABEL_TTF, 90, true), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->speed_unit
     scr->speed_unit = lv_label_create(scr->speed_cont);
@@ -96,7 +96,7 @@ void home_page_create(ui_manager_t *ui)
     lv_obj_set_style_text_align(scr->speed_unit, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_color(scr->speed_unit, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_side(scr->speed_unit, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->speed_unit, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->speed_unit, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_flag(scr->speed_unit , LV_OBJ_FLAG_HIDDEN);
 
     // Init scr->mileage_cont
@@ -117,7 +117,7 @@ void home_page_create(ui_manager_t *ui)
 
     // Init scr->tirp_lab
     scr->tirp_lab = lv_label_create(scr->mileage_cont);
-    lv_label_set_text(scr->tirp_lab, aic_get_translation(trip));
+    lv_label_set_text(scr->tirp_lab, hcn_get_translation(trip));
     lv_label_set_long_mode(scr->tirp_lab, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->tirp_lab, 2, 5);
     lv_obj_set_size(scr->tirp_lab, 25, 12);
@@ -126,11 +126,11 @@ void home_page_create(ui_manager_t *ui)
     lv_obj_set_style_text_color(scr->tirp_lab, lv_color_hex(0x7d7d7d), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_opa(scr->tirp_lab, 120, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_pad_top(scr->tirp_lab, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->tirp_lab, aic_get_multi_lang_font(10), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->tirp_lab, hcn_get_multi_lang_font(10), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->trip_label
     scr->trip_label = lv_label_create(scr->mileage_cont);
-    lv_label_set_text(scr->trip_label, aic_get_translation(num999));
+    lv_label_set_text(scr->trip_label, hcn_get_translation(num999));
     lv_label_set_long_mode(scr->trip_label, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->trip_label, 12, 0);
     lv_obj_set_size(scr->trip_label, 59, 22);
@@ -140,11 +140,11 @@ void home_page_create(ui_manager_t *ui)
     lv_obj_set_style_text_align(scr->trip_label, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_color(scr->trip_label, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_side(scr->trip_label, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->trip_label, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->trip_label, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->trip_unit
     scr->trip_unit = lv_label_create(scr->mileage_cont);
-    lv_label_set_text(scr->trip_unit, aic_get_translation(km));
+    lv_label_set_text(scr->trip_unit, hcn_get_translation(km));
     lv_label_set_long_mode(scr->trip_unit, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->trip_unit, 73, 0);
     lv_obj_set_size(scr->trip_unit, 30, 22);
@@ -153,11 +153,11 @@ void home_page_create(ui_manager_t *ui)
     lv_obj_set_style_text_color(scr->trip_unit, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_color(scr->trip_unit, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_side(scr->trip_unit, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->trip_unit, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->trip_unit, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->odo_unit
     scr->odo_unit = lv_label_create(scr->mileage_cont);
-    lv_label_set_text(scr->odo_unit, aic_get_translation(km));
+    lv_label_set_text(scr->odo_unit, hcn_get_translation(km));
     lv_label_set_long_mode(scr->odo_unit, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->odo_unit, 420, 0);
     lv_obj_set_size(scr->odo_unit, 30, 22);
@@ -166,11 +166,11 @@ void home_page_create(ui_manager_t *ui)
     lv_obj_set_style_text_color(scr->odo_unit, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_color(scr->odo_unit, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_side(scr->odo_unit, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->odo_unit, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->odo_unit, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->odo_label
     scr->odo_label = lv_label_create(scr->mileage_cont);
-    lv_label_set_text(scr->odo_label, aic_get_translation(num));
+    lv_label_set_text(scr->odo_label, hcn_get_translation(num));
     lv_label_set_long_mode(scr->odo_label, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->odo_label, 358, 0);
     lv_obj_set_size(scr->odo_label, 59, 22);
@@ -180,11 +180,11 @@ void home_page_create(ui_manager_t *ui)
     lv_obj_set_style_text_align(scr->odo_label, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_color(scr->odo_label, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_side(scr->odo_label, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->odo_label, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->odo_label, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->odo_lab
     scr->odo_lab = lv_label_create(scr->mileage_cont);
-    lv_label_set_text(scr->odo_lab, aic_get_translation(odo));
+    lv_label_set_text(scr->odo_lab, hcn_get_translation(odo));
     lv_label_set_long_mode(scr->odo_lab, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->odo_lab, 449, 5);
     lv_obj_set_size(scr->odo_lab, 25, 12);
@@ -193,7 +193,7 @@ void home_page_create(ui_manager_t *ui)
     lv_obj_set_style_text_color(scr->odo_lab, lv_color_hex(0x7d7d7d), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->odo_lab, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_pad_top(scr->odo_lab, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->odo_lab, aic_get_multi_lang_font(10), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->odo_lab, hcn_get_multi_lang_font(10), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->electrical_bar
     scr->electrical_bar = lv_bar_create(scr->mileage_cont);
@@ -210,7 +210,7 @@ void home_page_create(ui_manager_t *ui)
 
     // Init scr->electrical_value
     scr->electrical_value = lv_label_create(scr->mileage_cont);
-    lv_label_set_text(scr->electrical_value, aic_get_translation(hour));
+    lv_label_set_text(scr->electrical_value, hcn_get_translation(hour));
     lv_label_set_long_mode(scr->electrical_value, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->electrical_value, 277, 0);
     lv_obj_set_size(scr->electrical_value, 30, 22);
@@ -220,11 +220,11 @@ void home_page_create(ui_manager_t *ui)
     lv_obj_set_style_text_align(scr->electrical_value, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_color(scr->electrical_value, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_side(scr->electrical_value, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->electrical_value, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->electrical_value, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->electrical_unit
     scr->electrical_unit = lv_label_create(scr->mileage_cont);
-    lv_label_set_text(scr->electrical_unit, aic_get_translation(km));
+    lv_label_set_text(scr->electrical_unit, hcn_get_translation(km));
     lv_label_set_long_mode(scr->electrical_unit, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->electrical_unit, 309, 0);
     lv_obj_set_size(scr->electrical_unit, 30, 22);
@@ -233,11 +233,11 @@ void home_page_create(ui_manager_t *ui)
     lv_obj_set_style_text_color(scr->electrical_unit, lv_color_hex(0x7d7d7d), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_color(scr->electrical_unit, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_side(scr->electrical_unit, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->electrical_unit, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->electrical_unit, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->electrical_percentage
     scr->electrical_percentage = lv_label_create(scr->mileage_cont);
-    lv_label_set_text(scr->electrical_percentage, aic_get_translation(hour));
+    lv_label_set_text(scr->electrical_percentage, hcn_get_translation(hour));
     lv_label_set_long_mode(scr->electrical_percentage, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->electrical_percentage, 134, 0);
     lv_obj_set_size(scr->electrical_percentage, 60, 22);
@@ -247,7 +247,7 @@ void home_page_create(ui_manager_t *ui)
     lv_obj_set_style_text_align(scr->electrical_percentage, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_color(scr->electrical_percentage, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_side(scr->electrical_percentage, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->electrical_percentage, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->electrical_percentage, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->navi_cont
     scr->navi_cont = lv_obj_create(scr->obj);
@@ -276,7 +276,7 @@ void home_page_create(ui_manager_t *ui)
     // Set style of scr->light_label
     lv_obj_set_style_text_color(scr->light_label, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->light_label, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->light_label, aic_get_lang_font(get_current_lang()->font_id, 16, true), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->light_label, hcn_get_lang_font(get_current_lang()->font_id, 16, true), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->distance_label
     scr->distance_label = lv_label_create(scr->navi_cont);
@@ -288,7 +288,7 @@ void home_page_create(ui_manager_t *ui)
     // Set style of scr->distance_label
     lv_obj_set_style_text_color(scr->distance_label, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->distance_label, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->distance_label, aic_get_lang_font(SPEEDLABEL_TTF, 36, true), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->distance_label, hcn_get_lang_font(SPEEDLABEL_TTF, 36, true), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->road_label
     scr->road_label = lv_label_create(scr->navi_cont);
@@ -300,7 +300,7 @@ void home_page_create(ui_manager_t *ui)
     // Set style of scr->road_label
     lv_obj_set_style_text_color(scr->road_label, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->road_label, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->road_label, aic_get_lang_font(get_current_lang()->font_id, 16, true), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->road_label, hcn_get_lang_font(get_current_lang()->font_id, 16, true), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->navi_image
     scr->navi_image = lv_image_create(scr->navi_cont);
@@ -331,18 +331,18 @@ void home_page_create(ui_manager_t *ui)
     lv_obj_set_style_text_color(scr->hour, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_color(scr->hour, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_side(scr->hour, 14, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->hour, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->hour, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->colon
     scr->colon = lv_label_create(scr->obj);
-    lv_label_set_text(scr->colon, aic_get_translation(colon));
+    lv_label_set_text(scr->colon, hcn_get_translation(colon));
     lv_label_set_long_mode(scr->colon, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->colon, 27, 4);
     lv_obj_set_size(scr->colon, 4, 25);
 
     // Set style of scr->colon
     lv_obj_set_style_text_color(scr->colon, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->colon, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->colon, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->min
     scr->min = lv_label_create(scr->obj);
@@ -354,7 +354,7 @@ void home_page_create(ui_manager_t *ui)
     // Set style of scr->min
     lv_obj_set_style_text_color(scr->min, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_color(scr->min, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->min, aic_get_lang_font(get_current_lang()->font_id, 16, true), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->min, hcn_get_lang_font(get_current_lang()->font_id, 16, true), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->icon_GMS
     scr->icon_GMS = lv_image_create(scr->obj);
@@ -491,12 +491,11 @@ void home_page_create(ui_manager_t *ui)
     lv_image_set_rotation(scr->icon_brake, 0);
     lv_obj_set_pos(scr->icon_brake, 450, 3);
 
-    home_signal_view_init() ;
 }
 
 void home_page_update_language(lang_type_t lang)
 {
-    aic_set_language(lang);
+    hcn_set_language(lang);
     home_page_update_current_language();
 }
 

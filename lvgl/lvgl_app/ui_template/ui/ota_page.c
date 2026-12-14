@@ -6,9 +6,10 @@
  */
 
 #include "ui_objects.h"
-#include "aic_ui.h"
+#include "hcn_page_surface.h"
+#include "hcn_ui.h"
 #include "ui_util.h"
-#include "aic_lang.h"
+#include "hcn_lang.h"
 #include "ota_logic.h"
 
 void ota_page_create(ui_manager_t *ui)
@@ -21,7 +22,7 @@ void ota_page_create(ui_manager_t *ui)
     }
 
     // Init scr->obj
-    scr->obj = lv_obj_create(NULL);
+    scr->obj = hcn_page_surface_create_root();
     lv_obj_set_scrollbar_mode(scr->obj, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_size(scr->obj, 480, 270);
     lv_obj_set_pos(scr->obj, 0, 0);
@@ -35,16 +36,16 @@ void ota_page_create(ui_manager_t *ui)
     lv_obj_set_size(scr->title, 480, 24);
     lv_obj_set_style_text_color(scr->title, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->title, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->title, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->title, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // ---------- Row 1: UUID ----------
     scr->uuid_lab = lv_label_create(scr->obj);
-    lv_label_set_text(scr->uuid_lab, aic_get_translation(uuid));
+    lv_label_set_text(scr->uuid_lab, hcn_get_translation(uuid));
     lv_label_set_long_mode(scr->uuid_lab, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->uuid_lab, 14, 42);
     lv_obj_set_size(scr->uuid_lab, 80, 24);
     lv_obj_set_style_text_color(scr->uuid_lab, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->uuid_lab, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->uuid_lab, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     scr->uuid = lv_label_create(scr->obj);
     lv_label_set_text(scr->uuid, "--");
@@ -53,16 +54,16 @@ void ota_page_create(ui_manager_t *ui)
     lv_obj_set_size(scr->uuid, 330, 24);
     lv_obj_set_style_text_color(scr->uuid, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->uuid, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->uuid, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->uuid, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // ---------- Row 2: Bluetooth Name ----------
     scr->bt_lab = lv_label_create(scr->obj);
-    lv_label_set_text(scr->bt_lab, aic_get_translation(ota_bluetooth));
+    lv_label_set_text(scr->bt_lab, hcn_get_translation(ota_bluetooth));
     lv_label_set_long_mode(scr->bt_lab, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->bt_lab, 14, 75);
     lv_obj_set_size(scr->bt_lab, 80, 24);
     lv_obj_set_style_text_color(scr->bt_lab, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->bt_lab, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->bt_lab, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     scr->bluetooth = lv_label_create(scr->obj);
     lv_label_set_text(scr->bluetooth, "--");
@@ -71,7 +72,7 @@ void ota_page_create(ui_manager_t *ui)
     lv_obj_set_size(scr->bluetooth, 330, 24);
     lv_obj_set_style_text_color(scr->bluetooth, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->bluetooth, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->bluetooth, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->bluetooth, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // ---------- Center progress arc (smaller, sits between left labels and right values) ----------
     scr->progress_arc = lv_arc_create(scr->obj);
@@ -96,7 +97,7 @@ void ota_page_create(ui_manager_t *ui)
     lv_obj_center(scr->progress_label ) ;
     lv_obj_set_style_text_color(scr->progress_label, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->progress_label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->progress_label, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->progress_label, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // update status  
     scr->update_state = lv_label_create(scr->obj);
@@ -106,7 +107,7 @@ void ota_page_create(ui_manager_t *ui)
     lv_obj_align_to(scr->update_state,scr->progress_arc ,LV_ALIGN_OUT_TOP_MID ,0 , 0) ;
     lv_obj_set_style_text_color(scr->update_state, lv_color_hex(0x00ff00), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->update_state, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->update_state, aic_get_multi_lang_font(12), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->update_state, hcn_get_multi_lang_font(12), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // update error
     scr->update_error = lv_label_create(scr->obj);
@@ -116,16 +117,16 @@ void ota_page_create(ui_manager_t *ui)
     lv_obj_align_to(scr->update_error,scr->progress_arc ,LV_ALIGN_OUT_BOTTOM_MID ,0 , 8) ;
     lv_obj_set_style_text_color(scr->update_error, lv_color_hex(0xff0000), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->update_error, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->update_error, aic_get_multi_lang_font(12), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->update_error, hcn_get_multi_lang_font(12), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // ---------- Row 3: OTA ----------
     scr->ota_lab = lv_label_create(scr->obj);
-    lv_label_set_text(scr->ota_lab, aic_get_translation(ota_ota));
+    lv_label_set_text(scr->ota_lab, hcn_get_translation(ota_ota));
     lv_label_set_long_mode(scr->ota_lab, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->ota_lab, 14, 108);
     lv_obj_set_size(scr->ota_lab, 80, 24);
     lv_obj_set_style_text_color(scr->ota_lab, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->ota_lab, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->ota_lab, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     scr->ota = lv_label_create(scr->obj);
     lv_label_set_text(scr->ota, "--");
@@ -134,16 +135,16 @@ void ota_page_create(ui_manager_t *ui)
     lv_obj_set_size(scr->ota, 330, 24);
     lv_obj_set_style_text_color(scr->ota, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->ota, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->ota, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->ota, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // ---------- Row 4: SN ----------
     scr->sn_lab = lv_label_create(scr->obj);
-    lv_label_set_text(scr->sn_lab, aic_get_translation(ota_sn));
+    lv_label_set_text(scr->sn_lab, hcn_get_translation(ota_sn));
     lv_label_set_long_mode(scr->sn_lab, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->sn_lab, 14, 141);
     lv_obj_set_size(scr->sn_lab, 80, 24);
     lv_obj_set_style_text_color(scr->sn_lab, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->sn_lab, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->sn_lab, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     scr->sn = lv_label_create(scr->obj);
     lv_label_set_text(scr->sn, "--");
@@ -152,16 +153,16 @@ void ota_page_create(ui_manager_t *ui)
     lv_obj_set_size(scr->sn, 330, 24);
     lv_obj_set_style_text_color(scr->sn, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->sn, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->sn, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->sn, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // ---------- Row 5: Version ----------
     scr->version_lab = lv_label_create(scr->obj);
-    lv_label_set_text(scr->version_lab, aic_get_translation(ota_version));
+    lv_label_set_text(scr->version_lab, hcn_get_translation(ota_version));
     lv_label_set_long_mode(scr->version_lab, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->version_lab, 14, 174);
     lv_obj_set_size(scr->version_lab, 80, 24);
     lv_obj_set_style_text_color(scr->version_lab, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->version_lab, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->version_lab, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     scr->version = lv_label_create(scr->obj);
     lv_label_set_text(scr->version, "--");
@@ -170,32 +171,32 @@ void ota_page_create(ui_manager_t *ui)
     lv_obj_set_size(scr->version, 330, 24);
     lv_obj_set_style_text_color(scr->version, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->version, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->version, aic_get_multi_lang_font(12), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->version, hcn_get_multi_lang_font(12), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // ---------- Row 6: OTA status 开启\关闭 ----------
     scr->ota_status_lab = lv_label_create(scr->obj);
-    lv_label_set_text(scr->ota_status_lab, aic_get_translation(ota_state));
+    lv_label_set_text(scr->ota_status_lab, hcn_get_translation(ota_state));
     lv_label_set_long_mode(scr->ota_status_lab, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->ota_status_lab, 14, 213);
     lv_obj_set_size(scr->ota_status_lab, 80, 24);
     lv_obj_set_style_text_color(scr->ota_status_lab, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->ota_status_lab, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->ota_status_lab, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     scr->ota_state = lv_label_create(scr->obj);
-    lv_label_set_text(scr->ota_state, aic_get_translation(ota_state_closed));
+    lv_label_set_text(scr->ota_state, hcn_get_translation(ota_state_closed));
     lv_label_set_long_mode(scr->ota_state, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->ota_state, 140, 213);
     lv_obj_set_size(scr->ota_state, 330, 24);
     lv_obj_set_style_text_color(scr->ota_state, lv_color_hex(0x00ff00), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->ota_state, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->ota_state, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->ota_state, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     ota_page_init();
 }
 
 void ota_page_update_language(lang_type_t lang)
 {
-    aic_set_language(lang);
+    hcn_set_language(lang);
     ota_page_update_current_language();
 }
 
@@ -205,20 +206,20 @@ void ota_page_update_current_language()
     if (!scr || !scr->obj)
         return;
 
-    lv_obj_set_style_text_font(scr->uuid_lab, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->uuid_lab, aic_get_translation(uuid));
+    lv_obj_set_style_text_font(scr->uuid_lab, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->uuid_lab, hcn_get_translation(uuid));
 
-    lv_obj_set_style_text_font(scr->bt_lab, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->bt_lab, aic_get_translation(ota_bluetooth));
+    lv_obj_set_style_text_font(scr->bt_lab, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->bt_lab, hcn_get_translation(ota_bluetooth));
 
-    lv_obj_set_style_text_font(scr->ota_lab, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->ota_lab, aic_get_translation(ota_ota));
+    lv_obj_set_style_text_font(scr->ota_lab, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->ota_lab, hcn_get_translation(ota_ota));
 
-    lv_obj_set_style_text_font(scr->sn_lab, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->sn_lab, aic_get_translation(ota_sn));
+    lv_obj_set_style_text_font(scr->sn_lab, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->sn_lab, hcn_get_translation(ota_sn));
 
-    lv_obj_set_style_text_font(scr->version_lab, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->version_lab, aic_get_translation(ota_version));
+    lv_obj_set_style_text_font(scr->version_lab, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->version_lab, hcn_get_translation(ota_version));
 
 
 }

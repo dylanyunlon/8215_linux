@@ -1,3 +1,4 @@
+#include <projection/vs_projection.h>
 /*
  * Copyright (C) 2026 ArtInChip Technology Co., Ltd.
  *
@@ -6,12 +7,12 @@
  */
 
 #include "ui_objects.h"
-#include "aic_ui.h"
+#include "hcn_page_surface.h"
+#include "hcn_ui.h"
 #include "ui_util.h"
-#include "aic_lang.h"
+#include "hcn_lang.h"
 #include "link_view.h"
 #include "link_logic.h"
-#include "vehicle_param.h"
 #include "ui_feature_config.h"
 #include "vehicle_services.h"      /* ui 与中间件之间唯一的边界 */
 
@@ -20,9 +21,9 @@ void phone_page_create(ui_manager_t *ui)
 
 #if UI_CARLINK_EC_ENABLE
     // 如果已经连接，恢复视频解码
-    if (vs_get(VEH_CARLINK_CONNECTED)) {
-        extern void restart_carlink_video(void);
-        restart_carlink_video();
+    if (vs_signal_get(VS_SIGNAL_MIRROR_CONNECTED)) {
+
+        vs_mirror_video_set(true);
     }
 #endif
 
@@ -34,7 +35,7 @@ void phone_page_create(ui_manager_t *ui)
     }
 
     // Init scr->obj
-    scr->obj = lv_obj_create(NULL);
+    scr->obj = hcn_page_surface_create_root();
     lv_obj_set_scrollbar_mode(scr->obj, LV_SCROLLBAR_MODE_OFF);
 
     // Set style of scr->obj
@@ -76,7 +77,7 @@ void phone_page_create(ui_manager_t *ui)
     // Set style of scr->tirp_lab
     lv_obj_set_style_border_opa(scr->tirp_lab, 120, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->tirp_lab, lv_color_hex(0x7d7d7d), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->tirp_lab, aic_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->tirp_lab, hcn_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->trip_label
     scr->trip_label = lv_label_create(scr->cont);
@@ -90,7 +91,7 @@ void phone_page_create(ui_manager_t *ui)
     lv_obj_set_style_border_side(scr->trip_label, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->trip_label, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->trip_label, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->trip_label, aic_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->trip_label, hcn_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->trip_unit
     scr->trip_unit = lv_label_create(scr->cont);
@@ -103,11 +104,11 @@ void phone_page_create(ui_manager_t *ui)
     lv_obj_set_style_border_color(scr->trip_unit, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_side(scr->trip_unit, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->trip_unit, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->trip_unit, aic_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->trip_unit, hcn_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->odo_label
     scr->odo_label = lv_label_create(scr->cont);
-    lv_label_set_text(scr->odo_label, aic_get_translation(num));
+    lv_label_set_text(scr->odo_label, hcn_get_translation(num));
     lv_label_set_long_mode(scr->odo_label, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->odo_label, 86, 7);
     lv_obj_set_size(scr->odo_label, 59, 15);
@@ -117,11 +118,11 @@ void phone_page_create(ui_manager_t *ui)
     lv_obj_set_style_border_side(scr->odo_label, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->odo_label, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->odo_label, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->odo_label, aic_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->odo_label, hcn_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->odo_lab
     scr->odo_lab = lv_label_create(scr->cont);
-    lv_label_set_text(scr->odo_lab, aic_get_translation(odo));
+    lv_label_set_text(scr->odo_lab, hcn_get_translation(odo));
     lv_label_set_long_mode(scr->odo_lab, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->odo_lab, 79, 7);
     lv_obj_set_size(scr->odo_lab, 27, 14);
@@ -129,7 +130,7 @@ void phone_page_create(ui_manager_t *ui)
     // Set style of scr->odo_lab
     lv_obj_set_style_border_opa(scr->odo_lab, 120, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->odo_lab, lv_color_hex(0x7d7d7d), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->odo_lab, aic_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->odo_lab, hcn_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->odo_unit
     scr->odo_unit = lv_label_create(scr->cont);
@@ -142,7 +143,7 @@ void phone_page_create(ui_manager_t *ui)
     lv_obj_set_style_border_color(scr->odo_unit, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_side(scr->odo_unit, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->odo_unit, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->odo_unit, aic_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->odo_unit, hcn_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->gear_image
     scr->gear_image = lv_image_create(scr->cont);
@@ -155,7 +156,7 @@ void phone_page_create(ui_manager_t *ui)
 
     // Init scr->speed
     scr->speed = lv_label_create(scr->cont);
-    lv_label_set_text(scr->speed, aic_get_translation(hour));
+    lv_label_set_text(scr->speed, hcn_get_translation(hour));
     lv_label_set_long_mode(scr->speed, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->speed, 206, -19);
     lv_obj_set_size(scr->speed, 67, 53);
@@ -164,22 +165,22 @@ void phone_page_create(ui_manager_t *ui)
     lv_obj_set_style_pad_top(scr->speed, 17, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->speed, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->speed, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->speed, aic_get_lang_font(SPEEDLABEL_TTF, 36, get_current_lang()->c_flag), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->speed, hcn_get_lang_font(SPEEDLABEL_TTF, 36, get_current_lang()->c_flag), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->speed_unit
     scr->speed_unit = lv_label_create(scr->cont);
-    lv_label_set_text(scr->speed_unit, aic_get_translation(km));
+    lv_label_set_text(scr->speed_unit, hcn_get_translation(km));
     lv_label_set_long_mode(scr->speed_unit, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->speed_unit, 281, 6);
     lv_obj_set_size(scr->speed_unit, 30, 25);
 
     // Set style of scr->speed_unit
     lv_obj_set_style_text_color(scr->speed_unit, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->speed_unit, aic_get_multi_lang_font(12), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->speed_unit, hcn_get_multi_lang_font(12), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->elec_value
     scr->elec_value = lv_label_create(scr->cont);
-    lv_label_set_text(scr->elec_value, aic_get_translation(num999));
+    lv_label_set_text(scr->elec_value, hcn_get_translation(num999));
     lv_label_set_long_mode(scr->elec_value, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->elec_value, 420, 7);
     lv_obj_set_size(scr->elec_value, 33, 15);
@@ -189,7 +190,7 @@ void phone_page_create(ui_manager_t *ui)
     lv_obj_set_style_border_side(scr->elec_value, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->elec_value, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->elec_value, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->elec_value, aic_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->elec_value, hcn_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->elec_bar
     scr->elec_bar = lv_bar_create(scr->cont);
@@ -215,11 +216,11 @@ void phone_page_create(ui_manager_t *ui)
     lv_obj_set_style_border_color(scr->elec_unit, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_side(scr->elec_unit, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->elec_unit, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->elec_unit, aic_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->elec_unit, hcn_get_multi_lang_font(11), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->elec_percent
     scr->elec_percent = lv_label_create(scr->cont);
-    lv_label_set_text(scr->elec_percent, aic_get_translation(hour));
+    lv_label_set_text(scr->elec_percent, hcn_get_translation(hour));
     lv_label_set_long_mode(scr->elec_percent, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->elec_percent, 310, 7);
     lv_obj_set_size(scr->elec_percent, 27, 22);
@@ -229,7 +230,7 @@ void phone_page_create(ui_manager_t *ui)
     lv_obj_set_style_border_side(scr->elec_percent, 13, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(scr->elec_percent, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->elec_percent, 3, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->elec_percent, aic_get_multi_lang_font(12), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->elec_percent, hcn_get_multi_lang_font(12), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     // Init scr->qr_cont
     scr->qr_cont = lv_obj_create(scr->obj);
@@ -270,7 +271,7 @@ void phone_page_create(ui_manager_t *ui)
 
     // Init scr->qr_tips
     scr->qr_tips = lv_label_create(scr->qr_cont);
-    lv_label_set_text(scr->qr_tips, aic_get_translation(qr_tips));
+    lv_label_set_text(scr->qr_tips, hcn_get_translation(qr_tips));
     lv_label_set_long_mode(scr->qr_tips, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(scr->qr_tips, 100, 174);
     lv_obj_set_size(scr->qr_tips, 100, 32);
@@ -278,7 +279,7 @@ void phone_page_create(ui_manager_t *ui)
     // Set style of scr->qr_tips
     lv_obj_set_style_text_color(scr->qr_tips, lv_color_hex(0xffffff), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_align(scr->qr_tips, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(scr->qr_tips, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(scr->qr_tips, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
 
     
 
@@ -287,7 +288,7 @@ void phone_page_create(ui_manager_t *ui)
 
 void phone_page_update_language(lang_type_t lang)
 {
-    aic_set_language(lang);
+    hcn_set_language(lang);
     phone_page_update_current_language();
 }
 
@@ -295,8 +296,8 @@ void phone_page_update_current_language()
 {
     phone_page_t *scr = phone_page_get(&ui_manager);
 
-    lv_obj_set_style_text_font(scr->qr_tips, aic_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(scr->qr_tips, aic_get_translation(qr_tips));
+    lv_obj_set_style_text_font(scr->qr_tips, hcn_get_multi_lang_font(16), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_text(scr->qr_tips, hcn_get_translation(qr_tips));
 
 }
 

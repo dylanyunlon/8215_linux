@@ -1,4 +1,5 @@
 #include "carplayapp_if.h"
+#include <events/vs_events.h>
 #include "carplayapp.h"
 #include "carplaysetting_ui.h"
 #include "carplayapp_ui.h"
@@ -38,14 +39,14 @@ static bool s_video_stopped = true;
  * - CP 真正退出路径（断连/服务死/OEM UI 请求）必须清标记 */
 static bool s_cp_paused_by_rvc = false;
 
-void carplayapp_init_screen_value(CarplayApp* app)
+void carplayapp_init_screen_value(CarplayApp *app)
 {
     app->screen_width = 1024;
     app->screen_height = 600;
     lv_log("screen width[%d]  screen height[%d]", app->screen_width, app->screen_height);
 }
 
-void carplayapp_init_client(CarplayApp* app)
+void carplayapp_init_client(CarplayApp *app)
 {
     vendor::autochips::carplay::CarplayStatus ret;
 
@@ -63,7 +64,8 @@ void carplayapp_init_client(CarplayApp* app)
     const std::string device_id = app->accessory_info->getDeviceID();
     fprintf(stderr, "[cp] device_id length=%u\n", (unsigned int)device_id.size());
     if (device_id.empty()) {
-        lv_log("carplay disabled: metazone BT MAC is not provisioned, restore factory metazone.bin");
+        lv_log(
+            "carplay disabled: metazone BT MAC is not provisioned, restore factory metazone.bin");
         return;
     }
 
@@ -92,9 +94,10 @@ void carplayapp_init_client(CarplayApp* app)
         if (app->accessory_callback == NULL) {
             lv_log("failed to new AccessoryInfoCallback");
         } else {
-            ((AccessoryInfoCallback*)app->accessory_callback)->setExpectedEnableType(type);
+            ((AccessoryInfoCallback *)app->accessory_callback)->setExpectedEnableType(type);
             fprintf(stderr, "[cp] enableAsync begin\n");
-            app->accessory_info->enableAsync(type, *(AccessoryInfoCallback*)app->accessory_callback);
+            app->accessory_info->enableAsync(type,
+                                             *(AccessoryInfoCallback *)app->accessory_callback);
             fprintf(stderr, "[cp] enableAsync done\n");
             /* registerCallbackAsync will be invoked in onAccessoryReady
              * once all enable bits of `type` have reported ACCESSORY_OK. */
@@ -105,7 +108,7 @@ void carplayapp_init_client(CarplayApp* app)
                 lv_log("failed to new CarplayCallback");
             } else {
                 fprintf(stderr, "[cp] registerCallback begin\n");
-                app->carplay_client->registerCallback(*(CarplayCallback*)app->carplay_callback);
+                app->carplay_client->registerCallback(*(CarplayCallback *)app->carplay_callback);
                 fprintf(stderr, "[cp] registerCallback done\n");
             }
         }
@@ -113,14 +116,14 @@ void carplayapp_init_client(CarplayApp* app)
     fprintf(stderr, "[cp] init done\n");
 }
 
-CarplayApp* carplayapp_get_instance()
+CarplayApp *carplayapp_get_instance()
 {
-    static CarplayApp* instance = NULL;
+    static CarplayApp *instance = NULL;
     static pthread_mutex_t instance_mtx = PTHREAD_MUTEX_INITIALIZER;
 
     pthread_mutex_lock(&instance_mtx);
     if (instance == NULL) {
-        instance = (CarplayApp*)malloc(sizeof(CarplayApp));
+        instance = (CarplayApp *)malloc(sizeof(CarplayApp));
         if (instance != NULL) {
             memset(instance, 0, sizeof(CarplayApp));
             /* malloc/memset 不会构造 C++ 对象，用 placement new 在堆上构造 */
@@ -135,9 +138,10 @@ CarplayApp* carplayapp_get_instance()
     return instance;
 }
 
-void carplayapp_destroy(CarplayApp* app)
+void carplayapp_destroy(CarplayApp *app)
 {
-    if (app == NULL) return;
+    if (app == NULL)
+        return;
 
     if (app->carplay_client != NULL) {
         vendor::autochips::carplay::service::releaseCarplayClient();
@@ -150,12 +154,12 @@ void carplayapp_destroy(CarplayApp* app)
     }
 
     if (app->carplay_callback != NULL) {
-        delete (CarplayCallback*)app->carplay_callback;
+        delete (CarplayCallback *)app->carplay_callback;
         app->carplay_callback = NULL;
     }
 
     if (app->accessory_callback != NULL) {
-        delete (AccessoryInfoCallback*)app->accessory_callback;
+        delete (AccessoryInfoCallback *)app->accessory_callback;
         app->accessory_callback = NULL;
     }
 
@@ -179,7 +183,7 @@ void carplayapp_destroy(CarplayApp* app)
     free(app);
 }
 
-void carplayapp_start_video(CarplayApp* app)
+void carplayapp_start_video(CarplayApp *app)
 {
     std::vector<CarplayDevice> carplay_devices;
 
@@ -195,13 +199,16 @@ void carplayapp_start_video(CarplayApp* app)
     }
 
     if (app->surface == NULL) {
-        app->surface = atc_createsurface(ATCSURF_TYPE_DEFAULT, app->screen_width, app->screen_height, ATC_PIX_FMT_NV12M_PRIVATE1);
+        app->surface = atc_createsurface(ATCSURF_TYPE_DEFAULT, app->screen_width,
+                                         app->screen_height, ATC_PIX_FMT_NV12M_PRIVATE1);
         if (app->surface != NULL) {
             lv_log("carplayapp_start_video: surface=%p created, startVideo", app->surface);
             IAtcSurface_setWindow(app->surface, 0, 0, app->screen_width, app->screen_height);
             IAtcSurface_setLayerZOrder(app->surface, 3);
             IAtcSurface_show(app->surface);
-            app->carplay_manager->startVideo(carplay_devices[0].getDeviceId(), CarplayScreenIndex::SCREEN_INDEX_MAIN, (void *)app->surface);
+            app->carplay_manager->startVideo(carplay_devices[0].getDeviceId(),
+                                             CarplayScreenIndex::SCREEN_INDEX_MAIN,
+                                             (void *)app->surface);
         } else {
             lv_log("carplayapp_start_video: failed to create surface");
         }
@@ -210,10 +217,10 @@ void carplayapp_start_video(CarplayApp* app)
     }
 }
 
-bool carplayapp_is_show_limit(CarplayApp* app)
+bool carplayapp_is_show_limit(CarplayApp *app)
 {
     bool ret = false;
-    IAccessoryInfo* info;
+    IAccessoryInfo *info;
 
     if (app == NULL || app->accessory_info == NULL) {
         lv_log("%s accessory_info is NULL", __func__);
@@ -230,8 +237,10 @@ bool carplayapp_is_show_limit(CarplayApp* app)
         size_t i;
         int found_call = 0;
         for (i = 0; i < accessorycalls.size(); i++) {
-            if (accessorycalls[i].getCallState() == AccessoryCallState::ACCESSORY_CALL_STATE_OFFHOOK ||
-                accessorycalls[i].getCallState() == AccessoryCallState::ACCESSORY_CALL_STATE_RINGING) {
+            if (accessorycalls[i].getCallState() ==
+                    AccessoryCallState::ACCESSORY_CALL_STATE_OFFHOOK ||
+                accessorycalls[i].getCallState() ==
+                    AccessoryCallState::ACCESSORY_CALL_STATE_RINGING) {
                 found_call = 1;
                 break;
             }
@@ -246,7 +255,7 @@ bool carplayapp_is_show_limit(CarplayApp* app)
     return ret;
 }
 
-void carplayapp_request_ui(CarplayApp* app)
+void carplayapp_request_ui(CarplayApp *app)
 {
     if (app == NULL || app->carplay_manager == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
@@ -254,12 +263,13 @@ void carplayapp_request_ui(CarplayApp* app)
         std::vector<CarplayDevice> carplay_devices;
         app->carplay_manager->getConnectedDevices(carplay_devices);
         if (carplay_devices.size() > 0) {
-            app->carplay_manager->requestDeviceUI(carplay_devices[0].getDeviceId(), CarplayDeviceURLIdentifier::URL_ID_EMPTY, "");
+            app->carplay_manager->requestDeviceUI(carplay_devices[0].getDeviceId(),
+                                                  CarplayDeviceURLIdentifier::URL_ID_EMPTY, "");
         }
     }
 }
 
-void carplayapp_on_ui_touched(CarplayApp* app, int press, int point_x, int point_y)
+void carplayapp_on_ui_touched(CarplayApp *app, int press, int point_x, int point_y)
 {
     std::vector<CarplayDevice> carplay_devices;
     if (app->carplay_manager == NULL) {
@@ -269,11 +279,12 @@ void carplayapp_on_ui_touched(CarplayApp* app, int press, int point_x, int point
 
     app->carplay_manager->getConnectedDevices(carplay_devices);
     if (carplay_devices.size() > 0) {
-        app->carplay_manager->updateTouchScreen(carplay_devices[0].getDeviceId(), (bool)press, point_x, point_y);
+        app->carplay_manager->updateTouchScreen(carplay_devices[0].getDeviceId(), (bool)press,
+                                                point_x, point_y);
     }
 }
 
-bool carplayapp_is_connected(CarplayApp* app)
+bool carplayapp_is_connected(CarplayApp *app)
 {
     bool result = false;
     std::vector<CarplayDevice> carplay_devices;
@@ -289,7 +300,7 @@ bool carplayapp_is_connected(CarplayApp* app)
     return result;
 }
 
-bool carplayapp_has_connected_call(CarplayApp* app)
+bool carplayapp_has_connected_call(CarplayApp *app)
 {
     std::vector<CarplayDevice> carplay_devices;
 
@@ -298,15 +309,14 @@ bool carplayapp_has_connected_call(CarplayApp* app)
     }
 
     app->carplay_manager->getConnectedDevices(carplay_devices);
-    for (auto& device : carplay_devices) {
+    for (auto &device : carplay_devices) {
         std::vector<CarplayCall> calls;
-        CarplayStatus status =
-            app->carplay_manager->getCurrentCalls(device.getDeviceId(), calls);
+        CarplayStatus status = app->carplay_manager->getCurrentCalls(device.getDeviceId(), calls);
         if (status != CarplayStatus::CARPLAY_OK) {
             continue;
         }
 
-        for (const auto& call : calls) {
+        for (const auto &call : calls) {
             if (call.mStatus == CarplayCall::CALL_STATUS_ACTIVE ||
                 call.mStatus == CarplayCall::CALL_STATUS_HELD) {
                 lv_log("connected CarPlay call found, status[%d]", call.mStatus);
@@ -318,7 +328,7 @@ bool carplayapp_has_connected_call(CarplayApp* app)
     return false;
 }
 
-bool carplayapp_id_is_connected(CarplayApp* app, const char *id)
+bool carplayapp_id_is_connected(CarplayApp *app, const char *id)
 {
     if (app->carplay_manager == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
@@ -329,16 +339,17 @@ bool carplayapp_id_is_connected(CarplayApp* app, const char *id)
     }
 }
 
-bool carplayapp_id_is_connecting(CarplayApp* app, const char *id)
+bool carplayapp_id_is_connecting(CarplayApp *app, const char *id)
 {
-    if (app == NULL || id == NULL || app->connecting_mtx == NULL || app->connecting_devices == NULL) {
+    if (app == NULL || id == NULL || app->connecting_mtx == NULL ||
+        app->connecting_devices == NULL) {
         return false;
     }
     std::lock_guard<std::mutex> lk(*app->connecting_mtx);
     return app->connecting_devices->count(std::string(id)) > 0;
 }
 
-void carplayapp_enable(CarplayApp* app)
+void carplayapp_enable(CarplayApp *app)
 {
     if (app->carplay_manager == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
@@ -347,7 +358,7 @@ void carplayapp_enable(CarplayApp* app)
     }
 }
 
-void carplayapp_disable(CarplayApp* app)
+void carplayapp_disable(CarplayApp *app)
 {
     if (app->carplay_manager == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
@@ -356,17 +367,18 @@ void carplayapp_disable(CarplayApp* app)
     }
 }
 
-void carplayapp_enable_discoverable(CarplayApp* app)
+void carplayapp_enable_discoverable(CarplayApp *app)
 {
     if (app->accessory_info == NULL) {
         lv_log("%s accessory_info is NULL", __func__);
     } else {
-        AccessoryBluetoothScanMode mode = AccessoryBluetoothScanMode::ACCESSORY_SCAN_MODE_CONNECTABLE_DISCOVERABLE;
+        AccessoryBluetoothScanMode mode =
+            AccessoryBluetoothScanMode::ACCESSORY_SCAN_MODE_CONNECTABLE_DISCOVERABLE;
         app->accessory_info->setScanMode(mode);
     }
 }
 
-void carplayapp_disable_discoverable(CarplayApp* app)
+void carplayapp_disable_discoverable(CarplayApp *app)
 {
     if (app->accessory_info == NULL) {
         lv_log("%s accessory_info is NULL", __func__);
@@ -376,7 +388,7 @@ void carplayapp_disable_discoverable(CarplayApp* app)
     }
 }
 
-void carplayapp_fresh(CarplayApp* app)
+void carplayapp_fresh(CarplayApp *app)
 {
     if (app->accessory_info == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
@@ -386,13 +398,13 @@ void carplayapp_fresh(CarplayApp* app)
     }
 }
 
-void carplayapp_connect(CarplayApp* app, const char* device_id)
+void carplayapp_connect(CarplayApp *app, const char *device_id)
 {
     if (app->carplay_manager == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
         return;
     }
-    
+
     if (carplayapp_id_is_connecting(app, device_id)) {
         lv_log("%s device %s is already connecting", __func__, device_id);
         return;
@@ -408,7 +420,7 @@ void carplayapp_connect(CarplayApp* app, const char* device_id)
     app->carplay_manager->connect(device_id, CarplayTransport::TRANSPORT_NONE);
 }
 
-void carplayapp_disconnect(CarplayApp* app, const char* device_id)
+void carplayapp_disconnect(CarplayApp *app, const char *device_id)
 {
     if (app->carplay_manager == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
@@ -417,7 +429,7 @@ void carplayapp_disconnect(CarplayApp* app, const char* device_id)
     }
 }
 
-void carplayapp_forget(CarplayApp* app, const char* device_id)
+void carplayapp_forget(CarplayApp *app, const char *device_id)
 {
     if (app->carplay_manager == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
@@ -426,7 +438,7 @@ void carplayapp_forget(CarplayApp* app, const char* device_id)
     }
 }
 
-void carplayapp_confirmFirstConnect(CarplayApp* app, const char* device_id)
+void carplayapp_confirmFirstConnect(CarplayApp *app, const char *device_id)
 {
     if (app->carplay_manager == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
@@ -435,7 +447,7 @@ void carplayapp_confirmFirstConnect(CarplayApp* app, const char* device_id)
     }
 }
 
-void carplayapp_stop_video(CarplayApp* app)
+void carplayapp_stop_video(CarplayApp *app)
 {
     if (app->carplay_manager == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
@@ -443,12 +455,13 @@ void carplayapp_stop_video(CarplayApp* app)
         std::vector<CarplayDevice> carplay_devices;
         app->carplay_manager->getConnectedDevices(carplay_devices);
         if (carplay_devices.size() > 0) {
-            app->carplay_manager->stopVideo(carplay_devices[0].getDeviceId(), CarplayScreenIndex::SCREEN_INDEX_MAIN, true);
+            app->carplay_manager->stopVideo(carplay_devices[0].getDeviceId(),
+                                            CarplayScreenIndex::SCREEN_INDEX_MAIN, true);
         }
     }
 }
 
-bool carplayapp_is_enabled(CarplayApp* app)
+bool carplayapp_is_enabled(CarplayApp *app)
 {
     bool result = false;
     if (app->carplay_manager == NULL) {
@@ -463,7 +476,7 @@ bool carplayapp_is_enabled(CarplayApp* app)
 
     return result;
 }
-bool carplayapp_is_discoverable(CarplayApp* app)
+bool carplayapp_is_discoverable(CarplayApp *app)
 {
     bool result = false;
     if (app->accessory_info == NULL) {
@@ -479,16 +492,16 @@ bool carplayapp_is_discoverable(CarplayApp* app)
     return result;
 }
 
-
-void carplayapp_update_list(CarplayApp* app)
+void carplayapp_update_list(CarplayApp *app)
 {
     if (app->carplay_manager == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
     } else {
         std::vector<CarplayDevice> carplay_devices;
         app->carplay_manager->getBondedDevices(carplay_devices);
-        for (auto& device : carplay_devices) {
-            carplaysetting_add_bonded_device(device.getName().c_str(), device.getDeviceId().c_str());
+        for (auto &device : carplay_devices) {
+            carplaysetting_add_bonded_device(device.getName().c_str(),
+                                             device.getDeviceId().c_str());
         }
     }
 }
@@ -599,55 +612,81 @@ static void handle_cp_event(CarplayApp *app, CpEvent *event)
         carplayapp_release_surface(app);
         break;
     case CP_EVENT_BLUETOOTH_SCAN_MODE_CHANGED:
-        if (event->value == (int)AccessoryBluetoothScanMode::ACCESSORY_SCAN_MODE_CONNECTABLE_DISCOVERABLE) {
+        if (event->value ==
+            (int)AccessoryBluetoothScanMode::ACCESSORY_SCAN_MODE_CONNECTABLE_DISCOVERABLE) {
             carplaysetting_discoverable_on_of(1);
         } else {
             carplaysetting_discoverable_on_of(0);
         }
         break;
-    case CP_EVENT_CONNECTION_FAIL_REASON:
-        {
-            const char *reason_text = "Unknown error";
-            switch (event->value) {
-            case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_USB:
-                reason_text = "CONNECT_FAIL_REASON_USB"; break;
-            case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_BT:
-                reason_text = "CONNECT_FAIL_REASON_BT"; break;
-            case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_IAP:
-                reason_text = "CONNECT_FAIL_REASON_IAP"; break;
-            case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_SESSION:
-                reason_text = "CONNECT_FAIL_REASON_SESSION"; break;
-            case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_BT_DISABLED:
-                reason_text = "CONNECT_FAIL_REASON_BT_DISABLED"; break;
-            case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_AP_DISABLED:
-                reason_text = "CONNECT_FAIL_REASON_AP_DISABLED"; break;
-            case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_AP_AND_BT_DISABLED:
-                reason_text = "CONNECT_FAIL_REASON_AP_AND_BT_DISABLED"; break;
-            case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_WIFI_INFORMATION_INVALIND:
-                reason_text = "CONNECT_FAIL_REASON_WIFI_INFORMATION_INVALIND"; break;
-            case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_DEVICE_REJECT:
-                reason_text = "CONNECT_FAIL_REASON_DEVICE_REJECT"; break;
-            case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_CARPLAY_DISABLED:
-                reason_text = "CONNECT_FAIL_REASON_CARPLAY_DISABLED"; break;
-            case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_BT_STOPPED:
-                reason_text = "CONNECT_FAIL_REASON_BT_STOPPED"; break;
-            case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_AP_SECURITY_TYPE_ERROR:
-                reason_text = "CONNECT_FAIL_REASON_AP_SECURITY_TYPE_ERROR"; break;
-            case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_ILLEGAL_SESSION:
-                reason_text = "CONNECT_FAIL_REASON_ILLEGAL_SESSION"; break;
-            case (int)CarplayDisconnectReason::DISCONNECT_REASON_NET_IFACE_CLIENT_DISCONNECTED:
-                reason_text = "DISCONNECT_REASON_NET_IFACE_CLIENT_DISCONNECTED"; break;
-            default: break;
-            }
-            carplayapp_show_connect_fail_popup(reason_text);
+    case CP_EVENT_CONNECTION_FAIL_REASON: {
+        const char *reason_text = "Unknown error";
+        switch (event->value) {
+        case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_USB:
+            reason_text = "CONNECT_FAIL_REASON_USB";
+            break;
+        case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_BT:
+            reason_text = "CONNECT_FAIL_REASON_BT";
+            break;
+        case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_IAP:
+            reason_text = "CONNECT_FAIL_REASON_IAP";
+            break;
+        case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_SESSION:
+            reason_text = "CONNECT_FAIL_REASON_SESSION";
+            break;
+        case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_BT_DISABLED:
+            reason_text = "CONNECT_FAIL_REASON_BT_DISABLED";
+            break;
+        case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_AP_DISABLED:
+            reason_text = "CONNECT_FAIL_REASON_AP_DISABLED";
+            break;
+        case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_AP_AND_BT_DISABLED:
+            reason_text = "CONNECT_FAIL_REASON_AP_AND_BT_DISABLED";
+            break;
+        case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_WIFI_INFORMATION_INVALIND:
+            reason_text = "CONNECT_FAIL_REASON_WIFI_INFORMATION_INVALIND";
+            break;
+        case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_DEVICE_REJECT:
+            reason_text = "CONNECT_FAIL_REASON_DEVICE_REJECT";
+            break;
+        case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_CARPLAY_DISABLED:
+            reason_text = "CONNECT_FAIL_REASON_CARPLAY_DISABLED";
+            break;
+        case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_BT_STOPPED:
+            reason_text = "CONNECT_FAIL_REASON_BT_STOPPED";
+            break;
+        case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_AP_SECURITY_TYPE_ERROR:
+            reason_text = "CONNECT_FAIL_REASON_AP_SECURITY_TYPE_ERROR";
+            break;
+        case (int)CarplayConnectFailReason::CONNECT_FAIL_REASON_ILLEGAL_SESSION:
+            reason_text = "CONNECT_FAIL_REASON_ILLEGAL_SESSION";
+            break;
+        case (int)CarplayDisconnectReason::DISCONNECT_REASON_NET_IFACE_CLIENT_DISCONNECTED:
+            reason_text = "DISCONNECT_REASON_NET_IFACE_CLIENT_DISCONNECTED";
+            break;
+        default:
+            break;
         }
-        break;
+        carplayapp_show_connect_fail_popup(reason_text);
+    } break;
     case CP_EVENT_DEVICE_NAME_UPDATE:
         carplaysetting_update_bonded_device_name(event->device_id, event->device_name);
         break;
     default:
         break;
     }
+}
+
+static void dispatch_carplay(void *context)
+{
+    (void)context;
+    carplayapp_poll();
+}
+
+void carplayapp_request_poll(void)
+{
+    if (vs_events_post(dispatch_carplay, NULL) != 0)
+        printf("[CP_APP][E] event task queue full\n");
 }
 
 void carplayapp_poll(void)
@@ -671,9 +710,11 @@ void carplayapp_poll(void)
         handle_cp_event(app, &event);
         handled++;
     }
+    if (handled == 32)
+        carplayapp_request_poll();
 }
 
-void carplayapp_wait_for_video_stopped(CarplayApp* app)
+void carplayapp_wait_for_video_stopped(CarplayApp *app)
 {
     if (app == NULL || app->carplay_manager == NULL) {
         lv_log("%s carplay_manager is NULL", __func__);
@@ -685,8 +726,8 @@ void carplayapp_wait_for_video_stopped(CarplayApp* app)
     if (carplay_devices.size() > 0) {
         CarplayStreamState stream_state = CarplayStreamState::STREAM_STATE_STOPPED;
         app->carplay_manager->getStreamState(carplay_devices[0].getDeviceId(),
-                    CarplayStreamID::STREAM_ID_MAIN_SCREEN,
-                    CarplayAudioType::AUDIO_TYPE_DEFAULT, stream_state);
+                                             CarplayStreamID::STREAM_ID_MAIN_SCREEN,
+                                             CarplayAudioType::AUDIO_TYPE_DEFAULT, stream_state);
         if (stream_state == CarplayStreamState::STREAM_STATE_STARTED) {
             // condition to wait for video stopped
             struct timespec ts;

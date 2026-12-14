@@ -35,21 +35,20 @@ typedef enum {
 } dashboard_field_e;
 
 typedef struct {
-    int32_t          speed;
-    int32_t          rpm;
-    dashboard_gear_e gear;        // 变速档位，取值 DASHBOARD_GEAR_* 枚举
-    int32_t          power;
-    int32_t          battery;
-    bool             signals[DASHBOARD_SIGNAL_MAX];
+    int32_t speed;
+    int32_t rpm;
+    dashboard_gear_e gear; // 变速档位，取值 DASHBOARD_GEAR_* 枚举
+    int32_t power;
+    int32_t battery;
+    bool signals[DASHBOARD_SIGNAL_MAX];
 } dashboard_model_t;
 
-int                     dashboard_model_init(void);
-void                    dashboard_model_deinit(void);
+int dashboard_model_init(void);
+void dashboard_model_deinit(void);
 
-mvvm_emitter_t*         dashboard_model_get_emitter(void);
-const dashboard_model_t* dashboard_model_get_data(void);
-int                     dashboard_model_set(dashboard_field_e field,
-                                            const void* value);
+mvvm_emitter_t *dashboard_model_get_emitter(void);
+const dashboard_model_t *dashboard_model_get_data(void);
+int dashboard_model_set(dashboard_field_e field, const void *value);
 
 #ifdef __cplusplus
 }

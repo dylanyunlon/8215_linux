@@ -17,12 +17,12 @@ typedef struct {
 
 static lv_ll_t font_list;
 
-void aic_font_list_init()
+void hcn_font_list_init()
 {
     lv_ll_init(&font_list, sizeof(font_node_t));
 }
 
-void aic_font_list_add(int font_id, int font_size, const lv_font_t *font)
+void hcn_font_list_add(int font_id, int font_size, const lv_font_t *font)
 {
     font_node_t *new_node = (font_node_t *)lv_ll_ins_head(&font_list);
     if (!new_node) {
@@ -35,7 +35,7 @@ void aic_font_list_add(int font_id, int font_size, const lv_font_t *font)
     new_node->font = font;
 }
 
-const lv_font_t *aic_font_list_find(int font_id, int font_size)
+const lv_font_t *hcn_font_list_find(int font_id, int font_size)
 {
     font_node_t *node = lv_ll_get_head(&font_list);
     while(node != NULL) {

@@ -8,14 +8,17 @@ static mvvm_emitter_t g_time_em;
 static time_data_t last_time = {0, 0, FALSE};
 static uint32_t g_timer_id = 0;
 
-static ret_t on_time_timer(const timer_info_t* info) {
+static ret_t on_time_timer(const timer_info_t *info)
+{
     (void)info;
     time_vm_poll_once();
     return RET_REPEAT;
 }
 
-void time_vm_poll_once(void) {
-    if (!g_is_init) return;
+void time_vm_poll_once(void)
+{
+    if (!g_is_init)
+        return;
 
     int32_t h = vehicle_get_time_hour();
     int32_t m = vehicle_get_time_min();
@@ -29,8 +32,10 @@ void time_vm_poll_once(void) {
     }
 }
 
-ret_t time_vm_init(void) {
-    if (g_is_init) return RET_OK;
+ret_t time_vm_init(void)
+{
+    if (g_is_init)
+        return RET_OK;
     mvvm_emitter_init(&g_time_em, "time");
     last_time.hour = 0;
     last_time.minute = 0;
@@ -41,18 +46,28 @@ ret_t time_vm_init(void) {
     return RET_OK;
 }
 
-mvvm_emitter_t* time_vm_get_time_emitter(void) { return &g_time_em; }
+mvvm_emitter_t *time_vm_get_time_emitter(void)
+{
+    return &g_time_em;
+}
 
-ret_t time_vm_set_time(int32_t hour, int32_t minute) {
-    if (!g_is_init) return RET_OK;
-    if (hour < 0 || hour > 23) return RET_FAIL;
-    if (minute < 0 || minute > 59) return RET_FAIL;
+ret_t time_vm_set_time(int32_t hour, int32_t minute)
+{
+    if (!g_is_init)
+        return RET_OK;
+    if (hour < 0 || hour > 23)
+        return RET_FAIL;
+    if (minute < 0 || minute > 59)
+        return RET_FAIL;
     vehicle_set_time(hour, minute);
     time_vm_poll_once();
     return RET_OK;
 }
 
-void time_vm_get_current(int32_t* hour, int32_t* minute) {
-    if (hour) *hour = last_time.hour;
-    if (minute) *minute = last_time.minute;
+void time_vm_get_current(int32_t *hour, int32_t *minute)
+{
+    if (hour)
+        *hour = last_time.hour;
+    if (minute)
+        *minute = last_time.minute;
 }

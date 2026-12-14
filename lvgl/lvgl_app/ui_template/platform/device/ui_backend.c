@@ -9,7 +9,7 @@
  */
 #include <stdio.h>
 #include "ui_backend.h"
-#include "vehicle_services.h"      /* vs_init：与 pc 共用的那条入口 */
+#include "vehicle_services.h" /* vs_init：与 pc 共用的那条入口 */
 
 void ui_backend_init(void)
 {

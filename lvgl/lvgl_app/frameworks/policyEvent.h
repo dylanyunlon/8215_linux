@@ -7,8 +7,6 @@
 *
 */
 
- 
-
 #ifndef _POLICYAUX_H_
 #define _POLICYAUX_H_
 
@@ -21,75 +19,54 @@ extern "C" {
 
 #include "streamTypePublic.h"
 
-typedef void * STREAM_HANDLE;
+typedef void *STREAM_HANDLE;
 
-#define MM_HANDLE           (STREAM_HANDLE)1
-#define BTHFP_HANDLE        (STREAM_HANDLE)2
-#define AVIN_HANDLE         (STREAM_HANDLE)3
+#define MM_HANDLE (STREAM_HANDLE)1
+#define BTHFP_HANDLE (STREAM_HANDLE)2
+#define AVIN_HANDLE (STREAM_HANDLE)3
 
 //CP begin
-#define RING_CP_HANDLE      (STREAM_HANDLE)4
+#define RING_CP_HANDLE (STREAM_HANDLE)4
 #define ASSISTANT_CP_HANDLE (STREAM_HANDLE)5
-#define MM_CP_HANDLE        (STREAM_HANDLE)6
-#define TEL_CP_HANDLE       (STREAM_HANDLE)7
+#define MM_CP_HANDLE (STREAM_HANDLE)6
+#define TEL_CP_HANDLE (STREAM_HANDLE)7
 #define ALTERNATE_CP_HANDLE (STREAM_HANDLE)8
-#define ESIRI_CP_HANDLE     (STREAM_HANDLE)9
+#define ESIRI_CP_HANDLE (STREAM_HANDLE)9
 //CP end
 
 //AA/BT begin
-#define MM_AA_HANDLE        (STREAM_HANDLE)10
+#define MM_AA_HANDLE (STREAM_HANDLE)10
 #define ALTERNATE_AA_HANDLE (STREAM_HANDLE)11
-#define TTS_AA_HANDLE       (STREAM_HANDLE)12
-#define RING_BT_HANDLE      (STREAM_HANDLE)13
+#define TTS_AA_HANDLE (STREAM_HANDLE)12
+#define RING_BT_HANDLE (STREAM_HANDLE)13
 //AA/BT end
 
-#define BACKCAR_HANDLE      (STREAM_HANDLE)14
-#define RDS_HANDLE          (STREAM_HANDLE)15
+#define BACKCAR_HANDLE (STREAM_HANDLE)14
+#define RDS_HANDLE (STREAM_HANDLE)15
 
 //#define VolIndexMax     40
-#define VOLUME_INDEX_MAX     ((int)40)
-#define VOLUME_INDEX_MIN     ((int)0)
+#define VOLUME_INDEX_MAX ((int)40)
+#define VOLUME_INDEX_MIN ((int)0)
 
-#define MM_GAIN_TYPE        (0)
+#define MM_GAIN_TYPE (0)
 #define COMMON_API_CLIENT_LIB_PATH "/usr/lib/libCommandControlGenericCommonAPI.so"
-#define AM_TMP_FLAG_FILE  "/tmp/useAM"
+#define AM_TMP_FLAG_FILE "/tmp/useAM"
 #define TMP_DIR "/tmp"
 #define AUDIO_POLICY_SERVER_READY_FILE "/tmp/audioPolicyReady"
-
 
 #define AUDIO_POLICY_SHM_MEM_NAME "/audio_policy_shm"
 #define AUDIO_POLICY_SHM_MEM_LEN ((int)100)
 
+#define AM_DRIVER_SINK_NAME "Driver"
 
+typedef enum { START, STOP } AUDIO_STATE;
 
-#define AM_DRIVER_SINK_NAME  "Driver"
-
-
-typedef enum{
-    START,
-    STOP    
-}AUDIO_STATE;
-
-static const char *APP_NAME[] = 
-{
-    "none",
-    "mm_atc",
-    "bthfp_atc",
-    "avin_atc",
-    "ring_cp_atc",
-    "assistant_cp_atc",
-    "mm_cp_atc",
-    "tel_cp_atc",
-    "alternate_cp_atc",
-    "esiri_cp_atc",
-    "mm_aa_atc",
-    "alternate_aa_atc",
-    "tts_aa_atc",
-    "ring_bt_atc",
-    "backcar_atc",
-    "rds_atc"
-};
-
+static const char *APP_NAME[] = {"none",         "mm_atc",      "bthfp_atc",
+                                 "avin_atc",     "ring_cp_atc", "assistant_cp_atc",
+                                 "mm_cp_atc",    "tel_cp_atc",  "alternate_cp_atc",
+                                 "esiri_cp_atc", "mm_aa_atc",   "alternate_aa_atc",
+                                 "tts_aa_atc",   "ring_bt_atc", "backcar_atc",
+                                 "rds_atc"};
 
 /*******************************************************
 *function:      send_policy_event
@@ -121,8 +98,6 @@ int send_policy_event_no_block(STREAM_HANDLE hStream, AUDIO_STATE eAudState);
 
 int sendPolicyEventNoBlock(STREAM_HANDLE hStream, AUDIO_STATE eAudState);
 
-
-
 /*******************************************************
 *function:      send_stream_type_vol
 *author:        Vincent.Liu
@@ -152,9 +127,7 @@ int send_stream_type_vol_no_block(int streamType, int volume);
 
 int sendStreamTypeVolNoBlock(int streamType, int volume);
 
-
 int receiveStreamTypeVol(int streamType);
-
 
 int policy_event_get_streams();
 
@@ -167,4 +140,3 @@ int btsco_stop(void);
 #endif
 
 #endif
-

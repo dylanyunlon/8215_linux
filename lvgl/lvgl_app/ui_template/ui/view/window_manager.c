@@ -9,26 +9,40 @@
 static app_id_t window_to_app(window_e window)
 {
     switch (window) {
-    case WINDOW_MAIN:   return APP_HOME;
-    case WINDOW_MENU:   return APP_SETTINGS;
-    case WINDOW_MOBILE: return APP_PHONE;
-    case WINDOW_OTA:    return APP_OTA;
-    case WINDOW_RADIO:  return APP_RADIO;
-    case WINDOW_DVR:    return APP_DVR;
-    default:            return APP_NONE;
+    case WINDOW_MAIN:
+        return APP_HOME;
+    case WINDOW_MENU:
+        return APP_SETTINGS;
+    case WINDOW_MOBILE:
+        return APP_PHONE;
+    case WINDOW_OTA:
+        return APP_OTA;
+    case WINDOW_RADIO:
+        return APP_RADIO;
+    case WINDOW_DVR:
+        return APP_DVR;
+    default:
+        return APP_NONE;
     }
 }
 
 static window_e app_to_window(app_id_t app_id)
 {
     switch (app_id) {
-    case APP_HOME:     return WINDOW_MAIN;
-    case APP_SETTINGS: return WINDOW_MENU;
-    case APP_PHONE:    return WINDOW_MOBILE;
-    case APP_OTA:      return WINDOW_OTA;
-    case APP_RADIO:    return WINDOW_RADIO;
-    case APP_DVR:      return WINDOW_DVR;
-    default:           return WINDOW_NULL;
+    case APP_HOME:
+        return WINDOW_MAIN;
+    case APP_SETTINGS:
+        return WINDOW_MENU;
+    case APP_PHONE:
+        return WINDOW_MOBILE;
+    case APP_OTA:
+        return WINDOW_OTA;
+    case APP_RADIO:
+        return WINDOW_RADIO;
+    case APP_DVR:
+        return WINDOW_DVR;
+    default:
+        return WINDOW_NULL;
     }
 }
 

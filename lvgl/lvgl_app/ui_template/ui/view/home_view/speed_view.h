@@ -9,13 +9,11 @@
 void home_refresh_speed(uint32_t speed);
 
 //设置单位
-void home_refresh_unit(unit_e unit) ;
+void home_refresh_unit(unit_e unit);
 
+void home_refresh_stop_state(bool istop);
 
-void home_refresh_stop_state(bool istop) ;
+void speed_view_run(int target);
 
-
-void speed_view_run(int target) ;
-
-int speed_view_current() ;
+int speed_view_current();
 #endif

@@ -10,6 +10,14 @@ extern "C" {
 
 #define BT_APP_DEVICE_MAX 16
 
+void bt_app_media_cover_update(const unsigned char *data, size_t size);
+unsigned bt_app_media_cover_revision(void);
+/*
+ * 按 revision 复制一份压缩封面；data 必须非空，成功后调用方负责 free(*data)。
+ * 版本已过期、无数据或分配失败返回 0，并将 *data 设为 NULL。
+ */
+size_t bt_app_media_cover_copy(unsigned revision, unsigned char **data);
+
 #define BT_LOCAL_NAME_MAX_BYTES 248
 #define BT_LOCAL_NAME_TEXT_LEN (BT_LOCAL_NAME_MAX_BYTES + 1)
 
@@ -24,10 +32,7 @@ typedef enum BtAppCallState {
     BT_APP_CALL_STATE_MULTI
 } BtAppCallState;
 
-typedef enum BtRingtoneType {
-    BT_RINGTONE_TYPE_LOCAL = 0,
-    BT_RINGTONE_TYPE_INBAND
-} BtRingtoneType;
+typedef enum BtRingtoneType { BT_RINGTONE_TYPE_LOCAL = 0, BT_RINGTONE_TYPE_INBAND } BtRingtoneType;
 
 typedef enum BtCallAction {
     BT_CALL_ACTION_HOLD = 0,
@@ -110,6 +115,7 @@ typedef struct BtAppSnapshot {
     char active_number[64];
     char active_contact_name[96];
     char media_title[96];
+    char media_lyrics[256];
     char media_artist[96];
     char media_album[96];
     char media_position[16];
@@ -131,9 +137,17 @@ typedef struct BtAppUiHooks {
 } BtAppUiHooks;
 
 int bt_app_init(const BtAppConfig *config);
+/*
+ * 异步初始化会复制配置路径；同一轮初始化未结束时重复请求直接返回。
+ * 是否完成通过 is_ready 查询；失败重试由 UI 线程周期调用 poll 驱动。
+ */
 void bt_app_init_async(const BtAppConfig *config);
 bool bt_app_is_ready(void);
 void bt_app_deinit(void);
+/*
+ * 由应用/UI 线程周期调用：消费核心事件，并推进初始化重试、上电后扫描和自动连接。
+ * SDK 回调不应直接操作 LVGL。
+ */
 void bt_app_poll(void);
 
 void bt_app_set_ui_hooks(const BtAppUiHooks *hooks);
@@ -168,6 +182,8 @@ bool bt_app_get_call_record(size_t index, BtCallRecordType filter, BtCallRecord 
 void bt_app_search_phonebook(const char *keyword);
 void bt_app_filter_call_records(BtCallRecordType type);
 
+void bt_app_media_lyrics_changed(const char *lyrics);
+void bt_app_music_play(void);
 void bt_app_music_play_pause(void);
 void bt_app_music_pause(void);
 void bt_app_music_prev(void);

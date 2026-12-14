@@ -11,29 +11,28 @@
  * ⚠ 枚举顺序即图标下标，signal_view.c 用 offsetof 建表，禁止调整顺序。
  */
 
-typedef enum home_signal_com{
-    ICON_GMS            ,   
-    ICON_GPS            ,    
-    ICON_BT             ,
-    ICON_HIGH_BEAM      ,     
-    ICON_LEFT           , 
-    ICON_READY          , 
-    ICON_RIGHT          ,
-    ICON_AUTO_BEAM      ,   
-    ICON_ABS            ,
-    ICON_ECU            ,
-    ICON_TCS            , 
-    ICON_BRAKE          ,     
+typedef enum home_signal_com {
+    ICON_GMS,
+    ICON_GPS,
+    ICON_BT,
+    ICON_HIGH_BEAM,
+    ICON_LEFT,
+    ICON_READY,
+    ICON_RIGHT,
+    ICON_AUTO_BEAM,
+    ICON_ABS,
+    ICON_ECU,
+    ICON_TCS,
+    ICON_BRAKE,
 
-    ICON_SIGNAL_NUM_MAX ,
-}signal_e;
-
+    ICON_SIGNAL_NUM_MAX,
+} signal_e;
 
 typedef enum {
-    GMS_LEVEL_0 ,
-    GMS_LEVEL_1 ,
-    GMS_LEVEL_2 ,
-    GMS_LEVEL_3 ,
-}gms_level_e ;
+    GMS_LEVEL_0,
+    GMS_LEVEL_1,
+    GMS_LEVEL_2,
+    GMS_LEVEL_3,
+} gms_level_e;
 
 #endif

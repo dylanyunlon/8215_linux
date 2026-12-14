@@ -2,7 +2,7 @@
 #define WIRELESS_VIEW_H__
 
 #include "ui_init.h"
-#include "aic_ui.h"
+#include "hcn_ui.h"
 #include "button_manager.h"
 
 void wireless_view_init(void);

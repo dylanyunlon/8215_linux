@@ -25,15 +25,15 @@ static uint32_t s_canvas_buf[DVR_PREVIEW_W * DVR_PREVIEW_H];
  * （LVGL 的 style 属性不复制字符串，指针必须长期有效）。 */
 #define DVR_ASSET_MAX 48
 static const char *s_asset_key[DVR_ASSET_MAX];
-static char       *s_asset_val[DVR_ASSET_MAX];
-static int         s_asset_cnt;
+static char *s_asset_val[DVR_ASSET_MAX];
+static int s_asset_cnt;
 
 const char *dvr_view_asset(const char *rel)
 {
     const char *root;
-    char       *buf;
-    size_t      n;
-    int         i;
+    char *buf;
+    size_t n;
+    int i;
 
     for (i = 0; i < s_asset_cnt; i++) {
         if (s_asset_key[i] == rel) {
@@ -42,8 +42,8 @@ const char *dvr_view_asset(const char *rel)
     }
 
     root = ui_asset_root();
-    n    = strlen(root) + strlen(rel) + 16;
-    buf  = (char *)lv_malloc(n);
+    n = strlen(root) + strlen(rel) + 16;
+    buf = (char *)lv_malloc(n);
     if (buf == NULL) {
         return "";
     }
@@ -99,7 +99,7 @@ static void sel_lab(lv_obj_t *obj, bool sel)
 void dvr_view_show_sub(dvr_sub_e sub)
 {
     dvr_page_t *page = dvr_page_get(&ui_manager);
-    bool        in_main;
+    bool in_main;
 
     VIEW_MEMBER_VALID(page, main_view);
     VIEW_MEMBER_VALID(page, main_bg);
@@ -113,41 +113,55 @@ void dvr_view_show_sub(dvr_sub_e sub)
     /* 可见性矩阵 */
     in_main = (sub == DVR_SUB_MAIN || sub == DVR_SUB_CAM_SW || sub == DVR_SUB_PLAYBACK);
 
-    if (in_main)               lv_obj_remove_flag(main_view, LV_OBJ_FLAG_HIDDEN);
-    else                       lv_obj_add_flag(main_view, LV_OBJ_FLAG_HIDDEN);
+    if (in_main)
+        lv_obj_remove_flag(main_view, LV_OBJ_FLAG_HIDDEN);
+    else
+        lv_obj_add_flag(main_view, LV_OBJ_FLAG_HIDDEN);
 
-    if (sub == DVR_SUB_MAIN)   lv_obj_remove_flag(main_bg, LV_OBJ_FLAG_HIDDEN);
-    else                       lv_obj_add_flag(main_bg, LV_OBJ_FLAG_HIDDEN);
+    if (sub == DVR_SUB_MAIN)
+        lv_obj_remove_flag(main_bg, LV_OBJ_FLAG_HIDDEN);
+    else
+        lv_obj_add_flag(main_bg, LV_OBJ_FLAG_HIDDEN);
 
-    if (sub == DVR_SUB_MAIN)   lv_obj_remove_flag(main_dock, LV_OBJ_FLAG_HIDDEN);
-    else                       lv_obj_add_flag(main_dock, LV_OBJ_FLAG_HIDDEN);
+    if (sub == DVR_SUB_MAIN)
+        lv_obj_remove_flag(main_dock, LV_OBJ_FLAG_HIDDEN);
+    else
+        lv_obj_add_flag(main_dock, LV_OBJ_FLAG_HIDDEN);
 
-    if (sub == DVR_SUB_CAM_SW) lv_obj_remove_flag(cam_dock, LV_OBJ_FLAG_HIDDEN);
-    else                       lv_obj_add_flag(cam_dock, LV_OBJ_FLAG_HIDDEN);
+    if (sub == DVR_SUB_CAM_SW)
+        lv_obj_remove_flag(cam_dock, LV_OBJ_FLAG_HIDDEN);
+    else
+        lv_obj_add_flag(cam_dock, LV_OBJ_FLAG_HIDDEN);
 
-    if (sub == DVR_SUB_LIST_SEL) lv_obj_remove_flag(idle_view, LV_OBJ_FLAG_HIDDEN);
-    else                         lv_obj_add_flag(idle_view, LV_OBJ_FLAG_HIDDEN);
+    if (sub == DVR_SUB_LIST_SEL)
+        lv_obj_remove_flag(idle_view, LV_OBJ_FLAG_HIDDEN);
+    else
+        lv_obj_add_flag(idle_view, LV_OBJ_FLAG_HIDDEN);
 
     if (sub == DVR_SUB_LIST || sub == DVR_SUB_LIST_ACT)
-                               lv_obj_remove_flag(list_view, LV_OBJ_FLAG_HIDDEN);
-    else                       lv_obj_add_flag(list_view, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(list_view, LV_OBJ_FLAG_HIDDEN);
+    else
+        lv_obj_add_flag(list_view, LV_OBJ_FLAG_HIDDEN);
 
     if (sub == DVR_SUB_SETTING || sub == DVR_SUB_SET_EDIT)
-                               lv_obj_remove_flag(set_view, LV_OBJ_FLAG_HIDDEN);
-    else                       lv_obj_add_flag(set_view, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(set_view, LV_OBJ_FLAG_HIDDEN);
+    else
+        lv_obj_add_flag(set_view, LV_OBJ_FLAG_HIDDEN);
 
-    if (sub == DVR_SUB_POPUP)  lv_obj_remove_flag(popup_view, LV_OBJ_FLAG_HIDDEN);
-    else                       lv_obj_add_flag(popup_view, LV_OBJ_FLAG_HIDDEN);
+    if (sub == DVR_SUB_POPUP)
+        lv_obj_remove_flag(popup_view, LV_OBJ_FLAG_HIDDEN);
+    else
+        lv_obj_add_flag(popup_view, LV_OBJ_FLAG_HIDDEN);
 }
 
 /* ---------- 焦点 ---------- */
 
 void dvr_view_dock_focus(int index)
 {
-    static const char *n_rel[4] = { "icon_camera_n.png", "icon_playback_n.png",
-                                    "icon_photo_n.png",  "icon_settings_n.png" };
-    static const char *p_rel[4] = { "icon_camera_p.png", "icon_playback_p.png",
-                                    "icon_photo_p.png",  "icon_settings_p.png" };
+    static const char *n_rel[4] = {"icon_camera_n.png", "icon_playback_n.png", "icon_photo_n.png",
+                                   "icon_settings_n.png"};
+    static const char *p_rel[4] = {"icon_camera_p.png", "icon_playback_p.png", "icon_photo_p.png",
+                                   "icon_settings_p.png"};
     dvr_page_t *page = dvr_page_get(&ui_manager);
     int i;
 
@@ -162,12 +176,14 @@ void dvr_view_cam_focus(int index)
 
     VIEW_MEMBER_VALID(page, cam_tab_sel);
 
-    if (index < 0) index = 0;
-    if (index > 2) index = 2;
+    if (index < 0)
+        index = 0;
+    if (index > 2)
+        index = 2;
 
     lv_obj_set_pos(cam_tab_sel, index * DVR_CAM_TAB_W, 0);
     sel_lab(page->cam_front, (index == 0));
-    sel_lab(page->cam_rear,  (index == 1));
+    sel_lab(page->cam_rear, (index == 1));
     sel_img(page->cam_snap, "icon_photo_n.png", "icon_photo_p.png", (index == 2));
 }
 
@@ -181,10 +197,10 @@ void dvr_view_tab_focus(int right)
     if (page->list_tab_sel != NULL) {
         lv_obj_set_pos(page->list_tab_sel, right ? DVR_TAB_SEL_W : 0, 0);
     }
-    sel_lab(page->idle_tab_left,  !right);
-    sel_lab(page->idle_tab_right,  right);
-    sel_lab(page->list_tab_left,  !right);
-    sel_lab(page->list_tab_right,  right);
+    sel_lab(page->idle_tab_left, !right);
+    sel_lab(page->idle_tab_right, right);
+    sel_lab(page->list_tab_left, !right);
+    sel_lab(page->list_tab_right, right);
 }
 
 void dvr_view_row_focus(int index)
@@ -196,7 +212,7 @@ void dvr_view_row_focus(int index)
         /* 焦点行绿字，其余深棕；图标一律回到未选中 */
         lab_color(page->row_name[i], (i == index) ? DVR_COLOR_FOCUS : DVR_COLOR_TEXT);
         sel_img(page->row_view[i], "icon_view_n.png", "icon_view_p.png", false);
-        sel_img(page->row_del[i],  "icon_delete_n.png", "icon_delete_p.png", false);
+        sel_img(page->row_del[i], "icon_delete_n.png", "icon_delete_p.png", false);
     }
 }
 
@@ -208,7 +224,7 @@ void dvr_view_row_action(int index, int del)
         return;
     }
     sel_img(page->row_view[index], "icon_view_n.png", "icon_view_p.png", (del == 0));
-    sel_img(page->row_del[index],  "icon_delete_n.png", "icon_delete_p.png", (del != 0));
+    sel_img(page->row_del[index], "icon_delete_n.png", "icon_delete_p.png", (del != 0));
 }
 
 void dvr_view_set_focus(int row)
@@ -217,7 +233,8 @@ void dvr_view_set_focus(int row)
     int i;
 
     for (i = 0; i < DVR_SET_ROW_NUM; i++) {
-        sel_img(page->set_row_label_bg[i], "settings_btn1_n.png", "settings_btn1_p.png", (i == row));
+        sel_img(page->set_row_label_bg[i], "settings_btn1_n.png", "settings_btn1_p.png",
+                (i == row));
         sel_lab(page->set_row_lab[i], (i == row));
     }
 }
@@ -282,15 +299,19 @@ void dvr_view_list_no_sd(bool show)
 void dvr_view_tab_text(int mode)
 {
     dvr_page_t *page = dvr_page_get(&ui_manager);
-    const char *left  = (mode == 0) ? aic_get_translation(dvr_front_video)
-                                    : aic_get_translation(dvr_front_photo);
-    const char *right = (mode == 0) ? aic_get_translation(dvr_rear_video)
-                                    : aic_get_translation(dvr_rear_photo);
+    const char *left =
+        (mode == 0) ? hcn_get_translation(dvr_front_video) : hcn_get_translation(dvr_front_photo);
+    const char *right =
+        (mode == 0) ? hcn_get_translation(dvr_rear_video) : hcn_get_translation(dvr_rear_photo);
 
-    if (page->idle_tab_left != NULL)  lv_label_set_text(page->idle_tab_left, left);
-    if (page->idle_tab_right != NULL) lv_label_set_text(page->idle_tab_right, right);
-    if (page->list_tab_left != NULL)  lv_label_set_text(page->list_tab_left, left);
-    if (page->list_tab_right != NULL) lv_label_set_text(page->list_tab_right, right);
+    if (page->idle_tab_left != NULL)
+        lv_label_set_text(page->idle_tab_left, left);
+    if (page->idle_tab_right != NULL)
+        lv_label_set_text(page->idle_tab_right, right);
+    if (page->list_tab_left != NULL)
+        lv_label_set_text(page->list_tab_left, left);
+    if (page->list_tab_right != NULL)
+        lv_label_set_text(page->list_tab_right, right);
 }
 
 void dvr_view_set_version(const char *ver)
@@ -305,32 +326,39 @@ void dvr_view_set_version(const char *ver)
 void dvr_view_apply_language(void)
 {
     dvr_page_t *page = dvr_page_get(&ui_manager);
-    static const key_id_t row_key[DVR_SET_ROW_NUM] = { dvr_version, dvr_loop_time,
-                                                       dvr_format, dvr_sd_card };
-    static const key_id_t loop_key[3] = { dvr_loop_1min, dvr_loop_2min, dvr_loop_3min };
+    static const key_id_t row_key[DVR_SET_ROW_NUM] = {dvr_version, dvr_loop_time, dvr_format,
+                                                      dvr_sd_card};
+    static const key_id_t loop_key[3] = {dvr_loop_1min, dvr_loop_2min, dvr_loop_3min};
     int i;
 
     if (page == NULL) {
         return;
     }
-    if (page->cam_front != NULL)  lv_label_set_text(page->cam_front, aic_get_translation(dvr_front_video));
-    if (page->cam_rear != NULL)   lv_label_set_text(page->cam_rear, aic_get_translation(dvr_rear_video));
-    if (page->list_no_sd != NULL) lv_label_set_text(page->list_no_sd, aic_get_translation(dvr_no_sd));
+    if (page->cam_front != NULL)
+        lv_label_set_text(page->cam_front, hcn_get_translation(dvr_front_video));
+    if (page->cam_rear != NULL)
+        lv_label_set_text(page->cam_rear, hcn_get_translation(dvr_rear_video));
+    if (page->list_no_sd != NULL)
+        lv_label_set_text(page->list_no_sd, hcn_get_translation(dvr_no_sd));
 
     for (i = 0; i < DVR_SET_ROW_NUM; i++) {
         if (page->set_row_lab[i] != NULL) {
-            lv_label_set_text(page->set_row_lab[i], aic_get_translation(row_key[i]));
+            lv_label_set_text(page->set_row_lab[i], hcn_get_translation(row_key[i]));
         }
     }
     for (i = 0; i < 3; i++) {
         if (page->set_loop_lab[i] != NULL) {
-            lv_label_set_text(page->set_loop_lab[i], aic_get_translation(loop_key[i]));
+            lv_label_set_text(page->set_loop_lab[i], hcn_get_translation(loop_key[i]));
         }
     }
-    if (page->set_fmt_sd_lab != NULL)  lv_label_set_text(page->set_fmt_sd_lab, aic_get_translation(dvr_quick_format));
-    if (page->set_fmt_rst_lab != NULL) lv_label_set_text(page->set_fmt_rst_lab, aic_get_translation(dvr_factory_reset));
-    if (page->popup_ok != NULL)        lv_label_set_text(page->popup_ok, aic_get_translation(dvr_confirm));
-    if (page->popup_cancel != NULL)    lv_label_set_text(page->popup_cancel, aic_get_translation(dvr_cancel));
+    if (page->set_fmt_sd_lab != NULL)
+        lv_label_set_text(page->set_fmt_sd_lab, hcn_get_translation(dvr_quick_format));
+    if (page->set_fmt_rst_lab != NULL)
+        lv_label_set_text(page->set_fmt_rst_lab, hcn_get_translation(dvr_factory_reset));
+    if (page->popup_ok != NULL)
+        lv_label_set_text(page->popup_ok, hcn_get_translation(dvr_confirm));
+    if (page->popup_cancel != NULL)
+        lv_label_set_text(page->popup_cancel, hcn_get_translation(dvr_cancel));
 }
 
 /* ---------- 弹窗 ---------- */
@@ -344,11 +372,15 @@ void dvr_view_popup(dvr_pop_e src, const char *title)
     }
     if (src == DVR_POP_NO_SD) {
         /* 无 SD 卡：只有"确认"，没有"取消" */
-        if (page->popup_cancel_bg != NULL) lv_obj_add_flag(page->popup_cancel_bg, LV_OBJ_FLAG_HIDDEN);
-        if (page->popup_cancel != NULL)    lv_obj_add_flag(page->popup_cancel, LV_OBJ_FLAG_HIDDEN);
+        if (page->popup_cancel_bg != NULL)
+            lv_obj_add_flag(page->popup_cancel_bg, LV_OBJ_FLAG_HIDDEN);
+        if (page->popup_cancel != NULL)
+            lv_obj_add_flag(page->popup_cancel, LV_OBJ_FLAG_HIDDEN);
     } else {
-        if (page->popup_cancel_bg != NULL) lv_obj_remove_flag(page->popup_cancel_bg, LV_OBJ_FLAG_HIDDEN);
-        if (page->popup_cancel != NULL)    lv_obj_remove_flag(page->popup_cancel, LV_OBJ_FLAG_HIDDEN);
+        if (page->popup_cancel_bg != NULL)
+            lv_obj_remove_flag(page->popup_cancel_bg, LV_OBJ_FLAG_HIDDEN);
+        if (page->popup_cancel != NULL)
+            lv_obj_remove_flag(page->popup_cancel, LV_OBJ_FLAG_HIDDEN);
     }
     if (page->popup_loading != NULL) {
         lv_obj_add_flag(page->popup_loading, LV_OBJ_FLAG_HIDDEN);
@@ -393,8 +425,8 @@ void dvr_view_draw_preview(const uint8_t *rgba, uint32_t w, uint32_t h)
         return;
     }
     if (w != DVR_PREVIEW_W || h != DVR_PREVIEW_H) {
-        LV_LOG_WARN("dvr preview size %ux%u != %dx%d", (unsigned)w, (unsigned)h,
-                    (int)DVR_PREVIEW_W, (int)DVR_PREVIEW_H);
+        LV_LOG_WARN("dvr preview size %ux%u != %dx%d", (unsigned)w, (unsigned)h, (int)DVR_PREVIEW_W,
+                    (int)DVR_PREVIEW_H);
         return;
     }
 
@@ -403,13 +435,13 @@ void dvr_view_draw_preview(const uint8_t *rgba, uint32_t w, uint32_t h)
      * alpha 原样带过去。整帧一次线性搬运，不做逐像素函数调用。 */
     for (y = 0; y < h; y++) {
         const uint8_t *src = rgba + (size_t)y * w * 4;
-        uint8_t       *row = dst + (size_t)y * DVR_PREVIEW_W * 4;
+        uint8_t *row = dst + (size_t)y * DVR_PREVIEW_W * 4;
 
         for (x = 0; x < w; x++) {
-            row[x * 4 + 0] = src[x * 4 + 2];   /* B */
-            row[x * 4 + 1] = src[x * 4 + 1];   /* G */
-            row[x * 4 + 2] = src[x * 4 + 0];   /* R */
-            row[x * 4 + 3] = src[x * 4 + 3];   /* A */
+            row[x * 4 + 0] = src[x * 4 + 2]; /* B */
+            row[x * 4 + 1] = src[x * 4 + 1]; /* G */
+            row[x * 4 + 2] = src[x * 4 + 0]; /* R */
+            row[x * 4 + 3] = src[x * 4 + 3]; /* A */
         }
     }
 

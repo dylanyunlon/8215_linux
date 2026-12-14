@@ -141,7 +141,8 @@ int bt_platform_gap_pair(const char *address)
 
     memset(&event, 0, sizeof(event));
     event.type = BT_EVENT_DEVICE_PAIRED;
-    bt_copy_string(event.address, sizeof(event.address), address != NULL ? address : BT_STUB_DEVICE_ADDRESS);
+    bt_copy_string(event.address, sizeof(event.address),
+                   address != NULL ? address : BT_STUB_DEVICE_ADDRESS);
     bt_copy_string(event.name, sizeof(event.name), BT_STUB_DEVICE_NAME);
     bt_copy_string(s_bonded_address, sizeof(s_bonded_address), event.address);
     bt_copy_string(s_bonded_name, sizeof(s_bonded_name), event.name);
@@ -168,7 +169,8 @@ int bt_platform_hfp_connect(const char *address)
 {
     BtEvent event;
 
-    bt_copy_string(s_connected_address, sizeof(s_connected_address), address != NULL ? address : BT_STUB_DEVICE_ADDRESS);
+    bt_copy_string(s_connected_address, sizeof(s_connected_address),
+                   address != NULL ? address : BT_STUB_DEVICE_ADDRESS);
     memset(&event, 0, sizeof(event));
     event.type = BT_EVENT_PHONE_CONNECTED;
     bt_copy_string(event.address, sizeof(event.address), s_connected_address);
@@ -197,22 +199,26 @@ int bt_platform_hfp_disconnect(const char *address)
 
     memset(&event, 0, sizeof(event));
     event.type = BT_EVENT_PHONE_DISCONNECTED;
-    bt_copy_string(event.address, sizeof(event.address), address != NULL ? address : s_connected_address);
+    bt_copy_string(event.address, sizeof(event.address),
+                   address != NULL ? address : s_connected_address);
     (void)bt_event_post(&event);
 
     memset(&event, 0, sizeof(event));
     event.type = BT_EVENT_MEDIA_DISCONNECTED;
-    bt_copy_string(event.address, sizeof(event.address), address != NULL ? address : s_connected_address);
+    bt_copy_string(event.address, sizeof(event.address),
+                   address != NULL ? address : s_connected_address);
     (void)bt_event_post(&event);
 
     memset(&event, 0, sizeof(event));
     event.type = BT_EVENT_A2DP_DISCONNECTED;
-    bt_copy_string(event.address, sizeof(event.address), address != NULL ? address : s_connected_address);
+    bt_copy_string(event.address, sizeof(event.address),
+                   address != NULL ? address : s_connected_address);
     (void)bt_event_post(&event);
 
     memset(&event, 0, sizeof(event));
     event.type = BT_EVENT_AVRCP_DISCONNECTED;
-    bt_copy_string(event.address, sizeof(event.address), address != NULL ? address : s_connected_address);
+    bt_copy_string(event.address, sizeof(event.address),
+                   address != NULL ? address : s_connected_address);
     (void)bt_event_post(&event);
     s_connected_address[0] = '\0';
     return 0;
@@ -267,7 +273,8 @@ int bt_platform_hfp_hold(BtCallAction action)
 
     memset(&event, 0, sizeof(event));
     event.type = BT_EVENT_CALL_STATE;
-    event.state = (action == BT_CALL_ACTION_MERGE) ? BT_APP_CALL_STATE_MULTI : BT_APP_CALL_STATE_HELD;
+    event.state =
+        (action == BT_CALL_ACTION_MERGE) ? BT_APP_CALL_STATE_MULTI : BT_APP_CALL_STATE_HELD;
     (void)bt_event_post(&event);
     post_status("HFP hold action requested");
     return 0;
@@ -307,7 +314,8 @@ int bt_platform_pbap_download_phonebook(void)
 {
     BtEvent event;
 
-    post_pbap_state(BT_PBAP_STATE_DOWNLOADING, BT_PBAP_DOWNLOAD_PHONEBOOK, "PBAP phonebook downloading");
+    post_pbap_state(BT_PBAP_STATE_DOWNLOADING, BT_PBAP_DOWNLOAD_PHONEBOOK,
+                    "PBAP phonebook downloading");
     memset(&event, 0, sizeof(event));
     event.type = BT_EVENT_PHONEBOOK_RESET;
     (void)bt_event_post(&event);
@@ -328,7 +336,8 @@ int bt_platform_pbap_download_phonebook(void)
     event.type = BT_EVENT_PHONEBOOK_COMPLETE;
     (void)bt_event_post(&event);
 
-    post_pbap_state(BT_PBAP_STATE_FINISHED, BT_PBAP_DOWNLOAD_PHONEBOOK, "PBAP phonebook download finish");
+    post_pbap_state(BT_PBAP_STATE_FINISHED, BT_PBAP_DOWNLOAD_PHONEBOOK,
+                    "PBAP phonebook download finish");
     return 0;
 }
 
@@ -336,7 +345,8 @@ int bt_platform_pbap_download_call_records(void)
 {
     BtEvent event;
 
-    post_pbap_state(BT_PBAP_STATE_DOWNLOADING, BT_PBAP_DOWNLOAD_CALL_RECORDS, "PBAP call records downloading");
+    post_pbap_state(BT_PBAP_STATE_DOWNLOADING, BT_PBAP_DOWNLOAD_CALL_RECORDS,
+                    "PBAP call records downloading");
     memset(&event, 0, sizeof(event));
     event.type = BT_EVENT_CALL_RECORDS_RESET;
     (void)bt_event_post(&event);
@@ -361,7 +371,8 @@ int bt_platform_pbap_download_call_records(void)
     event.type = BT_EVENT_CALL_RECORDS_COMPLETE;
     (void)bt_event_post(&event);
 
-    post_pbap_state(BT_PBAP_STATE_FINISHED, BT_PBAP_DOWNLOAD_CALL_RECORDS, "PBAP call records download finish");
+    post_pbap_state(BT_PBAP_STATE_FINISHED, BT_PBAP_DOWNLOAD_CALL_RECORDS,
+                    "PBAP call records download finish");
     return 0;
 }
 
@@ -390,7 +401,8 @@ int bt_platform_avrcp_play_pause(bool currently_playing)
 
     memset(&event, 0, sizeof(event));
     event.type = BT_EVENT_MUSIC_POSITION;
-    bt_copy_string(event.media_position, sizeof(event.media_position), s_music_playing ? "00:30" : "00:00");
+    bt_copy_string(event.media_position, sizeof(event.media_position),
+                   s_music_playing ? "00:30" : "00:00");
     bt_copy_string(event.media_duration, sizeof(event.media_duration), "03:30");
     (void)bt_event_post(&event);
     return 0;

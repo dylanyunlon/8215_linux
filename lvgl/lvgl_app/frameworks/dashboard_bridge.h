@@ -8,7 +8,7 @@ extern "C" {
 /* Connect the vehicle service subscription to the dashboard MVVM model.
  * The middleware callback only records pending values; poll() applies them
  * on the GUI thread. */
-int  dashboard_bridge_init(void);
+int dashboard_bridge_init(void);
 void dashboard_bridge_poll(void);
 void dashboard_bridge_deinit(void);
 
@@ -16,4 +16,3 @@ void dashboard_bridge_deinit(void);
 }
 #endif
 #endif
-

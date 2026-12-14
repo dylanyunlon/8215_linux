@@ -19,6 +19,4 @@ void window_manager_set_target(window_e e);
 window_e window_manager_get();
 bool window_manager_is_active(window_e id);
 
-
-
-#endif  // WINDOW_MANAGER_H_
+#endif // WINDOW_MANAGER_H_

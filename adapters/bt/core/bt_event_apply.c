@@ -40,6 +40,7 @@ static void clear_media_state_locked(bool clear_metadata)
     s_state.media_position[0] = '\0';
     s_state.media_duration[0] = '\0';
     if (clear_metadata) {
+        s_state.media_lyrics[0] = '\0';
         bt_copy_string(s_state.media_title, sizeof(s_state.media_title), "Unknown");
         bt_copy_string(s_state.media_artist, sizeof(s_state.media_artist), "Unknown");
         bt_copy_string(s_state.media_album, sizeof(s_state.media_album), "Unknown");
@@ -104,7 +105,8 @@ static size_t device_index(BtDevice *devices, size_t count, const char *address)
     return count;
 }
 
-static void sync_device_address_slot(BtDevice *devices, size_t count, char addresses[][24], const char *address)
+static void sync_device_address_slot(BtDevice *devices, size_t count, char addresses[][24],
+                                     const char *address)
 {
     size_t idx;
 
@@ -145,8 +147,7 @@ void apply_event_locked(const BtEvent *event)
     }
 
     switch (event->type) {
-    case BT_EVENT_POWER_STATE:
-    {
+    case BT_EVENT_POWER_STATE: {
         bool was_power_on = s_state.power_on;
 
         s_state.power_on = event->value;
@@ -203,23 +204,25 @@ void apply_event_locked(const BtEvent *event)
             s_state.available_count = 0U;
             s_state.device_version++;
         }
-        set_status_locked(event->value ? "Scanning for Bluetooth devices" : "Bluetooth scan stopped");
+        set_status_locked(event->value ? "Scanning for Bluetooth devices"
+                                       : "Bluetooth scan stopped");
         break;
     case BT_EVENT_DEVICE_FOUND:
         if (event->address[0] != '\0' &&
             has_device(s_state.paired_devices, s_state.paired_count, event->address)) {
-            upsert_device(s_state.paired_devices, &s_state.paired_count, event->address, event->name);
+            upsert_device(s_state.paired_devices, &s_state.paired_count, event->address,
+                          event->name);
             sync_device_address_slot(s_state.paired_devices, s_state.paired_count,
                                      s_state.paired_addresses, event->address);
             s_state.device_version++;
             set_status_locked("Bluetooth paired device updated");
             break;
         }
-        if (event->address[0] != '\0' &&
-            strcmp(s_state.connected_address, event->address) == 0) {
+        if (event->address[0] != '\0' && strcmp(s_state.connected_address, event->address) == 0) {
             break;
         }
-        upsert_device(s_state.available_devices, &s_state.available_count, event->address, event->name);
+        upsert_device(s_state.available_devices, &s_state.available_count, event->address,
+                      event->name);
         sync_device_address_slot(s_state.available_devices, s_state.available_count,
                                  s_state.available_addresses, event->address);
         s_state.device_version++;
@@ -252,8 +255,7 @@ void apply_event_locked(const BtEvent *event)
             size_t i;
             memset(s_state.paired_addresses, 0, sizeof(s_state.paired_addresses));
             for (i = 0U; i < s_state.paired_count && i < BT_DEVICE_MAX; ++i) {
-                bt_copy_string(s_state.paired_addresses[i],
-                               sizeof(s_state.paired_addresses[i]),
+                bt_copy_string(s_state.paired_addresses[i], sizeof(s_state.paired_addresses[i]),
                                s_state.paired_devices[i].address);
             }
         }
@@ -273,15 +275,15 @@ void apply_event_locked(const BtEvent *event)
         s_state.pending_auto_connect = false;
         s_state.pending_auto_connect_ready_ms = 0U;
         s_state.suppress_auto_reconnect = false;
-        bt_copy_string(s_state.connected_address, sizeof(s_state.connected_address), event->address);
+        bt_copy_string(s_state.connected_address, sizeof(s_state.connected_address),
+                       event->address);
         update_latest_address_locked(event->address);
         save_config_locked();
         s_state.device_version++;
         set_status_locked("Phone audio connected");
         break;
     case BT_EVENT_PHONE_DISCONNECTED:
-        if (s_state.connected_address[0] != '\0' &&
-            event->address[0] != '\0' &&
+        if (s_state.connected_address[0] != '\0' && event->address[0] != '\0' &&
             strcmp(s_state.connected_address, event->address) != 0) {
             break;
         }
@@ -371,7 +373,9 @@ void apply_event_locked(const BtEvent *event)
                     record.type == BT_CALL_RECORD_MISSED) {
                     bt_copy_string(record.number, sizeof(record.number), s_state.active_number);
                     bt_copy_string(record.name, sizeof(record.name),
-                                   s_state.active_contact_name[0] != '\0' ? s_state.active_contact_name : "Unknown");
+                                   s_state.active_contact_name[0] != '\0'
+                                       ? s_state.active_contact_name
+                                       : "Unknown");
                     resolve_call_record_display_name_locked(&record);
                     format_current_call_time(record.time, sizeof(record.time));
                     if (!insert_call_record_front_locked(&record)) {
@@ -382,12 +386,14 @@ void apply_event_locked(const BtEvent *event)
             s_state.active_number[0] = '\0';
             s_state.active_contact_name[0] = '\0';
             reset_active_call_tracking_locked();
-            set_status_locked(call_record_failed ? "Call record memory allocation failed" : "Call idle");
+            set_status_locked(call_record_failed ? "Call record memory allocation failed"
+                                                 : "Call idle");
         } else if (s_state.call_state == BT_APP_CALL_STATE_INCOMING) {
             s_state.active_call_type = BT_CALL_RECORD_INCOMING;
             s_state.active_call_seen = true;
             if (s_state.active_number[0] == '\0') {
-                bt_copy_string(s_state.active_contact_name, sizeof(s_state.active_contact_name), "Unknown");
+                bt_copy_string(s_state.active_contact_name, sizeof(s_state.active_contact_name),
+                               "Unknown");
             }
             set_status_locked("Incoming call");
         } else if (s_state.call_state == BT_APP_CALL_STATE_SPEAKING) {
@@ -395,7 +401,8 @@ void apply_event_locked(const BtEvent *event)
             s_state.ringtone_type_known = false;
             s_state.active_call_was_answered = true;
             if (s_state.active_number[0] == '\0') {
-                bt_copy_string(s_state.active_contact_name, sizeof(s_state.active_contact_name), "Unknown");
+                bt_copy_string(s_state.active_contact_name, sizeof(s_state.active_contact_name),
+                               "Unknown");
             }
             set_status_locked("Call speaking");
         } else if (s_state.call_state == BT_APP_CALL_STATE_HELD ||
@@ -408,7 +415,8 @@ void apply_event_locked(const BtEvent *event)
                 s_state.active_call_seen = true;
             }
             if (s_state.active_number[0] == '\0') {
-                bt_copy_string(s_state.active_contact_name, sizeof(s_state.active_contact_name), "Unknown");
+                bt_copy_string(s_state.active_contact_name, sizeof(s_state.active_contact_name),
+                               "Unknown");
             }
             set_status_locked("Call held or waiting");
         } else {
@@ -417,16 +425,15 @@ void apply_event_locked(const BtEvent *event)
             s_state.active_call_type = BT_CALL_RECORD_OUTGOING;
             s_state.active_call_seen = true;
             if (s_state.active_number[0] == '\0') {
-                bt_copy_string(s_state.active_contact_name, sizeof(s_state.active_contact_name), "Unknown");
+                bt_copy_string(s_state.active_contact_name, sizeof(s_state.active_contact_name),
+                               "Unknown");
             }
             set_status_locked("Outgoing call");
         }
         break;
     case BT_EVENT_RINGTONE_TYPE:
-        s_state.ringtone_type =
-            event->state == BT_RINGTONE_TYPE_INBAND
-                ? BT_RINGTONE_TYPE_INBAND
-                : BT_RINGTONE_TYPE_LOCAL;
+        s_state.ringtone_type = event->state == BT_RINGTONE_TYPE_INBAND ? BT_RINGTONE_TYPE_INBAND
+                                                                        : BT_RINGTONE_TYPE_LOCAL;
         s_state.ringtone_type_known = true;
         break;
     case BT_EVENT_RINGTONE:
@@ -441,7 +448,8 @@ void apply_event_locked(const BtEvent *event)
         {
             const char *contact_name = find_contact_name_locked(event->number);
             bt_copy_string(s_state.active_contact_name, sizeof(s_state.active_contact_name),
-                           (contact_name != NULL && contact_name[0] != '\0') ? contact_name : "Unknown");
+                           (contact_name != NULL && contact_name[0] != '\0') ? contact_name
+                                                                             : "Unknown");
             if (contact_name != NULL && contact_name[0] != '\0') {
                 bt_copy_string(s_state.status, sizeof(s_state.status), contact_name);
             }
@@ -454,13 +462,20 @@ void apply_event_locked(const BtEvent *event)
         break;
     case BT_EVENT_MUSIC_POSITION:
         if (event->media_position[0] != '\0') {
-            bt_copy_string(s_state.media_position, sizeof(s_state.media_position), event->media_position);
+            bt_copy_string(s_state.media_position, sizeof(s_state.media_position),
+                           event->media_position);
         }
         if (event->media_duration[0] != '\0') {
-            bt_copy_string(s_state.media_duration, sizeof(s_state.media_duration), event->media_duration);
+            bt_copy_string(s_state.media_duration, sizeof(s_state.media_duration),
+                           event->media_duration);
         }
         break;
+    case BT_EVENT_MEDIA_LYRICS:
+        bt_copy_string(s_state.media_lyrics, sizeof(s_state.media_lyrics), event->media_lyrics);
+        break;
     case BT_EVENT_MEDIA_INFO:
+        if (strcmp(s_state.media_title, event->media_title) != 0)
+            s_state.media_lyrics[0] = '\0';
         bt_copy_string(s_state.media_title, sizeof(s_state.media_title),
                        event->media_title[0] != '\0' ? event->media_title : "Unknown");
         bt_copy_string(s_state.media_artist, sizeof(s_state.media_artist),
@@ -483,10 +498,8 @@ void apply_event_locked(const BtEvent *event)
         /* Only bump UI versions on meaningful state transitions. Skipping
          * per-step DOWNLOADING bumps avoids hundreds of wasted redraws while
          * records stream in — the record events themselves update the versions. */
-        if (event->state == BT_PBAP_STATE_IDLE ||
-            event->state == BT_PBAP_STATE_FINISHED ||
-            event->state == BT_PBAP_STATE_STOPPED ||
-            event->state == BT_PBAP_STATE_ERROR) {
+        if (event->state == BT_PBAP_STATE_IDLE || event->state == BT_PBAP_STATE_FINISHED ||
+            event->state == BT_PBAP_STATE_STOPPED || event->state == BT_PBAP_STATE_ERROR) {
             s_state.phonebook_version++;
             s_state.call_record_version++;
         }
@@ -542,20 +555,18 @@ void apply_event_locked(const BtEvent *event)
         s_state.call_record_version++;
         set_status_locked("Call records cleared");
         break;
-    case BT_EVENT_CALL_RECORD:
-        {
-            BtCallRecord record;
+    case BT_EVENT_CALL_RECORD: {
+        BtCallRecord record;
 
-            if (!s_state.phone_connected) {
-                break;
-            }
-            record = event->call_record;
-            resolve_call_record_display_name_locked(&record);
-            if (!insert_call_record_sorted_locked(&record)) {
-                set_status_locked("Call record memory allocation failed");
-            }
+        if (!s_state.phone_connected) {
+            break;
         }
-        break;
+        record = event->call_record;
+        resolve_call_record_display_name_locked(&record);
+        if (!insert_call_record_sorted_locked(&record)) {
+            set_status_locked("Call record memory allocation failed");
+        }
+    } break;
     case BT_EVENT_CALL_RECORDS_COMPLETE:
         s_state.call_records_bulk_loading = false;
         rebuild_call_record_filter_locked(s_state.call_record_filter);

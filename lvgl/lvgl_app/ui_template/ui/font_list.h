@@ -9,10 +9,10 @@
 #define FONT_LIST_H
 #include "lvgl.h"
 
-void aic_font_list_init();
+void hcn_font_list_init();
 
-const lv_font_t *aic_font_list_find(int font_id, int font_size);
+const lv_font_t *hcn_font_list_find(int font_id, int font_size);
 
-void aic_font_list_add(int font_id, int font_size, const lv_font_t *font);
+void hcn_font_list_add(int font_id, int font_size, const lv_font_t *font);
 
 #endif // FONT_LIST_H

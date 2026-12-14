@@ -5,6 +5,7 @@
 #include "bt_core_internal.h"
 
 #include "bt_event_queue.h"
+#include <events/vs_events.h>
 
 #include <pthread.h>
 #include <stdio.h>
@@ -85,28 +86,36 @@ size_t bt_utf8_char_len(const unsigned char *text, size_t available)
         return available >= 2U && (text[1] & 0xC0U) == 0x80U ? 2U : 0U;
     }
     if (ch == 0xE0U) {
-        return available >= 3U && text[1] >= 0xA0U && text[1] <= 0xBFU &&
-               (text[2] & 0xC0U) == 0x80U ? 3U : 0U;
+        return available >= 3U && text[1] >= 0xA0U && text[1] <= 0xBFU && (text[2] & 0xC0U) == 0x80U
+                   ? 3U
+                   : 0U;
     }
     if ((ch >= 0xE1U && ch <= 0xECU) || (ch >= 0xEEU && ch <= 0xEFU)) {
-        return available >= 3U && (text[1] & 0xC0U) == 0x80U &&
-               (text[2] & 0xC0U) == 0x80U ? 3U : 0U;
+        return available >= 3U && (text[1] & 0xC0U) == 0x80U && (text[2] & 0xC0U) == 0x80U ? 3U
+                                                                                           : 0U;
     }
     if (ch == 0xEDU) {
-        return available >= 3U && text[1] >= 0x80U && text[1] <= 0x9FU &&
-               (text[2] & 0xC0U) == 0x80U ? 3U : 0U;
+        return available >= 3U && text[1] >= 0x80U && text[1] <= 0x9FU && (text[2] & 0xC0U) == 0x80U
+                   ? 3U
+                   : 0U;
     }
     if (ch == 0xF0U) {
         return available >= 4U && text[1] >= 0x90U && text[1] <= 0xBFU &&
-               (text[2] & 0xC0U) == 0x80U && (text[3] & 0xC0U) == 0x80U ? 4U : 0U;
+                       (text[2] & 0xC0U) == 0x80U && (text[3] & 0xC0U) == 0x80U
+                   ? 4U
+                   : 0U;
     }
     if (ch >= 0xF1U && ch <= 0xF3U) {
-        return available >= 4U && (text[1] & 0xC0U) == 0x80U &&
-               (text[2] & 0xC0U) == 0x80U && (text[3] & 0xC0U) == 0x80U ? 4U : 0U;
+        return available >= 4U && (text[1] & 0xC0U) == 0x80U && (text[2] & 0xC0U) == 0x80U &&
+                       (text[3] & 0xC0U) == 0x80U
+                   ? 4U
+                   : 0U;
     }
     if (ch == 0xF4U) {
         return available >= 4U && text[1] >= 0x80U && text[1] <= 0x8FU &&
-               (text[2] & 0xC0U) == 0x80U && (text[3] & 0xC0U) == 0x80U ? 4U : 0U;
+                       (text[2] & 0xC0U) == 0x80U && (text[3] & 0xC0U) == 0x80U
+                   ? 4U
+                   : 0U;
     }
 
     return 0U;
@@ -202,14 +211,12 @@ void queue_auto_connect_locked(unsigned int delay_ms)
 {
     uint64_t now_ms;
 
-    if (s_state.power_on &&
-        s_state.auto_connect &&
-        s_state.latest_address[0] != '\0' &&
-        !s_state.phone_connected &&
-        !s_state.pending_auto_connect) {
+    if (s_state.power_on && s_state.auto_connect && s_state.latest_address[0] != '\0' &&
+        !s_state.phone_connected && !s_state.pending_auto_connect) {
         now_ms = monotonic_time_ms();
         s_state.pending_auto_connect = true;
         s_state.pending_auto_connect_ready_ms = now_ms != 0U ? now_ms + delay_ms : 0U;
+        vs_events_schedule(VS_EVENT_BLUETOOTH, delay_ms);
     }
 }
 
@@ -246,7 +253,8 @@ int bt_core_init(const BtAppConfig *config)
     free_phonebook_storage_locked();
     memset(&s_state, 0, sizeof(s_state));
     bt_copy_string(s_state.config_path, sizeof(s_state.config_path),
-                   (config != NULL && config->config_path != NULL) ? config->config_path : BT_DEFAULT_CONFIG_PATH);
+                   (config != NULL && config->config_path != NULL) ? config->config_path
+                                                                   : BT_DEFAULT_CONFIG_PATH);
     bt_copy_string(s_state.media_title, sizeof(s_state.media_title), "Unknown");
     bt_copy_string(s_state.media_artist, sizeof(s_state.media_artist), "Unknown");
     bt_copy_string(s_state.media_album, sizeof(s_state.media_album), "Unknown");
@@ -312,8 +320,10 @@ void bt_core_poll(void)
     }
 
     if (budget_deferred) {
+        vs_events_raise(VS_EVENT_BLUETOOTH);
         if (!s_event_budget_deferred_logged) {
-            syslog(LOG_WARNING, "Bluetooth event processing exceeded %u ms; deferring remaining events",
+            syslog(LOG_WARNING,
+                   "Bluetooth event processing exceeded %u ms; deferring remaining events",
                    (unsigned int)BT_CORE_POLL_TIME_BUDGET_MS);
             s_event_budget_deferred_logged = true;
         }
@@ -326,7 +336,8 @@ void bt_core_poll(void)
         char status[BT_STATUS_LEN];
 
         pthread_mutex_lock(&s_state_mutex);
-        snprintf(status, sizeof(status), "Bluetooth event queue overflow; dropped %zu event(s)", dropped_count);
+        snprintf(status, sizeof(status), "Bluetooth event queue overflow; dropped %zu event(s)",
+                 dropped_count);
         set_status_locked(status);
         request_invalidate_locked();
         pthread_mutex_unlock(&s_state_mutex);
@@ -385,22 +396,32 @@ void bt_core_get_snapshot(BtAppSnapshot *snapshot)
     snapshot->pbap_current_index = s_state.pbap_current_index;
     snapshot->pbap_total_count = s_state.pbap_total_count;
     for (i = 0U; i < s_state.paired_count && i < BT_DEVICE_MAX; ++i) {
-        bt_format_device(snapshot->paired_devices[i], sizeof(snapshot->paired_devices[i]), &s_state.paired_devices[i]);
-        bt_copy_string(snapshot->paired_addresses[i], sizeof(snapshot->paired_addresses[i]), s_state.paired_devices[i].address);
+        bt_format_device(snapshot->paired_devices[i], sizeof(snapshot->paired_devices[i]),
+                         &s_state.paired_devices[i]);
+        bt_copy_string(snapshot->paired_addresses[i], sizeof(snapshot->paired_addresses[i]),
+                       s_state.paired_devices[i].address);
     }
     for (i = 0U; i < s_state.available_count && i < BT_DEVICE_MAX; ++i) {
-        bt_format_device(snapshot->available_devices[i], sizeof(snapshot->available_devices[i]), &s_state.available_devices[i]);
-        bt_copy_string(snapshot->available_addresses[i], sizeof(snapshot->available_addresses[i]), s_state.available_devices[i].address);
+        bt_format_device(snapshot->available_devices[i], sizeof(snapshot->available_devices[i]),
+                         &s_state.available_devices[i]);
+        bt_copy_string(snapshot->available_addresses[i], sizeof(snapshot->available_addresses[i]),
+                       s_state.available_devices[i].address);
     }
-    bt_copy_string(snapshot->connected_address, sizeof(snapshot->connected_address), s_state.connected_address);
-    bt_copy_string(snapshot->latest_address, sizeof(snapshot->latest_address), s_state.latest_address);
+    bt_copy_string(snapshot->connected_address, sizeof(snapshot->connected_address),
+                   s_state.connected_address);
+    bt_copy_string(snapshot->latest_address, sizeof(snapshot->latest_address),
+                   s_state.latest_address);
     bt_copy_string(snapshot->active_number, sizeof(snapshot->active_number), s_state.active_number);
-    bt_copy_string(snapshot->active_contact_name, sizeof(snapshot->active_contact_name), s_state.active_contact_name);
+    bt_copy_string(snapshot->active_contact_name, sizeof(snapshot->active_contact_name),
+                   s_state.active_contact_name);
     bt_copy_string(snapshot->media_title, sizeof(snapshot->media_title), s_state.media_title);
+    bt_copy_string(snapshot->media_lyrics, sizeof(snapshot->media_lyrics), s_state.media_lyrics);
     bt_copy_string(snapshot->media_artist, sizeof(snapshot->media_artist), s_state.media_artist);
     bt_copy_string(snapshot->media_album, sizeof(snapshot->media_album), s_state.media_album);
-    bt_copy_string(snapshot->media_position, sizeof(snapshot->media_position), s_state.media_position);
-    bt_copy_string(snapshot->media_duration, sizeof(snapshot->media_duration), s_state.media_duration);
+    bt_copy_string(snapshot->media_position, sizeof(snapshot->media_position),
+                   s_state.media_position);
+    bt_copy_string(snapshot->media_duration, sizeof(snapshot->media_duration),
+                   s_state.media_duration);
     bt_copy_string(snapshot->local_name, sizeof(snapshot->local_name), s_state.local_name);
     bt_copy_string(snapshot->pairing_pin, sizeof(snapshot->pairing_pin), s_state.pairing_pin);
     bt_copy_string(snapshot->status, sizeof(snapshot->status), s_state.status);
@@ -481,14 +502,13 @@ bool bt_core_pending_auto_connect(char *address, size_t address_size)
     uint64_t now_ms;
 
     pthread_mutex_lock(&s_state_mutex);
-    should_connect = s_state.pending_auto_connect &&
-                     s_state.power_on &&
-                     s_state.auto_connect &&
-                     s_state.latest_address[0] != '\0' &&
-                     !s_state.phone_connected;
+    should_connect = s_state.pending_auto_connect && s_state.power_on && s_state.auto_connect &&
+                     s_state.latest_address[0] != '\0' && !s_state.phone_connected;
     if (should_connect) {
         now_ms = monotonic_time_ms();
         if (now_ms != 0U && now_ms < s_state.pending_auto_connect_ready_ms) {
+            vs_events_schedule(VS_EVENT_BLUETOOTH,
+                               (uint32_t)(s_state.pending_auto_connect_ready_ms - now_ms));
             should_connect = false;
         }
     }
@@ -497,11 +517,8 @@ bool bt_core_pending_auto_connect(char *address, size_t address_size)
     } else if (address != NULL && address_size > 0U) {
         address[0] = '\0';
     }
-    if (should_connect ||
-        !s_state.power_on ||
-        !s_state.auto_connect ||
-        s_state.latest_address[0] == '\0' ||
-        s_state.phone_connected) {
+    if (should_connect || !s_state.power_on || !s_state.auto_connect ||
+        s_state.latest_address[0] == '\0' || s_state.phone_connected) {
         s_state.pending_auto_connect = false;
         s_state.pending_auto_connect_ready_ms = 0U;
     }
@@ -529,8 +546,8 @@ bool bt_core_get_contact(size_t index, BtContact *out)
 
     memset(out, 0, sizeof(*out));
     pthread_mutex_lock(&s_state_mutex);
-    if (index < s_state.phonebook_filtered_count &&
-        s_state.phonebook != NULL && s_state.phonebook_filtered_index != NULL) {
+    if (index < s_state.phonebook_filtered_count && s_state.phonebook != NULL &&
+        s_state.phonebook_filtered_index != NULL) {
         size_t contact_index = s_state.phonebook_filtered_index[index];
         if (contact_index < s_state.phonebook_count) {
             *out = s_state.phonebook[contact_index];
@@ -578,7 +595,8 @@ void bt_core_search_phonebook(const char *keyword)
     pthread_mutex_lock(&s_state_mutex);
     rebuild_phonebook_filter_locked(keyword);
     s_state.phonebook_version++;
-    set_status_locked(keyword != NULL && keyword[0] != '\0' ? "Phonebook search updated" : "Phonebook list restored");
+    set_status_locked(keyword != NULL && keyword[0] != '\0' ? "Phonebook search updated"
+                                                            : "Phonebook list restored");
     request_invalidate_locked();
     pthread_mutex_unlock(&s_state_mutex);
 }

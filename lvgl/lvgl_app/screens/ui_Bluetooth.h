@@ -7,7 +7,7 @@ extern "C" {
 
 #include "lvgl/lvgl.h"
 
-extern lv_obj_t * ui_Bluetooth;
+extern lv_obj_t *ui_Bluetooth;
 
 void ui_Bluetooth_screen_init(lv_obj_t **screen);
 void ui_Bluetooth_screen_destroy(void);

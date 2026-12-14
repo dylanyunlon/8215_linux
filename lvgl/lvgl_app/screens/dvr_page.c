@@ -2,7 +2,7 @@
 #include "dvr_view.h"
 #include "dvr_api.h"
 
-#define DVR_PREVIEW_MODE_FRONT_REAR  2
+#define DVR_PREVIEW_MODE_FRONT_REAR 2
 
 static lv_obj_t *dvr_screen = NULL;
 
@@ -36,24 +36,17 @@ lv_obj_t *dvr_page_create(void)
     lv_obj_set_style_bg_opa(dvr_screen, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_remove_flag(dvr_screen, LV_OBJ_FLAG_SCROLLABLE);
 
-
     lv_obj_add_event_cb(dvr_screen, on_dvr_screen_delete, LV_EVENT_DELETE, NULL);
-
 
     dvr_view_init(dvr_screen);
 
-
     dvr_api_set_display_window(0, 0, 1024, 500);
-
 
     dvr_api_set_preview_enable(1);
 
-
     dvr_api_view_switch(DVR_PREVIEW_MODE_FRONT_REAR);
 
-
     dvr_api_get_status();
-
 
     dvr_api_get_id();
     dvr_api_get_tf_capacity_query();

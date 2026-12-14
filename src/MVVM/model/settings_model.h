@@ -41,18 +41,17 @@ typedef enum {
 } settings_field_e;
 
 typedef struct {
-    settings_lang_e    lang;
-    settings_unit_e    unit;
-    uint8_t            brightness;
+    settings_lang_e lang;
+    settings_unit_e unit;
+    uint8_t brightness;
     settings_display_e display;
-    bool               bluetooth;
+    bool bluetooth;
 } settings_model_t;
 
-int                     settings_model_init(void);
-mvvm_emitter_t*         settings_model_get_emitter(void);
-int                     settings_model_set(settings_field_e field,
-                                           const void* value);
-const settings_model_t* settings_model_get_data(void);
+int settings_model_init(void);
+mvvm_emitter_t *settings_model_get_emitter(void);
+int settings_model_set(settings_field_e field, const void *value);
+const settings_model_t *settings_model_get_data(void);
 
 #ifdef __cplusplus
 }

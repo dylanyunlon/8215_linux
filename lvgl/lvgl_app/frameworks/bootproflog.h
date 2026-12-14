@@ -5,7 +5,7 @@
 #include <fcntl.h>
 #include <string.h>
 
-static void writeBootProf(const char* text)
+static void writeBootProf(const char *text)
 {
     int fd = open("/proc/bootprof", O_CREAT | O_RDWR | O_APPEND);
     if (fd < 0) {

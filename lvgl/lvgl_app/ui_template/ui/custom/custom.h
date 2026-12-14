@@ -12,7 +12,7 @@ extern "C" {
 #endif
 
 #include "ui_objects.h"
-#include "aic_ui.h"
+#include "hcn_ui.h"
 #include "ui_util.h"
 
 void custom_init();

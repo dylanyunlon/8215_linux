@@ -1,4 +1,6 @@
 #include "bt_platform.h"
+#include <events/vs_events.h>
+#include "bt_app.h"
 
 #include "bt_event_queue.h"
 #include "bt_types.h"
@@ -30,17 +32,14 @@
 
 #define BT_HAVE_ICONV 1
 
-namespace {
+namespace
+{
 
 struct BtSdkBackend;
 
 std::unique_ptr<BtSdkBackend> s_backend;
 
-enum PbapRequestKind {
-    PBAP_REQUEST_NONE = 0,
-    PBAP_REQUEST_PHONEBOOK,
-    PBAP_REQUEST_CALL_RECORDS
-};
+enum PbapRequestKind { PBAP_REQUEST_NONE = 0, PBAP_REQUEST_PHONEBOOK, PBAP_REQUEST_CALL_RECORDS };
 
 BtSdkBackend *backend();
 BtPbapDownloadType current_pbap_download_type();
@@ -48,6 +47,7 @@ void sync_hfp_call_list();
 void refresh_pbap_records(int path);
 void refresh_media_metadata_from_backend();
 void post_cached_media_metadata_from_backend();
+void post_media_cover_from_backend();
 void post_current_local_info();
 void sync_bonded_devices_from_backend();
 void set_a2dp_audio_enabled(bool enabled);
@@ -117,8 +117,8 @@ struct BtIconvApi {
 
 BtIconvApi &iconv_api()
 {
-    static BtIconvApi api = { NULL, NULL, NULL, NULL, false };
-    const char *libs[] = { "libiconv.so", "libiconv.so.2", "libc.so.6" };
+    static BtIconvApi api = {NULL, NULL, NULL, NULL, false};
+    const char *libs[] = {"libiconv.so", "libiconv.so.2", "libc.so.6"};
 
     if (api.attempted) {
         return api;
@@ -210,7 +210,8 @@ std::string sanitize_display_text(const std::string &src, const std::string &fal
     }
 
 #ifdef BT_HAVE_ICONV
-    if (convert_text_encoding(src, "GB18030", converted) && copy_valid_utf8_display(converted, out)) {
+    if (convert_text_encoding(src, "GB18030", converted) &&
+        copy_valid_utf8_display(converted, out)) {
         return out;
     }
     if (convert_text_encoding(src, "GBK", converted) && copy_valid_utf8_display(converted, out)) {
@@ -325,9 +326,12 @@ void post_media_info(const std::string &title, const std::string &artist, const 
 
     memset(&event, 0, sizeof(event));
     event.type = BT_EVENT_MEDIA_INFO;
-    copy_string(event.media_title, sizeof(event.media_title), sanitize_display_text(title, "Unknown"));
-    copy_string(event.media_artist, sizeof(event.media_artist), sanitize_display_text(artist, "Unknown"));
-    copy_string(event.media_album, sizeof(event.media_album), sanitize_display_text(album, "Unknown"));
+    copy_string(event.media_title, sizeof(event.media_title),
+                sanitize_display_text(title, "Unknown"));
+    copy_string(event.media_artist, sizeof(event.media_artist),
+                sanitize_display_text(artist, "Unknown"));
+    copy_string(event.media_album, sizeof(event.media_album),
+                sanitize_display_text(album, "Unknown"));
     post_event(event);
 }
 
@@ -344,7 +348,8 @@ BtPbapDownloadType pbap_download_type_from_request(PbapRequestKind request)
     }
 }
 
-void post_pbap_state(BtPbapState state, const char *status, int current_index = -1, int total_count = -1)
+void post_pbap_state(BtPbapState state, const char *status, int current_index = -1,
+                     int total_count = -1)
 {
     BtEvent event;
 
@@ -369,8 +374,9 @@ void post_local_info(const std::string &name, const std::string &pin)
     post_event(event);
 }
 
-class GapCallback : public IBluetoothCallBack {
-public:
+class GapCallback : public IBluetoothCallBack
+{
+  public:
     int onIndication(const universal_utils::CMessage &message) override
     {
         switch (message.what) {
@@ -417,7 +423,8 @@ public:
         }
         case GAP_LINK_STATE_IND: {
             int error_code = message.getIntExtra(INT_ERROR_CODE, 0);
-            if (error_code == HCI_ERR_CONNECTION_TIMEOUT || error_code == HCI_ERR_LMP_RESPONSE_TIMEOUT) {
+            if (error_code == HCI_ERR_CONNECTION_TIMEOUT ||
+                error_code == HCI_ERR_LMP_RESPONSE_TIMEOUT) {
                 post_status("Bluetooth link lost");
             }
             break;
@@ -429,8 +436,9 @@ public:
     }
 };
 
-class HfpCallback : public IBluetoothCallBack {
-public:
+class HfpCallback : public IBluetoothCallBack
+{
+  public:
     int onIndication(const universal_utils::CMessage &message) override
     {
         switch (message.what) {
@@ -451,11 +459,10 @@ public:
             handle_call_state(message.getIntExtra(INT_HF_CALLSTATE, HF_CALLSTATE_IDLE));
             break;
         case HF_IND_RINGTONE_TYPE:
-            post_ringtone_type(
-                message.getIntExtra(INT_HF_RINGTONE_TYPE, HF_RINGTONE_TYPE_LOCAL) ==
-                        HF_RINGTONE_TYPE_INBAND
-                    ? BT_RINGTONE_TYPE_INBAND
-                    : BT_RINGTONE_TYPE_LOCAL);
+            post_ringtone_type(message.getIntExtra(INT_HF_RINGTONE_TYPE, HF_RINGTONE_TYPE_LOCAL) ==
+                                       HF_RINGTONE_TYPE_INBAND
+                                   ? BT_RINGTONE_TYPE_INBAND
+                                   : BT_RINGTONE_TYPE_LOCAL);
             break;
         case HF_IND_RINGTONE:
             post_ringtone();
@@ -468,7 +475,8 @@ public:
             if (towards != HF_AUDIOTOWARDS_AG && towards != HF_AUDIOTOWARDS_HF) {
                 towards = HF_AUDIOTOWARDS_HF;
             }
-            post_bool_event(BT_EVENT_CALL_AUDIO_STATE, towards == HF_AUDIOTOWARDS_AG, message_address(message));
+            post_bool_event(BT_EVENT_CALL_AUDIO_STATE, towards == HF_AUDIOTOWARDS_AG,
+                            message_address(message));
             break;
         }
         case HF_IND_CALLCHANGE:
@@ -485,7 +493,7 @@ public:
         return 0;
     }
 
-private:
+  private:
     static void handle_call_state(int call_state)
     {
         switch (call_state) {
@@ -516,8 +524,9 @@ private:
     }
 };
 
-class A2dpCallback : public IBluetoothCallBack {
-public:
+class A2dpCallback : public IBluetoothCallBack
+{
+  public:
     int onIndication(const universal_utils::CMessage &message) override
     {
         switch (message.what) {
@@ -546,8 +555,9 @@ public:
     }
 };
 
-class AvrcpCallback : public IBluetoothCallBack {
-public:
+class AvrcpCallback : public IBluetoothCallBack
+{
+  public:
     int onIndication(const universal_utils::CMessage &message) override
     {
         switch (message.what) {
@@ -564,6 +574,7 @@ public:
             }
             break;
         case AVRCP_IND_DEVICE_DISCONNECTED:
+            bt_app_media_cover_update(NULL, 0);
             reset_music_playing_cache();
             post_bool_event(BT_EVENT_AVRCP_DISCONNECTED, false, message_address(message));
             break;
@@ -582,7 +593,13 @@ public:
         case AVRCP_IND_SONG_POSITION_CHANGED:
             post_music_position(message.getIntExtra(INT_PLAYING_TIME, -1), -1);
             break;
+        case AVRCP_IND_MEDIA_DATA_IMG_DATA_CHANGED:
+            post_media_cover_from_backend();
+            break;
+        case AVRCP_COVER_ART_BIP_DEVICE_DISCONNECTED:
+            break;
         case AVRCP_IND_MEDIA_DATA_CHANGED:
+            post_media_cover_from_backend();
             if (is_music_playing_from_backend()) {
                 post_cached_media_metadata_from_backend();
             } else {
@@ -596,8 +613,9 @@ public:
     }
 };
 
-class PbapCallback : public IBluetoothCallBack {
-public:
+class PbapCallback : public IBluetoothCallBack
+{
+  public:
     int onIndication(const universal_utils::CMessage &message) override
     {
         switch (message.what) {
@@ -605,9 +623,7 @@ public:
             post_pbap_state(BT_PBAP_STATE_DOWNLOADING, "PBAP download start", 0, 0);
             break;
         case PBAP_IND_DOWNLOAD_SIZE:
-            post_pbap_state(BT_PBAP_STATE_DOWNLOADING,
-                            "PBAP download size updated",
-                            0,
+            post_pbap_state(BT_PBAP_STATE_DOWNLOADING, "PBAP download size updated", 0,
                             message.getIntExtra(INT_PBAP_PHONEBOOK_SIZE, 0));
             break;
         case PBAP_IND_DOWNLOAD_FINISH:
@@ -621,10 +637,8 @@ public:
             post_pbap_state(BT_PBAP_STATE_ERROR, "PBAP download error");
             break;
         case PBAP_IND_DOWNLOAD_ONESTEP:
-            post_pbap_state(BT_PBAP_STATE_DOWNLOADING,
-                            "PBAP downloading",
-                            message.getIntExtra(INT_PBAP_DOWNLOAD_INDEX, 0),
-                            -1);
+            post_pbap_state(BT_PBAP_STATE_DOWNLOADING, "PBAP downloading",
+                            message.getIntExtra(INT_PBAP_DOWNLOAD_INDEX, 0), -1);
             break;
         default:
             break;
@@ -658,6 +672,8 @@ struct BtSdkBackend {
     std::atomic<bool> pending_power_state_retry{false};
     uint64_t next_power_state_retry_ms = 0U;
     int power_state_retry_count = 0;
+    std::mutex media_cover_mutex;
+    std::string media_cover_handle;
     std::mutex pending_confirm_mutex;
     std::string pending_user_confirm_address;
     int last_pbap_path = PBMGR_UNKNOW;
@@ -698,8 +714,8 @@ struct BtSdkBackend {
         init_profile(PBAPPROFILENAME, &pbap);
         init_profile(AVRCPPROFILENAME, &avrcp);
         init_profile(A2DPPROFILENAME, &a2dp);
-        fprintf(stderr, "[bt-sdk] profiles hfp=%p pbap=%p avrcp=%p a2dp=%p\n",
-                (void *)hfp, (void *)pbap, (void *)avrcp, (void *)a2dp);
+        fprintf(stderr, "[bt-sdk] profiles hfp=%p pbap=%p avrcp=%p a2dp=%p\n", (void *)hfp,
+                (void *)pbap, (void *)avrcp, (void *)a2dp);
 
         if (hfp != NULL) {
             (void)hfp->registerCallBack(*hfp_cb);
@@ -729,6 +745,7 @@ struct BtSdkBackend {
 
     void deinit()
     {
+        bt_app_media_cover_update(NULL, 0);
         if (client != NULL && gap_cb != NULL) {
             (void)client->deregisterCallBack(*gap_cb);
         }
@@ -908,9 +925,8 @@ struct BtSdkBackend {
         sync_bonded_devices();
     }
 
-private:
-    template <typename T>
-    void init_profile(const char *name, T **out)
+  private:
+    template <typename T> void init_profile(const char *name, T **out)
     {
         IBluetoothProfile *profile = NULL;
 
@@ -929,10 +945,10 @@ private:
         E_LOCAL_DEVICE_STATE power_state = GAP_STATE_INVALID;
         int state_ret = local_device->getBluetoothState(power_state);
         if (state_ret >= 0) {
-            sdk_power_on = power_state == GAP_STATE_POWERON || power_state == GAP_STATE_DISCOVERYING;
+            sdk_power_on =
+                power_state == GAP_STATE_POWERON || power_state == GAP_STATE_DISCOVERYING;
             fprintf(stderr, "[bt-sdk] power state=%d\n", (int)power_state);
-            post_bool_event(BT_EVENT_POWER_STATE,
-                            sdk_power_on);
+            post_bool_event(BT_EVENT_POWER_STATE, sdk_power_on);
             if (!sdk_power_on &&
                 (power_state == GAP_STATE_POWEROFF || power_state == GAP_STATE_INVALID)) {
                 schedule_power_state_retry();
@@ -952,6 +968,7 @@ private:
         pending_power_state_retry.store(true);
         next_power_state_retry_ms = 0U;
         power_state_retry_count = 0;
+        vs_events_raise(VS_EVENT_BLUETOOTH);
     }
 
     void refresh_power_state_if_due()
@@ -966,17 +983,18 @@ private:
         now_ms = platform_monotonic_ms();
         if (next_power_state_retry_ms == 0U) {
             next_power_state_retry_ms = now_ms + 250U;
+            vs_events_schedule(VS_EVENT_BLUETOOTH, 250U);
             return;
         }
         if (now_ms < next_power_state_retry_ms) {
+            vs_events_schedule(VS_EVENT_BLUETOOTH, (uint32_t)(next_power_state_retry_ms - now_ms));
             return;
         }
 
         state_ret = local_device->getBluetoothState(state);
-        if (state_ret >= 0 &&
-            (state == GAP_STATE_POWERON || state == GAP_STATE_DISCOVERYING)) {
-            fprintf(stderr, "[bt-sdk] power state retry=%d state=%d\n",
-                    power_state_retry_count, (int)state);
+        if (state_ret >= 0 && (state == GAP_STATE_POWERON || state == GAP_STATE_DISCOVERYING)) {
+            fprintf(stderr, "[bt-sdk] power state retry=%d state=%d\n", power_state_retry_count,
+                    (int)state);
             set_sdk_power_on(true);
             post_bool_event(BT_EVENT_POWER_STATE, true);
             pending_power_state_retry.store(false);
@@ -985,8 +1003,8 @@ private:
             return;
         }
         if (state_ret >= 0 && state == GAP_STATE_POWEROFF) {
-            fprintf(stderr, "[bt-sdk] power state retry=%d state=%d\n",
-                    power_state_retry_count, (int)state);
+            fprintf(stderr, "[bt-sdk] power state retry=%d state=%d\n", power_state_retry_count,
+                    (int)state);
             post_bool_event(BT_EVENT_POWER_STATE, false);
             pending_power_state_retry.store(false);
             next_power_state_retry_ms = 0U;
@@ -995,8 +1013,8 @@ private:
         }
 
         ++power_state_retry_count;
-        fprintf(stderr, "[bt-sdk] power state retry=%d state=%d ret=%d\n",
-                power_state_retry_count, (int)state, state_ret);
+        fprintf(stderr, "[bt-sdk] power state retry=%d state=%d ret=%d\n", power_state_retry_count,
+                (int)state, state_ret);
         if (power_state_retry_count >= 15) {
             pending_power_state_retry.store(false);
             next_power_state_retry_ms = 0U;
@@ -1004,14 +1022,14 @@ private:
             return;
         }
         next_power_state_retry_ms = now_ms + 1000U;
+        vs_events_schedule(VS_EVENT_BLUETOOTH, 1000U);
     }
 
     void stop_scan()
     {
         E_LOCAL_DEVICE_STATE state = GAP_STATE_INVALID;
 
-        if (local_device != NULL &&
-            local_device->getBluetoothState(state) >= 0 &&
+        if (local_device != NULL && local_device->getBluetoothState(state) >= 0 &&
             state == GAP_STATE_DISCOVERYING) {
             (void)local_device->cancelDiscovery();
         }
@@ -1038,8 +1056,7 @@ private:
         }
 
         for (size_t i = 0; i < devices.size(); ++i) {
-            post_device_event(BT_EVENT_DEVICE_BONDED,
-                              devices[i].getAddress().toString(),
+            post_device_event(BT_EVENT_DEVICE_BONDED, devices[i].getAddress().toString(),
                               devices[i].getName());
         }
     }
@@ -1089,7 +1106,8 @@ private:
             media_connected = true;
             (void)a2dp->getConnectedDevice(address);
         }
-        if (!media_connected && avrcp != NULL && avrcp->getState(state) >= 0 && state == BLUETOOTH_PROFILE_CONNECTED) {
+        if (!media_connected && avrcp != NULL && avrcp->getState(state) >= 0 &&
+            state == BLUETOOTH_PROFILE_CONNECTED) {
             media_connected = true;
             (void)avrcp->getConnectedDevice(address);
         }
@@ -1099,14 +1117,13 @@ private:
 
         if (a2dp_connected != last_a2dp_connected) {
             post_bool_event(a2dp_connected ? BT_EVENT_A2DP_CONNECTED : BT_EVENT_A2DP_DISCONNECTED,
-                            a2dp_connected,
-                            address.isValid() ? address.toString() : std::string());
+                            a2dp_connected, address.isValid() ? address.toString() : std::string());
             last_a2dp_connected = a2dp_connected;
         }
         if (avrcp_connected != last_avrcp_connected) {
-            post_bool_event(avrcp_connected ? BT_EVENT_AVRCP_CONNECTED : BT_EVENT_AVRCP_DISCONNECTED,
-                            avrcp_connected,
-                            address.isValid() ? address.toString() : std::string());
+            post_bool_event(
+                avrcp_connected ? BT_EVENT_AVRCP_CONNECTED : BT_EVENT_AVRCP_DISCONNECTED,
+                avrcp_connected, address.isValid() ? address.toString() : std::string());
             last_avrcp_connected = avrcp_connected;
         }
 
@@ -1146,6 +1163,7 @@ private:
         if (avrcp->getMediaAlbum(album) < 0 || album.empty()) {
             album = "Unknown";
         }
+        post_media_cover_from_backend();
         post_media_info(title, artist, album);
     }
 
@@ -1284,9 +1302,8 @@ void reset_music_playing_cache()
 
 BtPbapDownloadType current_pbap_download_type()
 {
-    return backend() != NULL ?
-           pbap_download_type_from_request(backend()->last_pbap_request) :
-           BT_PBAP_DOWNLOAD_NONE;
+    return backend() != NULL ? pbap_download_type_from_request(backend()->last_pbap_request)
+                             : BT_PBAP_DOWNLOAD_NONE;
 }
 
 void set_a2dp_audio_enabled(bool enabled)
@@ -1342,6 +1359,7 @@ void set_sdk_power_on(bool powered_on)
     backend()->sdk_power_on = powered_on;
     if (powered_on) {
         backend()->pending_power_on_sync.store(true);
+        vs_events_raise(VS_EVENT_BLUETOOTH);
     } else {
         reset_profile_connection_cache();
     }
@@ -1355,6 +1373,7 @@ void queue_user_confirm(const std::string &address)
 
     std::lock_guard<std::mutex> lock(backend()->pending_confirm_mutex);
     backend()->pending_user_confirm_address = address;
+    vs_events_raise(VS_EVENT_BLUETOOTH);
 }
 
 BtAppCallState map_hfp_call_state(int state)
@@ -1490,7 +1509,8 @@ bool post_phonebook_records(int path, int *remaining)
             break;
         }
         if (it->getTelList(tel_list) >= 0 && !tel_list.empty()) {
-            for (std::list<PBRecord::PBTel>::const_iterator tel = tel_list.begin(); tel != tel_list.end(); ++tel) {
+            for (std::list<PBRecord::PBTel>::const_iterator tel = tel_list.begin();
+                 tel != tel_list.end(); ++tel) {
                 if (*remaining <= 0) {
                     truncated = true;
                     break;
@@ -1534,7 +1554,8 @@ bool post_call_records(int path, int *remaining)
         truncated = true;
     }
 
-    if (backend()->pbap->getRecord((E_PBType)path, 0, request_count, records, PB_ORDERY_BY_TIME, PB_SORT_DESC) < 0) {
+    if (backend()->pbap->getRecord((E_PBType)path, 0, request_count, records, PB_ORDERY_BY_TIME,
+                                   PB_SORT_DESC) < 0) {
         return truncated;
     }
 
@@ -1565,10 +1586,8 @@ bool is_call_record_pbap_path(int path)
     if (path == PBMGR_UNKNOW) {
         return false;
     }
-    return path == PBMGR_COMBINED_CALLED_HISTORY ||
-           (path & PBMGR_INCOMING_CALLS_HISTORY) ||
-           (path & PBMGR_OUTGOING_CALLS_HISTORY) ||
-           (path & PBMGR_MISSED_CALLS_HISTORY);
+    return path == PBMGR_COMBINED_CALLED_HISTORY || (path & PBMGR_INCOMING_CALLS_HISTORY) ||
+           (path & PBMGR_OUTGOING_CALLS_HISTORY) || (path & PBMGR_MISSED_CALLS_HISTORY);
 }
 
 bool is_phonebook_pbap_path(int path)
@@ -1661,6 +1680,41 @@ void refresh_media_metadata_from_backend()
     if (backend() != NULL) {
         backend()->refreshMediaMetadata();
     }
+}
+
+void post_media_cover_from_backend()
+{
+    BtSdkBackend *sdk = backend();
+    if (sdk == NULL || sdk->avrcp == NULL)
+        return;
+    std::lock_guard<std::mutex> lock(sdk->media_cover_mutex);
+    E_BLUETOOTH_PROFILE_STATE state = BLUETOOTH_PROFILE_IDLE;
+    if (sdk->avrcp->getState(state) < 0)
+        return;
+    if (state != BLUETOOTH_PROFILE_CONNECTED) {
+        sdk->media_cover_handle.clear();
+        bt_app_media_cover_update(NULL, 0);
+        return;
+    }
+    std::string handle, image_handle;
+    std::vector<unsigned char> data;
+    if (sdk->avrcp->getMediaAlbumHandle(handle) < 0)
+        return;
+    if (handle != sdk->media_cover_handle) {
+        sdk->media_cover_handle = handle;
+        bt_app_media_cover_update(NULL, 0);
+    }
+    if (handle.empty()) {
+        bt_app_media_cover_update(NULL, 0);
+        return;
+    }
+    if (sdk->avrcp->getMediaAlbumImgData(image_handle, data) < 0 || image_handle != handle ||
+        data.empty())
+        return;
+    unsigned revision = bt_app_media_cover_revision();
+    bt_app_media_cover_update(data.data(), data.size());
+    if (revision != bt_app_media_cover_revision())
+        fprintf(stderr, "[bt-sdk] cover received bytes=%zu\n", data.size());
 }
 
 void post_cached_media_metadata_from_backend()
@@ -1797,7 +1851,8 @@ extern "C" int bt_platform_hfp_switch_audio(bool phone_audio)
     if (backend() == NULL || backend()->hfp == NULL) {
         return -1;
     }
-    return backend()->hfp->swithAudioTransferTowards(phone_audio ? HF_AUDIOTOWARDS_AG : HF_AUDIOTOWARDS_HF);
+    return backend()->hfp->swithAudioTransferTowards(phone_audio ? HF_AUDIOTOWARDS_AG
+                                                                 : HF_AUDIOTOWARDS_HF);
 }
 
 extern "C" int bt_platform_hfp_play_ringtone(void)
@@ -1837,9 +1892,8 @@ extern "C" int bt_platform_pbap_download_call_records(void)
         return -1;
     }
 
-    history_path = PBMGR_INCOMING_CALLS_HISTORY |
-                   PBMGR_OUTGOING_CALLS_HISTORY |
-                   PBMGR_MISSED_CALLS_HISTORY;
+    history_path =
+        PBMGR_INCOMING_CALLS_HISTORY | PBMGR_OUTGOING_CALLS_HISTORY | PBMGR_MISSED_CALLS_HISTORY;
     backend()->last_pbap_path = history_path;
     backend()->last_pbap_request = PBAP_REQUEST_CALL_RECORDS;
     return backend()->pbap->download((E_PBType)history_path);

@@ -1,0 +1,12 @@
+if(NOT DEFINED EXPORTED_ASSETS OR NOT IS_DIRECTORY "${EXPORTED_ASSETS}/layout" OR
+   NOT DEFINED OUT_DIR OR OUT_DIR STREQUAL "")
+    message(FATAL_ERROR "Missing exported runtime assets or output directory")
+endif()
+get_filename_component(_source "${EXPORTED_ASSETS}" REALPATH)
+get_filename_component(_destination "${OUT_DIR}" ABSOLUTE)
+if(_source STREQUAL _destination)
+    message(FATAL_ERROR "Runtime asset source and destination must differ")
+endif()
+file(REMOVE_RECURSE "${OUT_DIR}")
+file(MAKE_DIRECTORY "${OUT_DIR}")
+file(COPY "${EXPORTED_ASSETS}/" DESTINATION "${OUT_DIR}")
