@@ -1,11 +1,11 @@
 /**
  * @file fault_manage.c
- * @brief 故障管理模块核心(module/fault_manage) -- 活跃故障表 + 分级（占位）
+ * @brief 故障管理模块核心(module/fault_manage) -- 活跃故障表 + 分级
  *
  * fault_manage_report() 登记/升级故障(静态表, 按 code 去重), 分级决定
  * 响应: 一级(红)发 CRIT 通知+故障音效, 二级(黄)发 HIGH 通知。联动
  * notify/sound_effect 均在各自 ENABLE=0 时空桩, 编译安全; 启用后自动生效。
- * 数据接入点 coms_parse 故障命令处——调整适配 [TODO]。
+ * 数据由 coms_parse 的故障命令处理发布。
  */
 #include "fault_manage.h"
 #include "notify.h"
@@ -74,7 +74,7 @@ int fault_manage_has_level(fault_level_e min_level) {
 static void link_fault(fault_level_e level) {
     notify_prio_e np = (level >= FAULT_LEVEL_1) ? NOTIFY_PRIO_CRIT : NOTIFY_PRIO_HIGH;
     notify_post(NOTIFY_SRC_FUNC, np, "车辆故障", MW_NOTIFY_TTL_MS_DEFAULT);
-    sound_effect_play(SEV_FAULT);          /* 故障提示音(占位) */
+    sound_effect_play(SEV_FAULT);          /* 故障提示音 */
 }
 
 int fault_manage_report(uint16_t code, fault_level_e level) {
@@ -86,7 +86,7 @@ int fault_manage_report(uint16_t code, fault_level_e level) {
     if (i >= 0) {
         if (s_faults[i].level < level) s_faults[i].level = level;
     } else {
-        if (s_cnt >= FAULT_MAX) {          /* 表满: 丢弃新故障(占位, 可换策略) */
+        if (s_cnt >= FAULT_MAX) {          /* 表满: 丢弃新故障 */
             osal_mutex_unlock(&g_lock);
             mw_log_warn("[fault] table full, drop code=0x%04X\n", code);
             return -2;

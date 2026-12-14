@@ -1,13 +1,8 @@
 /**
  * @file mw_can_tx.c
- * @brief CAN 周期发送模块 -- 周期报文调度（1ms 粒度轮询，同原版）
+ * @brief CAN 周期发送模块 -- 周期报文调度（1ms 粒度轮询）
  *
- * 改造说明（原 FreeRTOS 版 -> OSAL + HAL 三系统同源，业务逻辑不变）：
- *   - xTaskCreate/vTaskDelay -> osal_thread_create / osal_delay_ms
- *   - xTaskGetTickCount      -> osal_tick_ms（ms 单调时钟，回绕安全比较）
- *   - iCanWrite              -> hal_can_send
- *   - CanMsg                 -> struct hal_can_frame
- *   - 原版 HCN_CAN_TX_ENABLE 裁剪宏并入模块级 MW_CAN_MODULE_ENABLE
+ * 线程与时钟经 osal，总线发送经 hal_can；周期报文在 s_tx_cycle 中维护。
  */
 
 #include <stdint.h>
@@ -32,7 +27,7 @@ typedef struct {
 
 static void tx_450_msg(hal_can_t* can, void* param);
 
-/** 周期报文表（★新增周期报文在此追加一行） */
+/** 周期报文表 */
 static can_tx_cycle_t s_tx_cycle[] = {
     /* id,    next_ms, cycle_ms, fn,        param */
     {0x450, 5, 100, tx_450_msg, NULL},
@@ -70,7 +65,7 @@ static void* can_tx_thread(void* arg) {
 
     for (;;) {
         uint32_t now = (uint32_t)osal_tick_ms();
-        if (now != last_ms) { /* 同 1ms 内不重复调度（同原版） */
+        if (now != last_ms) { /* 同 1ms 内不重复调度 */
             last_ms = now;
             can_tx_cycle_proc(can, now);
         }

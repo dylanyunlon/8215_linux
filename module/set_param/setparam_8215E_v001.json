@@ -1,5 +1,9 @@
 {
 	"system":	{
+		"media_volume": 50,
+		"navigation_volume": 50,
+		"call_volume": 50,
+		"ring_volume": 50,
 		"theme":	0,
 		"mile_display" : 0,
 		"led_levl":	3,

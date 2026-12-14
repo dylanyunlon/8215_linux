@@ -13,9 +13,8 @@ extern "C" {
  * @file mw_pthread.h
  * @brief 兼容封装：mw_pthread_create 委托 OSAL 线程原语
  *
- * 改造后不再直接依赖 pthread；底层由 osal_thread_create 实现于各 OS 后端。
- * tid 类型由 pthread_t* 改为 osal_thread_t*（Linux 下二者底层一致）。
- * 现有调用方均传 NULL（不取句柄），故签名变更向后兼容。
+ * 线程创建经 osal_thread_create 委托各 OS 后端。
+ * tid 为 osal_thread_t*（Linux 下与 pthread_t 底层一致）。
  */
 #define create_pthread_info()             \
     do {                                  \

@@ -11,7 +11,7 @@
  * （无 /dev/watchdog、未注册板级 ops）退化为纯软件健康监测。
  *
  * 启动初期 MW_WDG_BOOT_GRACE_MS 内无条件喂狗（开机动画/参数加载
- * 阶段线程可能尚未开始心跳）。
+ * 过程中部分线程可能尚未开始心跳）。
  *
  * 健康状态经注册表暴露：mw_watchdog_init() 自动向模块注册表挂
  * self_check（MW_MOD_WATCHDOG），`modules` 命令可见 ok/FAULT。

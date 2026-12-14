@@ -1,11 +1,11 @@
 /**
  * @file sound_effect.c
- * @brief 场景音效引擎核心(module/sound_effect) -- 事件映射 + 优先级调度（占位）
+ * @brief 场景音效引擎核心(module/sound_effect) -- 事件映射 + 优先级调度
  *
  * 由触发事件查表得到音效条目, 按"新事件优先级 >= 当前播放优先级"抢占,
  * 否则丢弃(低优先级不打断重要提示)。循环条目标记 loop 且受 loop_max 限制。
  * 实际播放交给宿主 sound_playback_cb(SDK 音频服务); 本模块不直接出声音。
- * 触发源(coms_parse 的状态变化 / 本地业务)适配 [TODO]。
+ * 触发源为 coms_parse 的状态变化或本地业务。
  */
 #include "sound_effect.h"
 #include "mw_log.h"
@@ -16,8 +16,7 @@
 #if MW_SOUND_ENABLE
 
 /* ---- 语义表: 12 提示 + 4 个性化 + 4 彩蛋 + 1 自定义 ----
- * 文件编号参考文档 §6(41/61/62/63/71/91/92/111/121/01-03/11-13/21-23/31-33),
- * 版本处境, 待客户交付后填实际路径。 */
+ * file 为资源层使用的音效键, 实际路径由宿主解析。 */
 const sound_map_t sound_maps[] = {
     /* 提示音 */
     { SEV_FIND_VEHICLE,      SOUND_PRIO_HIGH, 1, 1, "sfx_find_10s" , "一键寻车(循环)" },

@@ -1,13 +1,13 @@
 /**
  * @file dualarm_parse.c
- * @brief ARM2->SoC 上报消息解析分发(P0 骨架)
+ * @brief ARM2->SoC 上报消息解析分发
  *
- * 每条 16B 消息经 dualarm_parse_dispatch() 分发。P0 阶段只做:
+ * 每条 16B 消息经 dualarm_parse_dispatch() 分发:
  *  - 按方向过滤(只处理 ARM2TOARM1);
- *  - 未登记的具体语义命令就地日志(P1 再接 vehicle_param/事件契约);
+ *  - 未登记的具体语义命令就地记录日志;
  *  - 一律转发给订阅者(事件钩子 dualarm_set_event_cb)。
  *
- * 注: P0 默认 rx_module=0xFF(不收), 本文件不会被实际触发, 仅为 P1 预留骨架。
+ * 注: 默认 rx_module=0xFF(不接收), 本文件不会被实际触发。
  */
 #include "dualarm_core.h"
 #include "dualarm.h"
@@ -46,8 +46,8 @@ void dualarm_parse_dispatch(const hal_dualarm_msg_t* msg) {
                 (unsigned)module, (unsigned)msg_id,
                 (unsigned)msg->p2, (unsigned)msg->p3, (unsigned)msg->p4);
 
-    /* P1 接入点: 此处按 module/msg_id 发布 vehicle_param(VEH_*) 或
-     * 调具体语义处理器。P0 仅事件转发。 */
+    /* 具体语义扩展点: 按 module/msg_id 发布 vehicle_param(VEH_*) 或
+     * 调用对应处理器; 当前仅做事件转发。 */
     dispatch_event(module, msg_id, msg->p2, msg->p3, msg->p4);
 }
 

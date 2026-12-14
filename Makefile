@@ -50,7 +50,9 @@ ifeq ($(MW_OS),linux)
                 hal/uart/hal_uart_linux.c \
                 hal/spi/hal_spi_linux.c \
                 hal/bl/hal_bl_linux.c \
-                hal/radio/hal_radio_linux.c
+                hal/radio/hal_radio_linux.c \
+                hal/audio/hal_audio_linein_linux.c \
+                hal/audio/hal_audio_pcm_policy_linux.c
     OSAL_DEFS := -DOSAL_OS_LINUX
 else ifeq ($(MW_OS),rtthread)
     OSAL_SRCS := hal/osal/osal_rtthread.c hal/gpio/hal_gpio_rtthread.c \
@@ -125,14 +127,6 @@ SRCS := \
     hal/dualarm/hal_dualarm_linux.c \
     module/dvr/dvr_mw.c \
     module/radio/radio_mw.c \
-    module/music/hcn_music_mw.c \
-    module/music/music_image.c \
-    module/music/music_app.c \
-    module/music/favorite_manager.c \
-    module/music/usb_monitor.c \
-    module/music/music_adapter.c \
-    module/music/music_mainloop.c \
-    hal/music/hal_music.c \
     hal/dvr/hal_dvr_sw.c \
 #   mcu_comm/mcu_comm.c \
 #   mcu_comm/protocol.c \
@@ -185,8 +179,8 @@ VENDOR_DEPS := $(VENDOR_OBJS:.o=.d)
 # -pthread  : 多线程编译规范（_REENTRANT；.a 不链接，pthread 符号由最终链接解析）
 CFLAGS  += -fPIC -std=gnu11 -Wall -O2 -pthread
 CFLAGS  += $(addprefix -I,$(sort . common/config common/log common/lock module/uart_tpms hal/include $(dir $(SRCS))))
-CFLAGS  += -Imodule/music/compat
 CFLAGS  += $(OSAL_DEFS)
+CFLAGS  += $(EXTRA_CFLAGS)
 # 唯一外部头入口：默认空 = 零外部依赖；需要时由调用方传入，如
 #   make EXTRA_INCFLAGS=-I$(STAGING_DIR)/usr/include
 CFLAGS  += $(EXTRA_INCFLAGS)
@@ -198,11 +192,32 @@ ifneq ($(strip $(DIRECTRENDER_INC)),)
 CXXFLAGS += -I$(DIRECTRENDER_INC)
 endif
 CXXFLAGS += $(OSAL_DEFS)
+CXXFLAGS += $(EXTRA_CFLAGS)
 CXXFLAGS += $(EXTRA_INCFLAGS)
 ARFLAGS  := rcs
 
 # ---------- 5. 规则 ----------
 .PHONY: all clean checkcc
+.DEFAULT_GOAL := all
+
+HOSTCC ?= cc
+.PHONY: test-audio-linein
+test-audio-linein:
+	@mkdir -p build_host
+	$(HOSTCC) -std=gnu11 -Wall -Wextra -Werror -pthread -Ihal/include app/tests/audio_linein_hal_test.c -o build_host/audio_linein_hal_test
+	./build_host/audio_linein_hal_test
+
+.PHONY: test-light
+test-light:
+	@mkdir -p build_host
+	$(HOSTCC) -std=gnu11 -Wall -Wextra -Werror -Icommon/config -Imodule/display_mode app/tests/light_sensor_host_test.c -o build_host/light_sensor_host_test
+	./build_host/light_sensor_host_test
+	$(HOSTCC) -std=gnu11 -Wall -Wextra -Werror -Icommon/config -Ihal/include -DMW_LIGHT_SYSFS_PATH='"build_host/light_sensor_hal.input"' app/tests/light_sensor_hal_test.c hal/adc/hal_adc_linux.c -o build_host/light_sensor_hal_test
+	./build_host/light_sensor_hal_test
+	$(HOSTCC) -std=gnu11 -Wall -Wextra -Werror -pthread -Icommon/config -Icommon/log -Ihal/include -Ihal/osal -Icore -Imodule/display_mode -Imodule/light_sensor -Imodule/set_param -Imodule/vehicle_param -Imodule/dev_state -Imodule/backlight -Imodule/uart_tpms app/tests/display_mode_host_test.c -o build_host/display_mode_host_test
+	./build_host/display_mode_host_test
+	$(HOSTCC) -std=gnu11 -Wall -Wextra -Werror -pthread -Icommon/config -Icommon/log -Ihal/include -Ihal/osal -Imodule/backlight app/tests/backlight_host_test.c -o build_host/backlight_host_test
+	./build_host/backlight_host_test
 
 all: checkcc $(PRODUCTS)
 	@printf '\n\033[1;32m✅[hcn_mw] hcn middleware build success\033[0m  ->  %s\n' '$(PRODUCTS)'
@@ -227,9 +242,6 @@ mw_app: $(OBJS)
 
 # 编译：.o 落入 build/ 镜像源码目录结构，源码树不被 .o 污染
 #       -MMD -MP 自动生成头文件依赖，改头后只重编受影响 .o
-$(OBJDIR)/module/music/%.o: CFLAGS += -D_GNU_SOURCE
-$(OBJDIR)/hal/music/%.o: CFLAGS += -D_GNU_SOURCE
-
 $(OBJDIR)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@

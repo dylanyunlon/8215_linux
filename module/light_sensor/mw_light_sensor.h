@@ -5,9 +5,8 @@
  * @file mw_light_sensor.h
  * @brief 环境光 ADC 采集 -- hal_adc 之上的无线程取值器
  *
- * 旧版(FreeRTOS/裸机)自带 chip.h 的 adc_get_channel_value 与共享缓存
- * (set/get 两步)；迁移后平台差异全部收敛到 hal/adc 后端（iio 或板级
- * 回调），本模块不自建线程：采样节拍由上层(display_mode 周期线程)
+ * ADC 访问经 hal/adc 后端（iio 或板级回调），本模块不自建线程：
+ * 采样节拍由上层(display_mode 周期线程)
  * 驱动，read 即触发一次硬件读取，无共享状态、无需加锁。
  * 通道号与裁剪宏见 dev_config.h（MW_LIGHT_ADC_CHANNEL /
  * MW_LIGHT_SENSOR_ENABLE）。

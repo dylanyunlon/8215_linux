@@ -2,6 +2,15 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <string.h>
+#if defined(__linux__)
+#include <errno.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+#elif defined(_WIN32)
+#include <io.h>
+#include <windows.h>
+#endif
 #include "dev_config.h"
 #include "mw_log.h"
 #include "mw_lock.h"
@@ -89,6 +98,28 @@ static bool read_json_data(char* data) {
     cJSON* main_object = cJSON_GetObjectItemCaseSensitive(json, SYSTEM_OBJECT);
     if (cJSON_IsObject(main_object)) {
         uint8_t idata = 0;
+
+        /* 旧版本没有音量键；只对缺失、非整数或越界值使用 50，保留合法的 0。 */
+        cJSON* media_volume = cJSON_GetObjectItemCaseSensitive(main_object, S_MEDIA_VOLUME);
+        set_param.media_volume = cJSON_IsNumber(media_volume) &&
+            media_volume->valuedouble >= 0 && media_volume->valuedouble <= 100 &&
+            media_volume->valuedouble == media_volume->valueint ?
+            (uint8_t)media_volume->valueint : 50;
+        cJSON* navigation_volume = cJSON_GetObjectItemCaseSensitive(main_object, S_NAVIGATION_VOLUME);
+        set_param.navigation_volume = cJSON_IsNumber(navigation_volume) &&
+            navigation_volume->valuedouble >= 0 && navigation_volume->valuedouble <= 100 &&
+            navigation_volume->valuedouble == navigation_volume->valueint ?
+            (uint8_t)navigation_volume->valueint : 50;
+        cJSON* call_volume = cJSON_GetObjectItemCaseSensitive(main_object, S_CALL_VOLUME);
+        set_param.call_volume = cJSON_IsNumber(call_volume) &&
+            call_volume->valuedouble >= 0 && call_volume->valuedouble <= 100 &&
+            call_volume->valuedouble == call_volume->valueint ?
+            (uint8_t)call_volume->valueint : 50;
+        cJSON* ring_volume = cJSON_GetObjectItemCaseSensitive(main_object, S_RING_VOLUME);
+        set_param.ring_volume = cJSON_IsNumber(ring_volume) &&
+            ring_volume->valuedouble >= 0 && ring_volume->valuedouble <= 100 &&
+            ring_volume->valuedouble == ring_volume->valueint ?
+            (uint8_t)ring_volume->valueint : 50;
 
         cJSON* temp = cJSON_GetObjectItemCaseSensitive(main_object, S_THEME);
         return_value_if_fail(temp != NULL, SYSTEM_OBJECT, S_THEME, false);
@@ -440,6 +471,10 @@ static bool read_json_data(char* data) {
 static void set_default_param(usr_param_t* param) {
     if (param) {
         memset(param, 0, sizeof(usr_param_t));
+        param->media_volume = 50;
+        param->navigation_volume = 50;
+        param->call_volume = 50;
+        param->ring_volume = 50;
         param->maintain_info.maintain_mile.cur_maintain_mileage = 1000;
         param->maintain_info.maintain_time.maintain_days = 365;
 
@@ -452,6 +487,56 @@ static void set_default_param(usr_param_t* param) {
         param->usr_set.time_format = 1;
         snprintf(param->carlink_uuid, 20, "%s", " ");
     }
+}
+
+static bool write_param_atomic(const char* file_path, const char* text) {
+    char temporary[256];
+    FILE* stream;
+    bool success;
+    size_t length;
+    int result;
+
+    if (text == NULL) return false;
+    result = snprintf(temporary, sizeof(temporary), "%s.tmp", file_path);
+    if (result < 0 || (size_t)result >= sizeof(temporary)) return false;
+    stream = fopen(temporary, "wb");
+    if (stream == NULL) return false;
+    length = strlen(text);
+    success = fwrite(text, 1, length, stream) == length;
+    if (fflush(stream) != 0) success = false;
+#if defined(__linux__)
+    if (success && fsync(fileno(stream)) != 0) success = false;
+#elif defined(_WIN32)
+    if (success && _commit(_fileno(stream)) != 0) success = false;
+#endif
+    if (fclose(stream) != 0) success = false;
+    if (success) {
+#if defined(_WIN32)
+        success = MoveFileExA(temporary, file_path,
+                             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+        success = rename(temporary, file_path) == 0;
+#endif
+    }
+    if (!success) {
+        (void)remove(temporary);
+        return false;
+    }
+#if defined(__linux__)
+    char directory[256];
+    char* separator;
+    int descriptor;
+    (void)snprintf(directory, sizeof(directory), "%s", file_path);
+    separator = strrchr(directory, '/');
+    if (separator == NULL) strcpy(directory, ".");
+    else if (separator == directory) separator[1] = '\0';
+    else *separator = '\0';
+    descriptor = open(directory, O_RDONLY | O_DIRECTORY);
+    if (descriptor < 0) return false;
+    success = fsync(descriptor) == 0;
+    if (close(descriptor) != 0) success = false;
+#endif
+    return success;
 }
 
 static bool write_json_data(char* data, const char* file_path) {
@@ -468,7 +553,7 @@ static bool write_json_data(char* data, const char* file_path) {
         }
 
         free(data);
-        data = NULL;
+        file_data = NULL;
         cJSON_Delete(json);
 
         return false;
@@ -478,6 +563,51 @@ static bool write_json_data(char* data, const char* file_path) {
     cJSON* item = cJSON_GetObjectItemCaseSensitive(json, SYSTEM_OBJECT);
     cJSON* writeTmp;
     if (cJSON_IsObject(item)) {
+        /* Replace 会为旧配置补上缺失键，复用原有原子落盘。 */
+        cJSON* media_volume = cJSON_CreateNumber(set_param.media_volume);
+        if (media_volume == NULL ||
+            !(cJSON_HasObjectItem(item, S_MEDIA_VOLUME) ?
+              cJSON_ReplaceItemInObjectCaseSensitive(item, S_MEDIA_VOLUME, media_volume) :
+              cJSON_AddItemToObject(item, S_MEDIA_VOLUME, media_volume))) {
+            cJSON_Delete(media_volume);
+            cJSON_Delete(json);
+            free(data);
+            file_data = NULL;
+            return false;
+        }
+        cJSON* navigation_volume = cJSON_CreateNumber(set_param.navigation_volume);
+        if (navigation_volume == NULL ||
+            !(cJSON_HasObjectItem(item, S_NAVIGATION_VOLUME) ?
+              cJSON_ReplaceItemInObjectCaseSensitive(item, S_NAVIGATION_VOLUME, navigation_volume) :
+              cJSON_AddItemToObject(item, S_NAVIGATION_VOLUME, navigation_volume))) {
+            cJSON_Delete(navigation_volume);
+            cJSON_Delete(json);
+            free(data);
+            file_data = NULL;
+            return false;
+        }
+        cJSON* call_volume = cJSON_CreateNumber(set_param.call_volume);
+        if (call_volume == NULL ||
+            !(cJSON_HasObjectItem(item, S_CALL_VOLUME) ?
+              cJSON_ReplaceItemInObjectCaseSensitive(item, S_CALL_VOLUME, call_volume) :
+              cJSON_AddItemToObject(item, S_CALL_VOLUME, call_volume))) {
+            cJSON_Delete(call_volume);
+            cJSON_Delete(json);
+            free(data);
+            file_data = NULL;
+            return false;
+        }
+        cJSON* ring_volume = cJSON_CreateNumber(set_param.ring_volume);
+        if (ring_volume == NULL ||
+            !(cJSON_HasObjectItem(item, S_RING_VOLUME) ?
+              cJSON_ReplaceItemInObjectCaseSensitive(item, S_RING_VOLUME, ring_volume) :
+              cJSON_AddItemToObject(item, S_RING_VOLUME, ring_volume))) {
+            cJSON_Delete(ring_volume);
+            cJSON_Delete(json);
+            free(data);
+            file_data = NULL;
+            return false;
+        }
         writeTmp = cJSON_GetObjectItemCaseSensitive(item, S_THEME);
         if (cJSON_IsNumber(writeTmp)) {
             cJSON_SetIntValue(writeTmp, set_param.usr_set.theme);
@@ -730,24 +860,16 @@ static bool write_json_data(char* data, const char* file_path) {
     json_utils_modify_string(item, C_CARLINK_UUID, str);
 
     char* jsonString = cJSON_Print(json);
-    param_file = fopen(file_path, "w");
-    if (param_file != NULL) {
-        fprintf(param_file, "%s", jsonString);
-        fclose(param_file);
-        param_file = NULL;
-    }
+    bool success = write_param_atomic(file_path, jsonString);
+    if (success) mw_log_info("Save set param success\n");
+    else mw_log_error("Save set param failed: %s\n", file_path);
 
-    printf("Save set param success\n");
-
-    // clean
     free(jsonString);
     cJSON_Delete(json);
     free(data);
-    if (file_data != NULL) {
-        file_data = NULL;
-    }
+    file_data = NULL;
 
-    return true;
+    return success;
 }
 
 static bool is_src_config_exist(void) {
@@ -1025,6 +1147,10 @@ static void set_default_config(void) {
 
     ///< system
     cJSON* sec_json = cJSON_CreateObject();
+    cJSON_AddNumberToObject(sec_json, S_MEDIA_VOLUME, set_param.media_volume);
+    cJSON_AddNumberToObject(sec_json, S_NAVIGATION_VOLUME, set_param.navigation_volume);
+    cJSON_AddNumberToObject(sec_json, S_CALL_VOLUME, set_param.call_volume);
+    cJSON_AddNumberToObject(sec_json, S_RING_VOLUME, set_param.ring_volume);
     cJSON_AddNumberToObject(sec_json, S_THEME, set_param.usr_set.theme);
     cJSON_AddNumberToObject(sec_json, S_MILE_DIS,
                             set_param.usr_set.mile_display);
@@ -1207,6 +1333,13 @@ static bool read_default_config(void) {
 
 bool read_set_param(void) {
     MW_MUTEX_GUARD(&s_json_mutex);
+#if defined(__linux__)
+    if (mkdir(DEST_CONFIG_FILE_PATH, 0755) != 0 && errno != EEXIST) {
+        mw_log_error("create parameter directory %s failed: %d\n",
+                     DEST_CONFIG_FILE_PATH, errno);
+        return false;
+    }
+#endif
     bool src_read = false;
     bool dest_read = false;
 

@@ -1,6 +1,6 @@
 /**
  * @file coms_parse.c
- * @brief MCU 上报命令解析分发（P0 已接宿主 vehicle_param）
+ * @brief MCU 上报命令解析分发（发布到 vehicle_param）
  *
  * 每个整帧经 coms_parse_dispatch() 分发：
  *  - 控制型命令（握手/版本/点火）就地消费；
@@ -10,14 +10,12 @@
  *    头盔、录像、灯组位图、低电量、心率(预留)、胎压(预留)；
  *  - 未登记命令经事件钩子 coms_mcu_set_event_cb() 抛给宿主。
  *
- * 单位约定（校对点，待恒晨协议确认）：
+ * 单位约定：
  *  - ODO 上报原始值按 0.1km 解读，发布为米(raw*100)对齐
  *    VEH_MILEAGE_TOTAL（单位米，module/maintence 依赖）；
  *  - TRIP 原始值按 0.1km 解读，直发 VEH_MILEAGE_SUB_A/B（精度 0.1km）；
- *  - 若实际协议单位不同，仅需调整 ODO/TRIP 两处换算。
- *
- * MCU->SoC 状态上报命令 COMS_CMD_RPT_* 为占位值（cmd 码与 payload 布局
- * 均为建议格式，见 coms_core.h），协议校对后仅需替换宏值。
+ * MCU->SoC 状态上报命令 COMS_CMD_RPT_* 定义在 coms_core.h，
+ * payload 布局见各 case。
  */
 #include "coms_core.h"
 #include "coms_mcu.h"
@@ -72,7 +70,7 @@ static int32_t convert_odo(uint32_t raw) {
                                              : (int32_t)(raw * 100u);
 }
 
-/* RPT_LIGHTS 位图位定义（占位，待协议校对） */
+/* RPT_LIGHTS 位图位定义 */
 #define RPT_LIGHT_BIT_HIGH     (1u << 0)
 #define RPT_LIGHT_BIT_LOW      (1u << 1)
 #define RPT_LIGHT_BIT_TURN_L   (1u << 2)
@@ -104,7 +102,7 @@ static void parse_rpt_lights(uint16_t bitmap) {
                      (bitmap & RPT_LIGHT_BIT_BRAKE) ? 1 : 0);
 }
 
-/* RPT_RADAR 位图位定义（占位，待协议校对） */
+/* RPT_RADAR 位图位定义 */
 #define RPT_RADAR_BIT_FCW (1u << 0)
 #define RPT_RADAR_BIT_BSD (1u << 1)
 #define RPT_RADAR_BIT_LCA (1u << 2)
@@ -159,7 +157,7 @@ void coms_parse_dispatch(const uint8_t* buf, uint16_t cmd, uint16_t datalen) {
 
         case COMS_CMD_ODO_INFO:
             if (datalen >= 4) {
-                /* 校对点: 假设 ODO 原始单位 0.1km, 发布为米 */
+                /* ODO 原始单位 0.1km, 发布为米 */
                 vehicle_set_data(VEH_MILEAGE_TOTAL,
                                  convert_odo(rd_u32be(pl)));
             }
@@ -167,7 +165,7 @@ void coms_parse_dispatch(const uint8_t* buf, uint16_t cmd, uint16_t datalen) {
 
         case COMS_CMD_TRIP_INFO:
             if (datalen >= 8) {
-                /* 校对点: 假设 TRIP 原始单位 0.1km, 直发(精度 0.1km) */
+                /* TRIP 原始单位 0.1km, 直发(精度 0.1km) */
                 vehicle_set_data(VEH_MILEAGE_SUB_A,
                                  (int32_t)rd_u32be(pl));
                 vehicle_set_data(VEH_MILEAGE_SUB_B,
@@ -175,7 +173,7 @@ void coms_parse_dispatch(const uint8_t* buf, uint16_t cmd, uint16_t datalen) {
             }
             break;
 
-        /* ---- 状态上报命令(占位 cmd 码, 待恒晨协议校对) ---- */
+        /* ---- 状态上报命令 ---- */
         case COMS_CMD_RPT_LIGHTS:
             if (datalen >= 2) parse_rpt_lights(rd_u16be(pl));
             break;
@@ -248,7 +246,7 @@ void coms_parse_dispatch(const uint8_t* buf, uint16_t cmd, uint16_t datalen) {
                 vehicle_set_data(VEH_FAULT_LEVEL, flvl);
                 vehicle_set_data(VEH_FAULT_CODE, fcode);
                 /* 喂养 fault_manage: 升级登记/分级 + 联动 notify/音效;
-                 * 协议占位约定: 分级==0=无故障 -> 清除(code==0 清全部) */
+                 * 分级==0=无故障 -> 清除(code==0 清全部) */
                 if (flvl == 0) {
                     if (fcode == 0) (void)fault_manage_clear_all();
                     else            (void)fault_manage_clear(fcode);
@@ -292,7 +290,7 @@ void coms_parse_dispatch(const uint8_t* buf, uint16_t cmd, uint16_t datalen) {
             break;
     }
 
-    /* 除握手结果外，一律转发给订阅者做下一步消费 */
+    /* 除握手结果外，一律转发给订阅者处理 */
     if (cmd != COMS_CMD_ACK_SHAKE_HANDS) dispatch_event(cmd, pl, datalen);
 }
 

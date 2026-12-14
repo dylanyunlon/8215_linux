@@ -4,36 +4,34 @@
 extern "C" {
 #endif
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "dev_config.h"
-
-#if MW_LIGHT_SENSOR_ENABLE
-
-#define LIGHT_SENSOR_ARR_LEVEL (6)  ///< 光感判定级数(阈值表项数)
-#define LIGHT_SENSOR_ARR_SIZE (5)   ///< 采样环形缓冲深度
+#include "mw_light_policy.h"
 
 typedef enum {
-    DAY_MODE = 0x00,   ///< 白天
-    NIGHT_MODE = 0x01, ///< 夜间
-    AUTO_MODE = 0x02   ///< 自动（跟随环境光）
+    DAY_MODE = 0,
+    NIGHT_MODE = 1,
+    AUTO_MODE = 2
 } display_mode_e;
 
-/**
- * @brief  显示模式初始化（幂等）：拉起周期判定线程（50ms 节拍）
- * @return 0:成功 -1:失败
- */
+typedef struct {
+    bool valid;
+    uint16_t raw;
+    uint8_t level;
+    uint8_t auto_mode;
+    uint8_t display_mode;
+    uint8_t suggested_backlight_level;
+    uint8_t suggested_brightness_percent;
+} mw_light_status_t;
+
+#if MW_LIGHT_SENSOR_ENABLE
 int display_mode_init(void);
-
-/**
- * @brief  休眠前停止判定线程: 停标志 + done 信号量优雅退出
- *         （OSAL 线程为 detached，不可 delete；同 adc_key_sleep 模式）
- * @return none
- */
 void display_mode_sleep(void);
-
+int display_mode_get_light_status(mw_light_status_t* status);
 #endif
 
 #ifdef __cplusplus
 }
 #endif
-#endif /* __MW_DISPLAY_MODE_H__ */
+#endif

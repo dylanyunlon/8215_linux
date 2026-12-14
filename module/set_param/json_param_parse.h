@@ -18,7 +18,7 @@ extern "C" {
 #define CONFIG_FILE_SUFFIX ".json"
 #ifndef _WIN32
 #define CONFIG_SRC_PATH "/data/set_param"
-#define DEST_CONFIG_FILE_PATH "/config"
+#define DEST_CONFIG_FILE_PATH "/data/config"
 #else
 #define WIN32_ROOT_PATH LV_FS_WIN32_PATH
 #define CONFIG_SRC_PATH RES_PRFIX "set_param"
@@ -43,6 +43,10 @@ extern "C" {
 #define INT_RESERVE_SUB_OBJECT "int_reserve"
 
 ///< system json object
+#define S_MEDIA_VOLUME "media_volume"
+#define S_NAVIGATION_VOLUME "navigation_volume"
+#define S_CALL_VOLUME "call_volume"
+#define S_RING_VOLUME "ring_volume"
 #define S_THEME "theme"
 #define S_MILE_DIS "mile_display"
 #define S_LED_LEVEL "led_levl"

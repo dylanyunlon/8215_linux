@@ -5,10 +5,8 @@
  * @file voice_cmd.h
  * @brief 在线语音指令语义表(module/voice) -- 指令元数据 + 查找接口
  *
- * 数据源: 《YTD-Y20在线语音指令清单-2026.08.31-华镇回复》xlsx —— 语音优先级
- * sheet 逐条提取(域/ID/Intent/优先级)。操作码形态 = 文档 ID 字符串("N01")，
- * 串口收到的操作码即这三字符/四字符 ID。本表只表达"语义"，不含任何具体
- * 功能调用(占位框架)。
+ * 操作码为文档 ID 字符串("N01")，串口收到的操作码即这些字符。
+ * 本表只表达语义，不包含具体功能调用。
  */
 #ifdef __cplusplus
 extern "C" {
@@ -32,7 +30,7 @@ extern "C" {
 /** 优先级 */
 #define VOICE_PRIO_A 'A'   /* 必做 */
 #define VOICE_PRIO_B 'B'   /* 建议做 */
-#define VOICE_PRIO_C 'C'   /* 待评估 */
+#define VOICE_PRIO_C 'C'   /* C 级 */
 
 /** 一条指令的语义元数据(只读静态表，见 voice_cmd.c) */
 typedef struct {

@@ -36,7 +36,7 @@ typedef struct {
      *   只 tx        -> 纯写(发请求帧), 返回实发字节
      *   只 rx        -> 纯读(收帧头/帧体), 返回实收字节
      *   tx+rx        -> 时钟出 max(tx_len, rx_len) 字节, tx 不足补 0xFF,
-     *                   返回实收发字节(校准点: 整帧单 CS 由调试阶段定)
+     *                   返回实收发字节；整帧单 CS 的时序由板级实现保证
      * UART 实现不填(NULL), 经 coms_transport_transact 调用得 -1。 */
     int (*transact)(coms_transport_t* t, const uint8_t* tx, int tx_len,
                     uint8_t* rx, int rx_len, uint32_t timeout_ms);

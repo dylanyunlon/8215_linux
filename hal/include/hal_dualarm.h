@@ -14,7 +14,7 @@
  *     ISR 登记的 module(bootanimation/arm2system_service)不应再由本 HAL
  *     接收(会与内核 ISR 互相清寄存器、丢消息)。本 HAL 仅服务"内核未占"
  *     的 module(见 module/dualarm 的 group 占用约束 + dev_config 的
- *     MW_ARM2_COM_RX_MODULE)。全 module 路由收拢属 P1 arm2com 内核驱动范围。
+ *     MW_ARM2_COM_RX_MODULE)。全 module 路由由 arm2com 内核驱动负责。
  *   - mmap: 非缓存映射共享内存物理区(动画资源/backcar SHAREMEM/metazone)。
  *
  * ioctl 号与内核 dualarm.h 同源(复刻 CTL_CODE 以免引入内核头):

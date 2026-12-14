@@ -9,7 +9,7 @@
 #include "mw_log.h"
 #include "mw_lock.h"
 #include "usr_utils.h"
-// #include "usr_backlight.h"
+#include "usr_backlight.h"
 // #include "mw_sys_datetime.h"
 
 #define USE_PARAM_PRINTF (1)
@@ -22,6 +22,13 @@ static usr_param_t usr_param_pre = {
 
 static bool is_recovery_usr_param = false;
 static bool start_by_acc = false;
+
+#define USR_SAVE_DELAY_MS 1000u
+#define USR_SAVE_POLL_MS 100u
+
+static osal_timer_t* s_save_timer;
+static bool s_save_pending;
+static uint64_t s_last_change_ms;
 
 /** usr_param 等被多线程并发访问，且存在嵌套调用(shutdown_save->set+save、
  * usr_param_init->save、clean_eeprom_operate->save)，使用递归互斥量避免自死锁。
@@ -194,14 +201,8 @@ static void check_usr_param(void) {
 
     vehicle_set_data(VEH_LICENSE_AUTH_STATUS,
                      (int)usr_param.usr_set.uuid_active_staus);
-#if 1
-    if (usr_param.usr_set.brightness != 0) {
-        // set_backlight_level(usr_param.usr_set.brightness);
-    } else {
-        mw_log_info("cureent platform not support autobacklight\n");
-        // set_backlight_level(3);
-        // init_auto_backlight(3);
-    }
+#if MW_BL_PWM_ENABLE
+    init_auto_backlight(usr_param.usr_set.brightness);
 #endif
 }
 
@@ -212,7 +213,7 @@ static void check_start_source(uint8_t start_src) {
     } else {
         mw_log_info("\r\nStart by bat\n");
         usr_param.usr_set.mile_format = 0;
-        usr_param.usr_set.mile_display = 0, usr_param.usr_set.language = 0;
+        usr_param.usr_set.mile_display = 0;
         usr_param.usr_set.theme = 0;
         usr_param.usr_set.bt_switch = 1;
         usr_param.usr_set.tpms_unit = 0;
@@ -235,17 +236,20 @@ int save_usr_param(void) {
     }
 
     if (memcmp(&usr_param_pre, &usr_param, sizeof(usr_param_t)) == 0) {
-        mw_log_info("param is same, do not save!\n");
+        s_save_pending = false;
         return 0;
     }
 
-    memcpy(&usr_param_pre, &usr_param, sizeof(usr_param_t));
     set_set_param(usr_param);
     if (!save_set_param_file()) {
+        s_save_pending = true;
+        s_last_change_ms = osal_tick_ms();
         mw_log_error("save usr set param file failed!\n");
         return -1;
     }
 
+    memcpy(&usr_param_pre, &usr_param, sizeof(usr_param_t));
+    s_save_pending = false;
     mw_log_info("save usr param success!\n");
 
     return 0;
@@ -285,6 +289,21 @@ bool get_usr_param(usr_param_handle_e id, void* param) {
     bool status = true;
 
     switch (id) {
+        case USR_PARAM_MEDIA_VOLUME:
+            *((uint8_t*)param) = usr_param.media_volume;
+            break;
+
+        case USR_PARAM_NAVIGATION_VOLUME:
+            *((uint8_t*)param) = usr_param.navigation_volume;
+            break;
+
+        case USR_PARAM_CALL_VOLUME:
+            *((uint8_t*)param) = usr_param.call_volume;
+            break;
+
+        case USR_PARAM_RING_VOLUME:
+            *((uint8_t*)param) = usr_param.ring_volume;
+            break;
         case USR_PARAM_MAINTAIN_COUNTS:
             *((uint16_t*)param) =
                 usr_param.maintain_info.maintain_mile.maintain_count;
@@ -449,6 +468,45 @@ bool set_usr_param(usr_param_handle_e id, void* param) {
     bool is_save = false;
 
     switch (id) {
+        case USR_PARAM_MEDIA_VOLUME:
+            if (*((uint8_t*)param) > 100) {
+                return false;
+            }
+            if (usr_param.media_volume != *((uint8_t*)param)) {
+                usr_param.media_volume = *((uint8_t*)param);
+                is_save = true;
+            }
+            break;
+
+        case USR_PARAM_NAVIGATION_VOLUME:
+            if (*((uint8_t*)param) > 100) {
+                return false;
+            }
+            if (usr_param.navigation_volume != *((uint8_t*)param)) {
+                usr_param.navigation_volume = *((uint8_t*)param);
+                is_save = true;
+            }
+            break;
+
+        case USR_PARAM_CALL_VOLUME:
+            if (*((uint8_t*)param) > 100) {
+                return false;
+            }
+            if (usr_param.call_volume != *((uint8_t*)param)) {
+                usr_param.call_volume = *((uint8_t*)param);
+                is_save = true;
+            }
+            break;
+
+        case USR_PARAM_RING_VOLUME:
+            if (*((uint8_t*)param) > 100) {
+                return false;
+            }
+            if (usr_param.ring_volume != *((uint8_t*)param)) {
+                usr_param.ring_volume = *((uint8_t*)param);
+                is_save = true;
+            }
+            break;
         case USR_PARAM_MAINTAIN_COUNTS:
             if (usr_param.maintain_info.maintain_mile.maintain_count !=
                 *((uint16_t*)param)) {
@@ -709,18 +767,33 @@ bool set_usr_param(usr_param_handle_e id, void* param) {
             break;
     }
 
-#ifdef PARAM_WEAR_LEVEL_ENABLE
     if (is_save) {
-        is_save = false;
-        if (save_usr_param() != 0) {
-            return false;
-        }
+        s_save_pending = true;
+        s_last_change_ms = osal_tick_ms();
     }
-#else
-    (void)is_save;
-#endif
 
     return true;
+}
+
+static void usr_param_save_tick(void* user) {
+    (void)user;
+    USR_MUTEX_GUARD();
+    if (s_save_pending && osal_tick_ms() - s_last_change_ms >= USR_SAVE_DELAY_MS) {
+        (void)save_usr_param();
+    }
+}
+
+static int usr_param_save_init(void) {
+    if (s_save_timer != NULL) return 0;
+    if (osal_init() != OSAL_OK) return -1;
+    s_save_timer = osal_timer_create(usr_param_save_tick, NULL, true);
+    if (s_save_timer == NULL) return -1;
+    if (osal_timer_start(s_save_timer, USR_SAVE_POLL_MS) != OSAL_OK) {
+        osal_timer_delete(s_save_timer);
+        s_save_timer = NULL;
+        return -1;
+    }
+    return 0;
 }
 
 int usr_param_init(void) {
@@ -730,8 +803,13 @@ int usr_param_init(void) {
         return -1;
     }
 
+    if (usr_param_save_init() != 0) {
+        mw_log_error("user parameter save timer init failed\n");
+        return -1;
+    }
     usr_param = get_set_param();
     usr_param_pre = usr_param;
+    s_save_pending = false;
 
     if (usr_param.usr_set.start_src == 1) {
         usr_param.usr_set.start_src = 0;

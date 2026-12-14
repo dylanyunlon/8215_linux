@@ -3,16 +3,15 @@
 
 /**
  * @file voice.h
- * @brief 在线语音指令模块(module/voice) -- 公开 API（占位框架）
+ * @brief 在线语音指令模块(module/voice) -- 公开 API
  *
  * 定位: 经独立串口(可配 MW_VOICE_UART_DEV)接收语音识别模块发来的
  * "文档 ID 字符串"操作码("N01"/"V01"/"C01"...), 经 voice_cmd 语义表
  * 查表映射到 功能域/Intent, 统一抛给宿主回调。
  *
- * 占位约定(本阶段):
- *   - 只做 接收 -> 语义化 骨架, 不调用任何具体功能模块;
- *   - 识别到的指令仅在 log + 事件回调暴露, 具体执行留待对接到
- *     vehicle_services / 各功能模块(见男场 TODO)。
+ * 当前实现:
+ *   - 接收 -> 语义化, 不调用具体功能模块;
+ *   - 识别到的指令经 log + 事件回调暴露给宿主;
  *   - 总开关 MW_VOICE_ENABLE, 传输独立 HAL UART。关闭时空转内联桩。
  */
 #ifdef __cplusplus
@@ -35,7 +34,7 @@ typedef struct {
 #if MW_VOICE_ENABLE
 
 /**
- * 识别到一条指令的事件回调。占位语义: 只通知宿主，不执行。
+ * 识别到一条指令的事件回调。只通知宿主，不执行。
  *  - 在 rx 线程上下文同步调用, 必须秒返;
  *  - cmd 指向静态语义表条目, 仅回调返回前有效;
  *  - raw 为原始ID字符串(栈内), 仅回调返回前有效。
@@ -50,7 +49,7 @@ int voice_is_started(void);
 /* ---- 事件订阅 ---- */
 int voice_set_event_cb(voice_event_cb_t cb);
 
-/* ---- 占位下发(可选, 供确认/下发反馈; 同步 write, 未开 tx 线程) ---- */
+/* ---- 下发原始数据(可选, 供确认/下发反馈; 同步 write, 未开 tx 线程) ---- */
 int voice_send_raw(const char* bytes, int len);
 
 /* ---- 运行统计(跨 init/deinit 累计, out=NULL 返回 -1) ---- */

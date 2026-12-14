@@ -2,16 +2,9 @@
  * @file mw_can_rx.c
  * @brief CAN 接收模块 -- 报文解析 + 超时清零 + 通信状态判定
  *
- * 改造说明（原 FreeRTOS 版 -> OSAL + HAL 三系统同源，业务逻辑不变）：
- *   - xCanOpen/vCanInit/iCanRead  -> hal_can_open / hal_can_recv
- *   - xTaskCreate/vTaskDelay      -> osal_thread_create / osal_delay_ms
- *   - xTaskGetTickCount           -> osal_tick_ms（ms 单调时钟）
- *   - hal_gpio_set_output(CAN_STB_GPIO) -> gpio_write(gpio_get(逻辑名))
- *   - CanMsg                      -> struct hal_can_frame
- *   - hcn_log                     -> mw_log
- *   - 0x776~0x779 里程/清 EEPROM 报文依赖原工程 storage_param2 与
- *     uart 下发命令模块（未迁入），由 MW_CAN_MILE_MSG_ENABLE 裁剪，
- *     默认关闭；报文定义与解析逻辑保持原样，迁入后打开即用。
+ * 接收、超时清零和通信状态判定经 hal_can / osal 实现。
+ * 0x776~0x779 里程/清 EEPROM 报文由 MW_CAN_MILE_MSG_ENABLE 控制，
+ * 依赖 storage_param2 与 UART 下发命令模块。
  */
 
 #include <stdio.h>
@@ -288,7 +281,7 @@ static int parse_can_msg_12b(const uint8_t* buf, uint8_t size) {
 }
 
 #if MW_CAN_MILE_MSG_ENABLE
-/* ---------- 里程/清 EEPROM 报文（0x776~0x779，原工程模块依赖） ---------- */
+/* ---------- 里程/清 EEPROM 报文（0x776~0x779） ---------- */
 
 #define CRC8_MAGIC_NUM (0x1D)
 
@@ -448,8 +441,7 @@ static int parse_can_msg_779(const uint8_t* buf, uint8_t size) {
     }
 
     /* 魔数命中即清保养存储并命令 MCU 复位（系统随后重启）。
-     * 注: 原版此处确认计数不复位, 每帧重复触发; 现复用三帧确认,
-     * 每 3 帧重触发一次, 语义等价(靠 1s 延时 + MCU 复位收敛)。 */
+     * 三帧确认每次命中后重新计数；1s 延时与 MCU 复位使重复触发收敛。 */
     if (can_msg_triple_confirm(&confirm, buf)) {
         if ((buf[0] == 0xa1) && (buf[1] == 0xb1) && (buf[2] == 0xc1) &&
             (buf[3] == 0xd1) && (buf[4] == 0xe1) && (buf[5] == 0xf1) &&
@@ -551,7 +543,7 @@ int can_module_init(void) {
         return -1;
     }
 
-    /* 收发器 STB 引脚拉低退出待机（原版 hal_gpio_set_output 语义） */
+    /* 收发器 STB 引脚拉低退出待机 */
 #if MW_CAN_STB_ENABLE
     gpio_t stb = gpio_get(MW_CAN_STB_PIN);
     if (stb == GPIO_INVALID) {

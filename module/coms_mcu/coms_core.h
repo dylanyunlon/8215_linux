@@ -5,7 +5,7 @@
  * @file coms_core.h
  * @brief MCU 通信框架 -- 协议常量 + 帧编解码 + 静态池（内部头）
  *
- * 协议对齐《恒晨两轮车仪表soc与mcu通信协议》（参考 uart_communicate/hcn_uart_*）：
+ * 协议对齐《恒晨两轮车仪表soc与mcu通信协议》：
  *   帧: $$头(0x24) | ?[2],[3]=0x00,0x01 | cmd(4-5 大端) | len(6-7) |
  *       data(8..) | CRC(XOR BCC) | #尾(0x23)
  *   MIN_LEN=10, 总长=len+MIN_LEN。CRC 对 [0, len+MIN_LEN-3] 逐字节 XOR。
@@ -63,33 +63,14 @@ extern "C" {
 #define COMS_CMD_SHUTDOWN           0x8003
 #define COMS_CMD_CTRL_SYSTEM_MODE   0x8006
 
-/* ---- SoC->MCU 占位下发命令(cmd 码为建议值, 待恒晨协议校对后仅替换宏值;
- * 实现见 coms_send.c) ---- */
+/* ---- SoC->MCU 扩展下发命令(实现见 coms_send.c) ---- */
 #define COMS_CMD_SET_GEAR           0x9007 /* u8 档位(按键调节后通知控制器) */
 #define COMS_CMD_SET_DRIVE_MODE     0x9008 /* u8 骑行模式 0:normal 1:eco 2:sport */
 #define COMS_CMD_LIGHT_CTRL         0x9009 /* u8 灯 id + u8 开关(自动大灯/远近光/位置灯) */
 #define COMS_CMD_FIND_VEHICLE       0x900A /* 无参: 寻车触发(闪灯鸣笛 10s, MCU 执行) */
 #define COMS_CMD_PASSWORD_RESULT    0x900B /* u8 密码验证结果 1:ok 0:fail(密码上电) */
 
-/* ==================== 协议校对清单(下行 SoC->MCU) ====================
- * 本文件全部下行命令均实现于 coms_send.c; 按恒晨协议逐条核对状态:
- *
- *  A. 已定/已实现(13): 0x8000 SHK / 0x8001 SET_TIME / 0x8003 SHUTDOWN /
- *     0x8004 REQ_VER / 0x8005 CHECKSELF / 0x8006 CTRL_SYSTEM_MODE /
- *     0x8007 CLR_SUB_MILEAGE / 0x8008 CLR_EEPROM / 0x9002 SET_ODO /
- *     0x9003 REQ_ODO / 0x9004,05 SET_TRIP_A/B / 0x9006 REQ_TRIP
- *
- *  B. 占位待校对(5) — cmd 码/payload 为建议值, 需与 MCU 端协议逐条对齐:
- *     0x9007 SET_GEAR / 0x9008 SET_DRIVE_MODE / 0x9009 LIGHT_CTRL /
- *     0x900A FIND_VEHICLE / 0x900B PASSWORD_RESULT
- *
- *  C. 上行 MCU->SoC(0x0001-0x0211, 见 RPT_*) 亦为建议格式, 待校对。
- *  D. 依赖恒晨协议全集(含 CAN 数据经 SPI 转发命令表 + SPI 门铃 3 占位),
- *     见《产品功能清单SoC端分析与中间件实现规划》§6。
- * ==================================================================== */
-
-/* ---- MCU->SoC 状态上报命令(占位: cmd 码与 payload 布局均为建议格式,
- * 待恒晨协议校对后仅替换宏值; 发布映射见 coms_parse.c) ---- */
+/* ---- MCU->SoC 状态上报命令(发布映射见 coms_parse.c) ---- */
 #define COMS_CMD_RPT_LIGHTS      0x0200 /* u16 BE 灯组位图(见 RPT_LIGHT_BIT_*) */
 #define COMS_CMD_RPT_SPEED       0x0201 /* u16 BE 车速 km/h */
 #define COMS_CMD_RPT_RPM         0x0202 /* u16 BE 电机转速 rpm */

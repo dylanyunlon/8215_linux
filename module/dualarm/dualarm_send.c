@@ -18,8 +18,8 @@ int dualarm_send(uint32_t module, uint32_t msg_id,
 }
 
 int dualarm_send_awtk_start(void) {
-    /* AWTK_START 当前由 bootanidrv 代发(doc 设计债⑤); 迁入本模块后由此发出。
-     * 迁移期两路径并存, 由调用方切流(避免双发)。 */
+    /* AWTK_START 由 bootanidrv 发送; 本函数提供同一消息的发送入口,
+     * 调用方需避免与 bootanidrv 双发。 */
     return dualarm_send_frame(DUALARM_MOD_ARM2SYSTEMSERVICE,
                               DUALARM_MSG_AWTK_START, 0, 0, 0);
 }

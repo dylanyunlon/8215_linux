@@ -130,7 +130,7 @@ void osal_sem_delete(osal_sem_t* s) {
     free(s);
 }
 
-/* ==================== 软件定时器（守护线程实现，移植自 mw_timer）
+/* ==================== 软件定时器（守护线程实现）
  * ==================== */
 typedef struct osal_timer_node {
     osal_timer_cb_t cb;

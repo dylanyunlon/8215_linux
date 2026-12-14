@@ -1,4 +1,4 @@
-/** OSAL —— RT-Thread 后端实现（真实参考代码，需 RT-Thread SDK） */
+/** OSAL —— RT-Thread 后端实现（需 RT-Thread SDK） */
 #include "osal.h"
 #include <stdarg.h>
 #include <stdlib.h>

@@ -3,16 +3,16 @@
 
 /**
  * @file notify.h
- * @brief 消息通知服务(module/notify) -- 公开 API（占位框架）
+ * @brief 消息通知服务(module/notify) -- 公开 API
  *
- * 定位《产品功能清单SoC端分析与中间件实现规划》P1#8: 底部消息提示 5s 后消失;
+ * 底部消息提示 5s 后消失;
  * 系统/功能/生态消息分类。统一消息队列(来源+优先级)+5s 展示策略。
  *
- * 占位约定(本阶段):
+ * 消费约定:
  *   - 各业务模块调用 notify_post() 投递, 本模块维护消息池+环形队列+优先级;
  *   - 消费端(UI)经 notify_pull()/notify_subscribe() 取走显示, 5s 消失由 UI
  *     负责; 消息携带 TTL=5s 语义 + notify_cleanup_expired() 作模块侧兜底;
- *   - 不做具体 UI 栈, 不发系统通知。
+ *   - 本模块不维护 UI 栈, 不发系统通知。
  */
 #ifdef __cplusplus
 extern "C" {
@@ -67,7 +67,7 @@ int notify_subscribe(notify_cb_t cb);
 /** 消费端逐条取出(UI 拉取); 返回 1=有条目, 0=空。 */
 int notify_pull(notify_msg_t* out);
 
-/** 清理已超时(tick-ts>=ttl)的消息——占位 5s 策略模块侧兜底; 返回清理数。 */
+/** 清理已超时(tick-ts>=ttl)的消息, 作为 5s 展示策略的模块侧兜底; 返回清理数。 */
 int notify_cleanup_expired(void);
 
 /** 当前缓存条目数(调试)。 */

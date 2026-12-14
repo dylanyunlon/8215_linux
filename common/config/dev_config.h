@@ -21,7 +21,7 @@ extern "C" {
 /* ---------- 背光亮度调节(module/backlight, 走 hal_bl) ----------
  * 1=启用；0=关闭。可用外部 -D 覆盖（如 make CFLAGS+=-DMW_BL_PWM_ENABLE=1） */
 #ifndef MW_BL_PWM_ENABLE
-#define MW_BL_PWM_ENABLE 0
+#define MW_BL_PWM_ENABLE 1
 #endif
 
 /* ---------- 背光 PWM 通道（hal_pwm 板级语义）---------- */
@@ -74,7 +74,37 @@ extern "C" {
 #define MW_LIGHT_SENSOR_ENABLE 1
 #endif
 #ifndef MW_LIGHT_ADC_CHANNEL
-#define MW_LIGHT_ADC_CHANNEL 7 
+#define MW_LIGHT_ADC_CHANNEL 2
+#endif
+#ifndef MW_LIGHT_SYSFS_PATH
+#define MW_LIGHT_SYSFS_PATH "/sys/devices/platform/light_sensor/raw"
+#endif
+#ifndef MW_LIGHT_SAMPLE_MS
+#define MW_LIGHT_SAMPLE_MS 250
+#endif
+#ifndef MW_LIGHT_VERY_DARK_MAX
+#define MW_LIGHT_VERY_DARK_MAX 20
+#endif
+#ifndef MW_LIGHT_DARK_MAX
+#define MW_LIGHT_DARK_MAX 50
+#endif
+#ifndef MW_LIGHT_NORMAL_MAX
+#define MW_LIGHT_NORMAL_MAX 100
+#endif
+#ifndef MW_LIGHT_BRIGHT_MAX
+#define MW_LIGHT_BRIGHT_MAX 200
+#endif
+#ifndef MW_LIGHT_LEVEL_HYSTERESIS
+#define MW_LIGHT_LEVEL_HYSTERESIS 2
+#endif
+#ifndef MW_LIGHT_NIGHT_MAX
+#define MW_LIGHT_NIGHT_MAX 40
+#endif
+#ifndef MW_LIGHT_DAY_MIN
+#define MW_LIGHT_DAY_MIN 60
+#endif
+#ifndef MW_LIGHT_MODE_HOLD_MS
+#define MW_LIGHT_MODE_HOLD_MS 0
 #endif
 
 
@@ -84,8 +114,8 @@ extern "C" {
  * MW_CAN_BAUD           : 波特率(仅诊断输出; Linux 由内核侧 iproute2 配置)
  * MW_CAN_STB_ENABLE     : 收发器 STB 引脚控制(经 hal_gpio 逻辑名拉低)
  * MW_CAN_MILE_MSG_ENABLE: 0x776~0x779 里程/清 EEPROM 报文
- *   (依赖原工程 storage_param2 与 uart 下发命令模块, 未迁入前默认关闭;
- *    迁入后置 1 即启用, 报文解析逻辑已就位)
+ *   (依赖 storage_param2 与 UART 下发命令模块; 未启用时默认关闭,
+ *    报文解析逻辑已就位)
  */
 #ifndef MW_CAN_MODULE_ENABLE
 #define MW_CAN_MODULE_ENABLE 0
@@ -115,9 +145,6 @@ extern "C" {
  */
 #ifndef MW_MSG_MANAGE_ENABLE
 #define MW_MSG_MANAGE_ENABLE 1
-#endif
-#ifndef MW_MUSIC_ENABLE
-#define MW_MUSIC_ENABLE 1
 #endif
 #ifndef MW_MSG_POLL_MS
 #define MW_MSG_POLL_MS 500
@@ -159,8 +186,8 @@ extern "C" {
  *         -> 主机发通用请求帧(cmd 0x4000) -> 从机单次最多上报 4 帧,
  *         每帧 payload 最大 1024B; 帧头第 2 字节 0x24 的 bit7:
  *         1(0xA4)=还有数据, 0(0x24)=最后一包。无自主心跳, 首个有效帧判活;
- *         生效参数组 MW_MCU_COM_SPI_*。设备节点/门铃 GPIO/时钟为占位值,
- *         调试板阶段校对。
+ *         生效参数组 MW_MCU_COM_SPI_*。设备节点、门铃 GPIO 和时钟
+ *         按实际板级配置。
  * 缓冲容量: 静态消息池/队列(两种传输共用同一组)。
  */
 #ifndef MW_MCU_COM_ENABLE
@@ -188,7 +215,7 @@ extern "C" {
 #define MW_MCU_COM_UART_FLOWCTL 0
 #endif
 #ifndef MW_MCU_COM_SPI_DEV
-#define MW_MCU_COM_SPI_DEV "/dev/spidev0.0" /* hal_spi 按名直开, 必须带 /dev/ 前缀; 占位 */
+#define MW_MCU_COM_SPI_DEV "/dev/spidev0.0" /* hal_spi 按名直开, 必须带 /dev/ 前缀 */
 #endif
 #ifndef MW_MCU_COM_SPI_MODE
 #define MW_MCU_COM_SPI_MODE 0
@@ -200,7 +227,7 @@ extern "C" {
 #define MW_MCU_COM_SPI_SPEED_HZ 1000000
 #endif
 #ifndef MW_MCU_COM_SPI_READY_GPIO
-#define MW_MCU_COM_SPI_READY_GPIO ""  /* 门铃GPIO名(低有效), 空=禁用改定时轮询; 占位 */
+#define MW_MCU_COM_SPI_READY_GPIO ""  /* 门铃 GPIO 名(低有效); 空=按定时轮询 */
 #endif
 #ifndef MW_MCU_COM_SPI_GEN_REQ_CMD
 #define MW_MCU_COM_SPI_GEN_REQ_CMD 0x4000 /* SPI 通用请求帧 cmd */
@@ -234,13 +261,13 @@ extern "C" {
 #endif
 
 /* ---------- ARM2 核间通信(module/dualarm) ----------
- * 定位: ARM1(Linux)<->ARM2(FreeRTOS) 16B 寄存器消息收发门面(路线甲 P0)。
+ * 定位: ARM1(Linux)<->ARM2(FreeRTOS) 16B 寄存器消息收发门面。
  * MW_ARM2_COM_ENABLE   : 总开关 1=启用(编译进库, mw_init 拉起三线程)
  * MW_ARM2_COM_DEV      : /dev/dualarm-dev
  * MW_ARM2_COM_RX_MODULE: receive 侧消费的 module id。单消费者语义:
  *   HWGetMessage 读并清 group, 同一 group 只能一个消费者。8215E 上所有可收
  *   group(AEC/BOOTANIMATION/ARM2SYSTEMSERVICE)均被内核 ISR 占用, 故默认
- *   0xFF(哨兵=不收, rx 线程只保活)。P1 arm2com 收拢 group 路由后填实值。
+ *   0xFF(哨兵=不接收, rx 线程只保活)。
  *   可收值: 0=AEC 2=BOOTANIMATION 3=ARM2SYSTEMSERVICE (1=BCAR 不可收,
  *   HWGetMessage 未实现)。设值前确认目标 group 的内核消费者已停。
  * 不接管 panic/shutdown/心跳/resume-拉起(留内核 arm2system_service)。
@@ -271,9 +298,9 @@ extern "C" {
 /* ---------- 在线语音指令(module/voice) ----------
  * 定位: 独立串口接收语音识别模块发的"文档 ID 字符串"操作码("N01"等),
  * 查 voice_cmd 语义表映射到 功能域/Intent, 统一 event_cb 抛宿主。
- * 占位: 本阶段只接收+语义化, 不调具体功能模块。
+ * 当前只接收并语义化, 不调用具体功能模块。
  * MW_VOICE_ENABLE : 总开关 1=启用(编译进库, mw_init 拉起 rx 线程)
- * MW_VOICE_UART_DEV: 语音识别串口节点。占位空串=不启动, 打板后填实际节点。
+ * MW_VOICE_UART_DEV: 语音识别串口节点；空串=不启动，节点由板级配置提供。
  *   (注意: 勿与 kernel console(ttyMT0) 冲突, 建议用独立 UART)
  * MW_VOICE_ID_MAX_LEN: 单个操作码 ID 最大长度("AI01"=4, 留余量)
  */
@@ -281,7 +308,7 @@ extern "C" {
 #define MW_VOICE_ENABLE 0
 #endif
 #ifndef MW_VOICE_UART_DEV
-#define MW_VOICE_UART_DEV ""     /* 占位: 未配置不启动 */
+#define MW_VOICE_UART_DEV ""     /* 未配置时不启动 */
 #endif
 #ifndef MW_VOICE_UART_BAUD
 #define MW_VOICE_UART_BAUD 115200
@@ -304,8 +331,8 @@ extern "C" {
 
 
 /* ---------- 场景音效引擎(module/sound_effect) ----------
- * 定位: 由触发事件播放本地音效文件。事件→音效映射 + 优先级打断(占位),
- * 实际播放交宿主 sound_playback_cb(SDK 音频服务)。音效文件待客户交付(§6)。
+ * 定位: 由触发事件播放本地音效文件。事件→音效映射 + 优先级打断,
+ * 实际播放交宿主 sound_playback_cb(SDK 音频服务)。
  * MW_SOUND_ENABLE : 总开关 1=启用(编译进库)
  */
 #ifndef MW_SOUND_ENABLE
@@ -314,9 +341,9 @@ extern "C" {
 
 
 /* ---------- 消息通知服务(module/notify) ----------
- * 定位: 统一消息队列(来源:系统/功能/生态)+优先级+5s 展示策略(占位)。
+ * 定位: 统一消息队列(来源:系统/功能/生态)+优先级+5s 展示策略。
  * 各业务模块 notify_post 投递, UI 拉取/订阅显示; 5s 消失由 UI, 本模块
- * notify_cleanup_expired 占位兜底。
+ * notify_cleanup_expired 兜底清理。
  * MW_NOTIFY_ENABLE        : 总开关 1=启用(编译进库)
  * MW_NOTIFY_QUEUE_LEN     : 环形队列容量
  * MW_NOTIFY_TEXT_MAX      : 单条消息文本最大长(含\0)
@@ -338,7 +365,7 @@ extern "C" {
 
 /* ---------- 故障管理(module/fault_manage) ----------
  * 定位: MCU 上报故障码登记/一二级(红/黄)分级/清除/查询; 联动 notify+音效。
- * 数据源 coms_parse 已发布 VEH_FAULT_CODE/VEH_FAULT_LEVEL, 接入点 [TODO]。
+ * 数据源 coms_parse 发布 VEH_FAULT_CODE/VEH_FAULT_LEVEL。
  * MW_FAULT_MANAGE_ENABLE : 总开关 1=启用(编译进库)
  * MW_FAULT_MANAGE_MAX    : 活跃故障表容量
  */
@@ -347,6 +374,16 @@ extern "C" {
 #endif
 #ifndef MW_FAULT_MANAGE_MAX
 #define MW_FAULT_MANAGE_MAX 8
+#endif
+
+/* ---------- DVR(module/dvr) ---------- */
+#ifndef MW_DVR_ENABLE
+#define MW_DVR_ENABLE 1
+#endif
+
+/* ---------- 收音(module/radio) ---------- */
+#ifndef MW_RADIO_ENABLE
+#define MW_RADIO_ENABLE 1
 #endif
 
 #ifdef __cplusplus

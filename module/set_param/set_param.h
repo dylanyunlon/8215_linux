@@ -80,7 +80,11 @@ typedef struct {
     tpms_param_t tpms[MAX_WHEEL_POS_NUM];
     char carlink_uuid[MAX_UUID_LEN];
     update_param_t mcu_update;
-    pads(1, 36);  ///< 预留40个字节
+    uint8_t media_volume;  ///< 独立用户音量百分比，0..100，默认 50
+    uint8_t navigation_volume;  ///< 独立用户音量百分比，0..100，默认 50
+    uint8_t call_volume;  ///< 独立用户音量百分比，0..100，默认 50
+    uint8_t ring_volume;  ///< 独立用户音量百分比，0..100，默认 50
+    pads(1, 32);  ///< 预留40个字节
 } usr_param_t;
 
 /**
@@ -135,6 +139,12 @@ typedef enum {
     USR_PARAM_MCU_UPDATE_TYPE,
 
     USR_PARAM_START_SRC,
+
+    /* 独立音量百分比，uint8_t，0..100；追加编号保留已有参数 ABI。 */
+    USR_PARAM_MEDIA_VOLUME,
+    USR_PARAM_NAVIGATION_VOLUME,
+    USR_PARAM_CALL_VOLUME,
+    USR_PARAM_RING_VOLUME,
 } usr_param_handle_e;
 
 /**
@@ -172,7 +182,7 @@ int save_usr_param(void);
 
 /**
  * @brief  关机前保存用户参数: 启动源置 1 并落盘
- *         (IGN/NFC/无线钥匙关机通用, 与 ign_check.c 原 IGN_OFF 内联逻辑等价)
+ *         (IGN/NFC/无线钥匙关机均走此入口)
  * @return 0:保存成功  -1:保存失败
  */
 int shutdown_save_usr_param(void);

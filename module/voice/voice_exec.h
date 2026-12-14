@@ -3,15 +3,13 @@
 
 /**
  * @file voice_exec.h
- * @brief 语音指令执行路由(module/voice) -- 占位
+ * @brief 语音指令执行路由(module/voice)
  *
  * 把 voice 识别到的指令按 功能域 分派到"执行器"。执行器由宿主按域注入
  * (voice_exec_register), 所以本层只做路由不碰具体模块, 保持分层:
  *   voice(event_cb) -> 宿主调 voice_exec_dispatch(cmd) -> 按域找注入 handler
  *
- * 未登记的域默认打到 no-handler 日志(占位)。将来各域接:
- *   Media -> bt/audio_service(A2DP 待客户 BT 库); 灯控 -> coms_send_light_ctrl
- *   界面 -> AWTK 页面切换; Vehicle 查询 -> vehicle_param 快照 等。
+ * 未登记的域打印 no-handler 日志；执行器由宿主按域注册。
  */
 #ifdef __cplusplus
 extern "C" {

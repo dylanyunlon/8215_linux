@@ -13,7 +13,7 @@ extern "C" {
 #include "hal_can.h"
 
 /**
- * @brief  启动周期发送线程（1ms 粒度调度，同原版）
+ * @brief  启动周期发送线程（1ms 粒度调度）
  * @param  can 已打开的 CAN 通道句柄（can_module_init 打开后传入）
  * @return 0:成功  -1:失败
  */

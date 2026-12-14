@@ -4,7 +4,7 @@
  *
  * 整文件受 MW_RADIO_ENABLE 控制(见 dev_config.h)。
  *
- * 公共接口保持稳定，vehicle_services 的 vs_radio_* 门面与 _Static_assert 校验直接使用。
+ * 公共接口保持稳定，vehicle_services 的 vs_radio_* 门面在调用侧做字段级快照转换。
  *
  * 协议说明(与内核驱动 radio_platfrom.c 一一对应, 见 hal_radio.h):
  *   - 写命令: ioctl(_IOC(_IOC_WRITE, SID, 0, len+1), buf)
@@ -65,6 +65,7 @@ static int         g_tag       = 0;       /* 命令序号, 低8位作为报文 t
 static int         g_region    = RADIO_AREA_CHINA;
 static int         g_band      = RADIO_BAND_FM1;
 static int         g_scan_type = 0;       /* 发起中的搜台类型, 0=空闲 */
+static bool        g_scan_started;
 static int         g_scan_count = 0;      /* AS 搜台最大保存台数 */
 
 static radio_info_t g_info;               /* 当前状态 */
@@ -288,34 +289,35 @@ static void set_preset_locked(int band, const int *freqs, int n)
 static void handle_current(const uint8_t *p, int len)
 {
     int scantype, flags, freq, level, finish_type = 0;
-    bool mute, st, dxloc, changed;
+    bool st, dxloc, changed;
     char listtext[1024] = "";
+    int first_freq = 0;
+    int first_band = 0;
 
     if (len < 8)
         return;
 
     scantype = p[1] & 0x0f;
+    scantype = scantype == 3 ? RADIO_SCAN_DOWN : scantype == 4 ? RADIO_SCAN_UP : scantype;
     flags    = p[2];
     freq     = p[3] | (p[4] << 8) | (p[5] << 16);
     level    = p[6];
-    mute     = (flags & RADIO_FLAG_MUTE) != 0;
     st       = (flags & RADIO_FLAG_ST_INFO) != 0;
     dxloc    = (flags & RADIO_FLAG_DX_LOC) != 0;
 
     osal_mutex_lock(&g_lock);
 
     /* 不做 tag 过滤: 驱动仅在 FREQ/SEEK/AREA 命令时刷新 currtag,
-     * LOCAL/RDS 命令后按 tag 过滤会冻结状态。驱动是唯一状态源。 */
+     * LOCAL/RDS 命令后按 tag 过滤会冻结状态。用户静音由 radio_set_mute 维护。 */
     changed = (g_info.freq != freq) || (g_info.level != level) ||
               (g_info.stereo != st)  || (g_info.local != dxloc) ||
-              (g_info.mute != mute)  || (g_info.scan_type != scantype);
+              (g_info.scan_type != scantype);
 
     g_info.freq      = freq;
     g_info.level     = level;
     g_info.stereo    = st;
     g_info.local     = dxloc;
-    g_info.mute      = mute;
-    g_info.scan_type = scantype;
+    g_info.scan_type = scantype == 0 && g_scan_type != 0 && !g_scan_started ? g_scan_type : scantype;
 
     /* AS 搜台中收集电台 */
     if (scantype != 0 && level > 0 && g_scan_type == RADIO_SCAN_AS) {
@@ -327,7 +329,8 @@ static void handle_current(const uint8_t *p, int len)
     }
 
     /* 搜台结束判定: 驱动回到 idle(scantype==0) */
-    if (scantype == 0 && g_scan_type != 0) {
+    if (scantype != 0 && g_scan_type != 0) g_scan_started = true;
+    if (scantype == 0 && g_scan_type != 0 && g_scan_started) {
         finish_type = g_scan_type;
 
         if (finish_type == RADIO_SCAN_AS) {
@@ -337,6 +340,8 @@ static void handle_current(const uint8_t *p, int len)
              * 否则开机自动 AS 失败会把默认预置冲空, 导致列表空、上下台无效 */
             if (n > 0) {
                 set_preset_locked(g_band, freqs, n);
+                first_freq = freqs[0];
+                first_band = g_band;
 
                 /* 构造 "FM-1:87500,87900,..." 预置列表字符串 */
                 {
@@ -366,6 +371,7 @@ static void handle_current(const uint8_t *p, int len)
         fire_event(RADIO_EVENT_STATE, NULL);
 
     if (finish_type == RADIO_SCAN_AS) {
+        if (first_freq > 0) radio_set_uiband_freq((radio_band_t)first_band, 0, first_freq);
         fire_event(RADIO_EVENT_LIST_CHANGED, listtext);
         fire_event(RADIO_EVENT_SCAN_DONE, "as");
     } else if (finish_type == RADIO_SCAN_UP || finish_type == RADIO_SCAN_DOWN) {
@@ -752,12 +758,13 @@ int radio_scan(int type)
 
     osal_mutex_lock(&g_lock);
     g_scan_type  = type;
+    g_scan_started = false;
     g_scanned_n  = 0;
     g_info.scan_type = type;
     tag = next_tag();
     osal_mutex_unlock(&g_lock);
 
-    buf[0] = (uint8_t)type;
+    buf[0] = (uint8_t)(type == RADIO_SCAN_UP ? 4 : type == RADIO_SCAN_DOWN ? 3 : type);
     buf[1] = (uint8_t)tag;
     return radio_write_cmd(RADIO_SID_SEEK, buf, sizeof(buf));
 }

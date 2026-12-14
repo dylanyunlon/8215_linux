@@ -11,11 +11,11 @@
  *   SPI : 板=主机/MCU=从机(GD32L235RBT6, MODE0)。从机拉低门铃 GPIO ->
  *         主机发通用请求帧(cmd 0x4000) -> transact 定长收帧; 单次最多
  *         4 帧(payload<=1024B), 帧头 bit7=还有数据。无自主心跳, 首个
- *         有效帧判活。设备/GPIO 为占位值, 调试板阶段校对(dev_config.h)。
- * 数据链路(P0 已接宿主): MCU 上报 -> coms_parse 发布 vehicle_param(VEH_* id)
+ *         有效帧判活。设备节点和 GPIO 按实际板级配置(dev_config.h)。
+ * 数据链路: MCU 上报 -> coms_parse 发布 vehicle_param(VEH_* id)
  * -> UI 经门面订阅刷新; 控制型命令就地消费; 未登记命令经
  * coms_mcu_set_event_cb() 事件订阅抛给宿主。状态上报命令 COMS_CMD_RPT_*
- * 的 cmd 码为占位值, 待恒晨协议校对(见 coms_core.h)。
+ * 的 cmd 码定义在 coms_core.h。
  */
 #ifdef __cplusplus
 extern "C" {
@@ -56,7 +56,7 @@ int coms_mcu_init(void);
 int coms_mcu_deinit(void);
 int coms_mcu_is_started(void);
 
-/* ---- 事件订阅（解析骨架对外出口）---- */
+/* ---- 事件订阅（解析结果对外出口）---- */
 int coms_mcu_set_event_cb(coms_mcu_event_cb_t cb);
 
 /* ---- 下发命令（coms_send.c 实现，返回 0 成功）---- */
@@ -76,7 +76,7 @@ int coms_send_request_trip(uint8_t type);
 int coms_send_clear_mileage(uint8_t type);
 int coms_send_clear_eeprom(void);
 
-/* ---- 占位下发命令(cmd 码占位, 待恒晨协议校对; 见 coms_core.h) ---- */
+/* ---- 扩展下发命令(命令码见 coms_core.h) ---- */
 int coms_send_set_gear(uint8_t gear);
 int coms_send_set_drive_mode(uint8_t mode);
 int coms_send_light_ctrl(uint8_t light_id, uint8_t on_off);

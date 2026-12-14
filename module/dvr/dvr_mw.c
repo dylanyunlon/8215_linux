@@ -8,7 +8,7 @@
  *   reader  线程: 独占 elene 读指针, 100KB 对齐环形读, 解析命令帧/JPEG 帧;
  *                 命令的下发也由它串行化(命令与读取共用读指针, 不能并发);
  *   decoder 线程: 从帧队列取完整 JPEG 交给 hal_dvr_submit 上屏。
- * 应用侧不要直接 read/write elene, 只调本接口 + 轮询 dvr_get_status()。
+ * 应用侧不要直接 read/write elene, 通过本接口注册生产通知并读取一致快照。
  *
  * 协议要点(与固件 all_win_app_dvr.h 对齐):
  *   elene 是个 ~900MB 的虚拟大文件; 读 100KB 块: 头两字节 0x55 0xAA = 命令回复,
@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <stdatomic.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
@@ -40,6 +41,30 @@
 _Static_assert(DVR_FMT_RGBA8888 == HAL_DVR_FMT_RGBA8888, "dvr fmt drift: RGBA8888");
 _Static_assert(DVR_FMT_RGB888 == HAL_DVR_FMT_RGB888, "dvr fmt drift: RGB888");
 
+static osal_mutex_t s_data_lock = OSAL_MUTEX_INIT;
+static osal_mutex_t s_notify_lock = OSAL_MUTEX_INIT;
+static dvr_changed_cb_t s_changed;
+static void *s_changed_context;
+static int s_completed_mode = -1;
+void dvr_set_changed_callback(dvr_changed_cb_t callback, void *context)
+{
+    osal_mutex_lock(&s_notify_lock);
+    s_changed = callback;
+    s_changed_context = context;
+    if (callback != NULL) {
+        callback(DVR_CHANGED_STATUS, context);
+    }
+    osal_mutex_unlock(&s_notify_lock);
+}
+static void dvr_notify(unsigned changes)
+{
+    osal_mutex_lock(&s_notify_lock);
+    if (s_changed != NULL) {
+        s_changed(changes, s_changed_context);
+    }
+    osal_mutex_unlock(&s_notify_lock);
+}
+
 /* ================= 协议控制帧(与固件对齐, 512 字节) ================= */
 typedef struct {
     uint16_t header_id;   /* 0xAA55 */
@@ -51,8 +76,8 @@ typedef struct {
 } dvr_ctrl_if_t;
 
 /* ================= 模块状态 ================= */
-static int      s_active = 0;
-static int      s_running = 0;
+static _Atomic int      s_active = 0;
+static _Atomic int      s_running = 0;
 static int      s_fd = -1;
 static char     s_elene[256];
 static uint32_t s_file_size = 0;
@@ -95,23 +120,23 @@ static uint32_t s_read_times = 0;
 static uint8_t  s_round_flag = 0;
 
 /* ---- 状态/命令/文件列表缓存(GET_STS/GET_ID/GET_LIST 回复填充) ---- */
-static int  s_view_mode = 0;            /* 0=前摄 1=后摄 */
-static volatile int s_skip_jpeg = 0;   /* 取列表期间=1: 跳过 JPEG 只收响应 */
+static _Atomic int  s_view_mode = 0;            /* 0=前摄 1=后摄 */
+static _Atomic int s_skip_jpeg = 0;   /* 取列表期间=1: 跳过 JPEG 只收响应 */
 static int  s_boot_view_switched = 0;  /* 开机首个 start 只下发一次默认摄头 */
-static int  s_sd = 0, s_rec = 0, s_lock = 0, s_sd_full = 0, s_sd_err = 0, s_mic = 0;
-static int  s_rec_want = -1;           /* 录像意图去重: -1=未知 0=想停 1=想录 */
+static _Atomic int s_sd = 0, s_rec = 0, s_lock = 0, s_sd_full = 0, s_sd_err = 0, s_mic = 0;
+static _Atomic int s_rec_want = -1;           /* 录像意图去重: -1=未知 0=想停 1=想录 */
 static char s_version[32] = {0};
-static int  s_version_ready = 0;
+static _Atomic int s_version_ready = 0;
 static uint16_t s_file_count[DVR_MODE_NUM] = {0};
 static dvr_file_t s_files[DVR_MODE_NUM][DVR_FILELIST_MAX];
-static volatile int s_list_ready = 0;
+static _Atomic int s_list_ready = 0;
 static int  s_cur_mode = 0;
-static int  s_loop_min = 0;
+static _Atomic int  s_loop_min = 0;
 
 /* ---- 统计 ---- */
 static uint32_t s_cmd_frames = 0, s_jpg_frames = 0;
-static uint32_t s_decode_ok = 0, s_decode_fail = 0, s_bad_frames = 0;
-static volatile uint32_t s_frame_seq = 0;
+static _Atomic uint32_t s_decode_ok = 0, s_decode_fail = 0, s_bad_frames = 0;
+static _Atomic uint32_t s_frame_seq = 0;
 #if DVR_SLOT_VERIFY == 1
 static uint32_t s_last_slot_off = 0;   /* 最近一次读取的格偏移(reader 线程私有) */
 #elif DVR_SLOT_VERIFY == 2
@@ -254,14 +279,22 @@ static int dvr_send_cmd(uint16_t cmd_id, uint16_t cmd_par) {
 /* ================= 命令回复解析(状态/版本/文件列表) ================= */
 static void dvr_recv_cmd(const dvr_ctrl_if_t* p) {
     uint16_t par = p->cmd_par;
+    unsigned changes = 0;
+    osal_mutex_lock(&s_data_lock);
 
     switch (p->cmd_id) {
     case DVR_CTRL_GET_STS:
         /* bit0 SD, bit1 录像中, bit2 加锁, bit3 SD错, bit4 SD满, bit5 MIC。
-         * recording 位去抖: 连续 3 次同值才更新, 防横跳。 */
+         * 每个有效回包直接发布权威状态，不依赖 UI 周期请求凑足去抖样本。 */
         {
-            static int s_rec_cur = -1, s_rec_cnt = 0;
+            int previous = (s_sd ? DVR_STS_SD : 0) | (s_rec ? DVR_STS_REC : 0) |
+                           (s_lock ? DVR_STS_LOCK : 0) | (s_sd_err ? DVR_STS_SD_ERR : 0) |
+                           (s_sd_full ? DVR_STS_SD_FULL : 0) | (s_mic ? DVR_STS_MIC : 0);
             int rec = (par & DVR_STS_REC) ? 1 : 0;
+            if (previous != (par & (DVR_STS_SD | DVR_STS_REC | DVR_STS_LOCK |
+                                   DVR_STS_SD_ERR | DVR_STS_SD_FULL | DVR_STS_MIC))) {
+                changes |= DVR_CHANGED_STATUS;
+            }
             if (s_rec_want < 0) {
                 s_rec_want = rec;   /* 首次获知固件真实录像态即校正, 之后本机自维护 */
             }
@@ -270,14 +303,7 @@ static void dvr_recv_cmd(const dvr_ctrl_if_t* p) {
             s_sd_err  = (par & DVR_STS_SD_ERR)  ? 1 : 0;
             s_sd_full = (par & DVR_STS_SD_FULL) ? 1 : 0;
             s_mic     = (par & DVR_STS_MIC)     ? 1 : 0;
-            if (rec == s_rec_cur) {
-                if (++s_rec_cnt >= 3) {
-                    s_rec = rec;
-                }
-            } else {
-                s_rec_cur = rec;
-                s_rec_cnt = 1;
-            }
+            s_rec = rec;
         }
         break;
 
@@ -294,6 +320,7 @@ static void dvr_recv_cmd(const dvr_ctrl_if_t* p) {
              * 内容非空且变化才更新版本 —— 空回复绝不清已设版本(否则重发死循环)。 */
             s_version_ready = 1;
             if (buf[0] != 0 && strcmp(s_version, buf) != 0) {
+                changes |= DVR_CHANGED_STATUS;
                 strncpy(s_version, buf, sizeof(s_version) - 1);
                 s_version[sizeof(s_version) - 1] = 0;
                 mw_log_debug("dvr_mw: GET_ID reply ver='%s'\n", buf);
@@ -318,6 +345,9 @@ static void dvr_recv_cmd(const dvr_ctrl_if_t* p) {
             mode = (((par & DVR_FILE_JPG_BIT)  ? 2 : 0) |
                     ((par & DVR_FILE_BACK_BIT) ? 1 : 0));
             if (mode < 0 || mode >= DVR_MODE_NUM) {
+                break;
+            }
+            if (mode != s_cur_mode) {
                 break;
             }
             s_file_count[mode] = 0;
@@ -360,6 +390,8 @@ static void dvr_recv_cmd(const dvr_ctrl_if_t* p) {
             }
             s_cur_mode = mode;
             s_list_ready = 1;
+            s_completed_mode = mode;
+            changes |= DVR_CHANGED_LIST | DVR_CHANGED_STATUS;
             s_skip_jpeg = 0;   /* 列表已收到, 恢复 JPEG 解码 */
             mw_log_debug("dvr_mw: GET_LIST reply len=%d par=0x%x count=%u term=%d mode=%d\n",
                          (int)len, par, (unsigned)s_file_count[mode], term, mode);
@@ -372,11 +404,18 @@ static void dvr_recv_cmd(const dvr_ctrl_if_t* p) {
         break;
 
     case DVR_CTRL_ANDROID_VIEW:
+        if (s_view_mode != (par & 0x0F)) {
+            changes |= DVR_CHANGED_STATUS;
+        }
         s_view_mode = par & 0x0F;   /* 设备回包确认当前摄头(权威) */
         break;
 
     default:
         break;
+    }
+    osal_mutex_unlock(&s_data_lock);
+    if (changes != 0) {
+        dvr_notify(changes);
     }
 }
 
@@ -639,6 +678,7 @@ static void* dvr_decoder_thread(void* arg) {
         if (r == 0) {
             s_frame_seq++;
             s_decode_ok++;
+            dvr_notify(DVR_CHANGED_FRAME);
         } else {
             s_decode_fail++;
         }
@@ -725,13 +765,23 @@ static int dvr_scanning_history(void) {
     return (s_round_flag == 0 && s_read_times < DVR_WARMUP_SCAN) ? 1 : 0;
 }
 
+static void dvr_sample_status(uint64_t now, uint64_t *next)
+{
+    if (now >= *next) {
+        dvr_req_status();
+        *next = now + 500;
+    }
+}
+
 static void* dvr_reader_thread(void* arg) {
     uint64_t last = 0;
     uint32_t cmd_probe = 0;
     uint32_t ver_retry = 0;
+    uint64_t next_status = 0;
     (void)arg;
 
     while (s_running) {
+        dvr_sample_status(osal_tick_ms(), &next_status);
         if (s_need_send) {
             (void)dvr_seek_for_align();
             dvr_send_data();
@@ -871,6 +921,7 @@ int dvr_init(void) {
     s_version_ready = 0;
     s_boot_view_switched = 0;
     mw_log_info("dvr_mw: init ok, elene=%s size=%u\n", s_elene, (unsigned)s_file_size);
+    dvr_notify(DVR_CHANGED_STATUS);
     return 0;
 }
 
@@ -895,6 +946,7 @@ void dvr_deinit(void) {
     }
     s_jpg_len = 0;
     s_active = 0;
+    dvr_notify(DVR_CHANGED_STATUS);
 }
 
 int dvr_set_preview(int x, int y, int w, int h, dvr_fmt_t fmt) {
@@ -967,6 +1019,7 @@ int dvr_start(void) {
         return -2;
     }
     mw_log_info("dvr_mw: start (read+decode 并行)\n");
+    dvr_notify(DVR_CHANGED_STATUS);
     return 0;
 }
 
@@ -993,6 +1046,7 @@ int dvr_stop(void) {
     }
     fq_clear();
     hal_dvr_stop();
+    dvr_notify(DVR_CHANGED_STATUS);
     return 0;
 }
 
@@ -1071,7 +1125,8 @@ int dvr_view_switch(int mode) {
     if (mode != 0 && mode != 1) {
         return -1;
     }
-    s_view_mode = mode;   /* 立即记录, UI 据此对齐摄头焦点; 回包确认以固件为准 */
+    s_view_mode = mode;
+    dvr_notify(DVR_CHANGED_STATUS);
     return dvr_send_cmd(DVR_CTRL_ANDROID_VIEW, (uint16_t)mode);
 }
 
@@ -1084,18 +1139,21 @@ int dvr_req_id(void) {
 }
 
 int dvr_get_id(char* out, uint32_t size) {
+    osal_mutex_lock(&s_data_lock);
     if (out != NULL && size > 0) {
         strncpy(out, s_version, size - 1);
         out[size - 1] = 0;
     }
-    return s_version[0] ? 0 : -1;
+    int result = s_version[0] ? 0 : -1;
+    osal_mutex_unlock(&s_data_lock);
+    return result;
 }
 
 int dvr_req_status(void) {
     return dvr_send_cmd(DVR_CTRL_GET_STS, 0);
 }
 
-void dvr_get_status(dvr_status_t* out) {
+static void dvr_status_unlocked(dvr_status_t* out) {
     int i;
     if (out == NULL) {
         return;
@@ -1123,16 +1181,39 @@ void dvr_get_status(dvr_status_t* out) {
     out->version[sizeof(out->version) - 1] = 0;
 }
 
+void dvr_get_status(dvr_status_t *out)
+{
+    osal_mutex_lock(&s_data_lock);
+    dvr_status_unlocked(out);
+    osal_mutex_unlock(&s_data_lock);
+}
+void dvr_copy_snapshot(dvr_status_t *status,
+                       dvr_file_t files[DVR_MODE_NUM][DVR_FILELIST_MAX], int *mode)
+{
+    osal_mutex_lock(&s_data_lock);
+    dvr_status_unlocked(status);
+    if (files != NULL) {
+        memcpy(files, s_files, sizeof(s_files));
+    }
+    if (mode != NULL) {
+        *mode = s_completed_mode;
+    }
+    osal_mutex_unlock(&s_data_lock);
+}
+
 int dvr_get_list(int mode) {
     uint16_t par;
     if (mode < 0 || mode >= DVR_MODE_NUM) {
         return -1;
     }
     par = (uint16_t)DVR_MODE_PARAM(mode);
+    osal_mutex_lock(&s_data_lock);
     s_list_ready = 0;
     s_cur_mode = mode;
+    s_completed_mode = -1;
     s_file_count[mode] = 0;   /* 先清本桶, 回复前 UI 不显示残留 */
     s_skip_jpeg = 1;          /* 取列表期间跳过 JPEG, 专注收响应 */
+    osal_mutex_unlock(&s_data_lock);
     return dvr_send_cmd(DVR_CTRL_GET_LIST, par);
 }
 
@@ -1150,17 +1231,23 @@ int dvr_get_file_count(int mode) {
     if (mode < 0 || mode >= DVR_MODE_NUM) {
         return 0;
     }
-    return (int)s_file_count[mode];
+    osal_mutex_lock(&s_data_lock);
+    int count = s_file_count[mode];
+    osal_mutex_unlock(&s_data_lock);
+    return count;
 }
 
 int dvr_get_file(int mode, uint16_t index, dvr_file_t* out) {
     if (out == NULL || mode < 0 || mode >= DVR_MODE_NUM) {
         return -1;
     }
+    osal_mutex_lock(&s_data_lock);
     if (index >= s_file_count[mode]) {
+        osal_mutex_unlock(&s_data_lock);
         return -1;
     }
     *out = s_files[mode][index];
+    osal_mutex_unlock(&s_data_lock);
     return 0;
 }
 
@@ -1182,6 +1269,7 @@ int dvr_set_loop_time(uint8_t min) {
     int r = dvr_send_cmd(DVR_CTRL_SET_REC_TIME, min);
     if (r == 0) {
         s_loop_min = min;
+        dvr_notify(DVR_CHANGED_STATUS);
     }
     return r;
 }

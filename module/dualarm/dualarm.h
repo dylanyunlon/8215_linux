@@ -8,14 +8,13 @@
  * 经 /dev/dualarm-dev 与 ARM2(FreeRTOS 辅核) 收发 16B 寄存器消息
  * (BIM2 SINFO + TOCORISC 中断底座)。总开关 MW_ARM2_COM_ENABLE。
  *
- * 定位(路线甲 P0):
+ * 功能:
  *   - send 全通: SoC→ARM2 下发命令(awtk_start/shutdown/reboot/自定义),
  *     HWSendMessage 多写者安全, 不与内核 ISR 冲突;
  *   - receive 框架就绪但默认空闲: HWGetMessage 单消费者语义, 8215E 上
  *     所有可收 group(AEC/BOOTANIMATION/ARM2SYSTEMSERVICE) 均被内核 ISR
- *     占用(bootanidrv/arm2system_service)。故 MW_ARM2_COM_RX_MODULE 默认
- *     0xFF(不收), 待 P1 arm2com 内核驱动收拢 group 路由后给出自由 group
- *     再填实值。rx 线程在哨兵模式下只刷新 tick 维持 selfcheck, 不调 recv。
+ *     占用(bootanidrv/arm2system_service)。MW_ARM2_COM_RX_MODULE 默认
+ *     0xFF(不接收); 哨兵模式下 rx 线程只刷新 tick 维持 selfcheck, 不调 recv。
  *   - 不接管 panic/shutdown/心跳/resume-拉起: 这些留内核(arm2system_service
  *     300ms kthread、orderly_poweroff、ARM2 复位)。本模块只做控制面收发门面。
  *

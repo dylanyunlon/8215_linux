@@ -13,19 +13,17 @@ extern "C" {
  * @file mw_timer.h
  * @brief 软件定时器服务 -- 薄封装，委托 OSAL 定时器原语
  *
- * 改造后 mw_timer_t 别名 osal_timer_t，所有 API 转调 osal_timer_*。
+ * mw_timer_t 为 osal_timer_t 的别名，所有 API 转调 osal_timer_*。
  * daemon 线程由 osal_init()（Linux）启动，RTOS 由内核定时器托管。
- * 原 mw_timer.c 的单链表/cond 实现整体上移至 osal_linux.c，逻辑不变。
- * 接口与旧版完全一致，现有调用方无需修改。
  */
 typedef osal_timer_t mw_timer_t;
 typedef osal_timer_cb_t mw_timer_cb_t;
 
-/** 启动定时器服务（等价 osal_init，幂等）。通常由 mw_init() 调用一次。返回 0
+/** 初始化 OSAL 定时器服务（幂等）。通常由 mw_init() 调用一次。返回 0
  * 成功。 */
 int mw_timer_init(void);
 
-/** 停止定时器服务。OSAL 版本无独立 deinit，兼容空实现。 */
+/** 停止定时器服务。OSAL 无独立 deinit，本函数为空实现。 */
 void mw_timer_deinit(void);
 
 mw_timer_t* mw_timer_create(mw_timer_cb_t cb, void* param, bool auto_reload);

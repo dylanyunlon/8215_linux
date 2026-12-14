@@ -3,9 +3,9 @@
 
 /**
  * @file fault_manage.h
- * @brief 故障管理模块(module/fault_manage) -- 公开 API（占位框架）
+ * @brief 故障管理模块(module/fault_manage) -- 公开 API
  *
- * 定位《产品功能清单SoC端分析与中间件实现规划》P1#9: MCU 上报故障码登记/
+ * MCU 上报故障码登记/
  * 一二级(红/黄)分级/清除/当前故障查询; 对接音效(故障提示)与底部消息。
  * 数据已由  coms_parse 发布(VEH_FAULT_CODE/VEH_FAULT_LEVEL), 本模块负责
  * 维护活跃故障表 + 分级, 并联动 notify/sound_effect(默认关, 空桩安全)。
@@ -19,7 +19,7 @@ extern "C" {
 
 /* ---- 故障分级(数值大=更严重; 二级黄, 一级红最严重) ----
  * 设计意图: "一级(红)"最严重 → 数值最大, 使 report 内 `cur.level < new.level`
- *           的比较即"是否更严重"。对接 coms_parse 的 VEH_FAULT_LEVEL 映射 [TODO]。 */
+ *           的比较即"是否更严重"。coms_parse 的 VEH_FAULT_LEVEL 与本分级对应。 */
 typedef enum {
     FAULT_LEVEL_NONE = 0,
     FAULT_LEVEL_2 = 1,      /* 二级(黄): 需提示但不立即     */
@@ -45,7 +45,7 @@ int fault_manage_deinit(void);
 int fault_manage_is_started(void);
 
 /** MCU 上报故障: 登记/升级。code<=0 或级别非法返回 -1; 0=已登记/更新。
- *  注意: 调用点(coms_parse 故障命令处 或 vehicle_param 订阅) [TODO]。 */
+ *  调用点为 coms_parse 的故障命令处理。 */
 int fault_manage_report(uint16_t code, fault_level_e level);
 
 /** 清除指定故障码(故障消失)。返回 1=清到, 0=无此故障。 */

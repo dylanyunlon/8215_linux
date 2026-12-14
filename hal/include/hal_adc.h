@@ -14,8 +14,8 @@
  *
  * 滤波/窗口匹配/业务判定均在各模块内，保持单一实现。
  * 与 OSAL 解耦：本层只依赖 <stdint.h>，不包含任何 OS 头文件。
- * 注：hal_key.h 的 hal_key_adc_read 与本接口语义相同（历史先行），
- * 新代码一律使用本头。
+ * 注：hal_key.h 的 hal_key_adc_read 与本接口语义相同；
+ * 新代码使用本头。
  */
 #ifdef __cplusplus
 extern "C" {

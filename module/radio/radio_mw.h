@@ -7,7 +7,7 @@
  *   - 全部函数受 MW_RADIO_ENABLE 裁剪: =1 走真实实现(链 lib_mw.a),
  *     =0 退化为本头文件内的 static inline 空转桩(调用点无需 #if 包裹)。
  *     注意: 类型/枚举/宏(radio_info_t、radio_band_t、RADIO_ICON_* 等)不受裁剪,
- *     始终可见 —— 设备侧 vehicle_services.c 的 _Static_assert 校验据此成立。
+ *     始终可见 —— vehicle_services 的 vs_radio_* 门面据此做字段级快照转换。
  *
  * 中间件实现: module/radio/radio_mw.c; 设备访问经 hal_radio(HAL 层),
  * 本模块不直接 open/ioctl 设备节点。

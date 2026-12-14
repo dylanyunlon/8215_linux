@@ -1,11 +1,10 @@
 /**
  * @file voice_exec.c
- * @brief 语音指令执行路由(module/voice) -- 按域分派（占位）
+ * @brief 语音指令执行路由(module/voice) -- 按域分派
  *
  * 宿主把识别到的指令经 voice_exec_dispatch() 交给本层, 本层按 cmd->domain
- * 查已注册执行器并调用; 未注册打 no-handler(占位)。设计为纯路由, 不 include
+ * 查已注册执行器并调用; 未注册打印 no-handler。设计为纯路由, 不 include
  * 任何具体功能模块, host 可测。
- * [TODO] 各域接入: Media->bt/audio; 灯控->coms; 界面->AWTK; Vehicle->快照。
  */
 #include "voice_exec.h"
 #include "mw_log.h"

@@ -1,13 +1,13 @@
 /**
  * @file voice_core.c
- * @brief 在线语音指令模块核心(module/voice) -- 串口接收 + 语义化分发（占位）
+ * @brief 在线语音指令模块核心(module/voice) -- 串口接收 + 语义化分发
  *
  * 接收线程模型(OSAL, 仿 coms_core 单线简化):
  *   rx_thread  经 hal_uart 逐字节读, 按 '\r'/'\n' 分帧得操作码行
  *              -> 行缓冲 trimmed -> voice_cmd_find 查语义表
  *              -> log + voice_event_cb 抛宿主(不执行具体功能)
- * 占位: 不开 tx/mq 多线程; 自检判 rx 线程 tick 存活。
- * [TODO] 对接到 vehicle_services/各功能模块后, 再于此做 handler 分发。
+ * 不开 tx/mq 多线程; 自检判 rx 线程 tick 存活。具体功能由宿主在
+ * voice_event_cb 中执行。
  */
 #include "voice.h"
 #include "voice_cmd.h"
@@ -69,7 +69,7 @@ int voice_get_stats(voice_stats_t* out) {
     return 0;
 }
 
-/* ---- 占位下发(同步 write, 未开 tx 线程) ---- */
+/* ---- 下发原始数据(同步 write, 未开 tx 线程) ---- */
 int voice_send_raw(const char* bytes, int len) {
     if (!bytes || len <= 0) return -1;
     osal_mutex_lock(&g_cb_lock);
@@ -96,7 +96,7 @@ static void process_line(char* line, int len) {
     g_stats.cmd_ok++;
     osal_mutex_unlock(&g_stats_lock);
 
-    /* 占位: 仅日志 + 事件回调, 不执行具体功能 */
+    /* 仅日志 + 事件回调, 具体功能由宿主执行 */
     mw_log_info("[voice] %s(%s) prio=%c -> %s\n",
                 cmd->id, cmd->domain, cmd->prio, cmd->intent);
     voice_event_cb_t cb;
@@ -136,7 +136,7 @@ static int voice_selfcheck(void) {
 
 int voice_init(void) {
     if (g_running) return 0;
-    if (!MW_VOICE_UART_DEV[0]) {             /* 占位: 未配置串口时不启动 */
+    if (!MW_VOICE_UART_DEV[0]) {             /* 未配置串口时不启动 */
         mw_log_warn("[voice] UART dev not set, voice disabled\n");
         return -1;
     }

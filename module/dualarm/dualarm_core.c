@@ -152,7 +152,7 @@ static void* rx_thread(void* arg) {
     while (g_running) {
         g_tick_rx = osal_tick_ms();
         if (MW_ARM2_COM_RX_MODULE == DUALARM_RX_MODULE_NONE) {
-            /* 哨兵模式: 无自由 group, 不收, 只保活(等 P1 arm2com) */
+            /* 哨兵模式: 不接收任何 group, 只刷新 tick 维持 selfcheck */
             osal_delay_ms(DUALARM_MQ_POLL_MS);
             continue;
         }

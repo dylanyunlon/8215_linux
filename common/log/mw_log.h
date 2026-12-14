@@ -11,9 +11,9 @@ extern "C" {
  * @file mw_log.h
  * @brief 日志宏 -- 路由到 OSAL 日志原语 osal_log
  *
- * 改造后输出统一经 osal_log（Linux->stderr, RT-Thread->rt_kprintf,
+ * 输出统一经 osal_log（Linux->stderr, RT-Thread->rt_kprintf,
  * FreeRTOS->printf），级别过滤由 osal_log_set_level 控制（默认 DEBUG）。
- * 保留 [func:line] 前缀与原有 \n 约定（调用方在 fmt 末尾带 \n）。
+ * 日志带 [func:line] 前缀；调用方在 fmt 末尾带 \n。
  */
 
 ///< Assert enable

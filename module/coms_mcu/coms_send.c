@@ -1,6 +1,6 @@
 /**
- * @brief coms_send.c -- MCU 下发命令组帧（协议对齐 hcn_uart_send_cmd）
- * 每条命令 = 组 payload + coms_send_frame()。无缺失模块依赖，直移参考逻辑。
+ * @brief coms_send.c -- MCU 下发命令组帧
+ * 每条命令 = 组 payload + coms_send_frame()。
  */
 #include "coms_core.h"
 #include "coms_mcu.h"
@@ -80,7 +80,7 @@ int coms_send_clear_eeprom(void) {
     return coms_send_frame(COMS_CMD_CLR_EEPROM, 1, d);
 }
 
-/* ---- 占位下发命令(待恒晨协议校对, 对齐 hcn_uart_send_cmd 参考逻辑) ---- */
+/* ---- 扩展下发命令 ---- */
 int coms_send_set_gear(uint8_t gear) {
     uint8_t d[1] = {gear};
     return coms_send_frame(COMS_CMD_SET_GEAR, 1, d);

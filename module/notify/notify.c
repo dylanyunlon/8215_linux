@@ -1,12 +1,12 @@
 /**
  * @file notify.c
- * @brief 消息通知服务核心(module/notify) -- 消息池 + 环形队列 + 优先级（占位）
+ * @brief 消息通知服务核心(module/notify) -- 消息池 + 环形队列 + 优先级
  *
  * 各模块 notify_post() -> 池分配 -> 按优先级插入环形队列(高优前置/置顶)。
  * 消费: UI 拉取 notify_pull() 或订阅回调; 消息含 TTL(默认5s), 可
  * notify_cleanup_expired() 兜底清理超时项。CALL 于调用方上下文, 不开线程。
  * 优先级策略: 高优先(CRIT)插队到队首; 同优先级 FIFO(ts 序)。
- * [TODO] 多订阅 / 系统通知栈 / 与车型关联 — 占位阶段单订阅。
+ * 订阅采用单订阅模型, 重复设置覆盖。
  */
 #include "notify.h"
 #include "mw_log.h"
@@ -56,7 +56,7 @@ int notify_cleanup_expired(void) {
     uint32_t now = (uint32_t)osal_tick_ms();
     uint32_t cleared = 0;
     osal_mutex_lock(&g_lock);
-    /* 队首超时移除(近似: 只清队首及后续连续超时; 优先级队列非完全有序, 够占位) */
+    /* 清理队首及后续连续超时项; 优先级插入后队列不保证全局有序 */
     while (s_cnt > 0) {
         uint16_t idx = s_head;
         uint32_t elapsed = now - s_q[idx].ts_ms;

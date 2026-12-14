@@ -10,8 +10,8 @@
  *
  * 裁剪：全部函数受 dev_config.h 的 MW_DVR_ENABLE 裁剪。=1 走真实实现(链 lib_mw.a)，
  *       =0 退化为本头文件内的 static inline 空转桩(调用点无需 #if 包裹)。
- *       类型/枚举/宏/状态位**不裁剪**，始终可见 —— 设备侧 vehicle_services.c 的
- *       _Static_assert 校验据此成立。
+ *       类型/枚举/宏/状态位**不裁剪**，始终可见 —— vehicle_services 的 vs_dvr_*
+ *       门面据此做字段级快照转换。
  *
  * 线程模型：dvr_init() 后模块内部起两个线程——
  *   reader 线程：独占 elene 的读指针，按 100KB 对齐环形读，解析命令帧/JPEG 帧；
@@ -178,7 +178,24 @@ typedef struct {
     int      loop_min;                    /* 循环录像时长(分钟)，0=未知 */
 } dvr_status_t;
 
+enum {
+    DVR_CHANGED_STATUS = 1u,
+    DVR_CHANGED_LIST = 2u,
+    DVR_CHANGED_FRAME = 4u
+};
+/** 生产通知：任意 reader/decoder 线程调用；不得重入注册或操作 LVGL。
+ * context 借用至注销返回；注销等待在途回调完成。 */
+typedef void (*dvr_changed_cb_t)(unsigned changes, void *context);
+
 #if MW_DVR_ENABLE
+
+/** UI 线程安装/注销单一订阅；安装时同步通知当前快照。
+ * NULL 注销并等待在途通知结束；回调不得重入注册函数。 */
+void dvr_set_changed_callback(dvr_changed_cb_t callback, void *context);
+/** 锁内复制状态和完整文件桶；调用方提供输出存储，mode 是最后完成的列表模式，-1 表示无。
+ * 不执行 I/O，不推进帧；所有输出归调用方，可由任意线程调用。 */
+void dvr_copy_snapshot(dvr_status_t *status,
+                       dvr_file_t files[DVR_MODE_NUM][DVR_FILELIST_MAX], int *mode);
 
 /* ================= 生命周期 ================= */
 
@@ -295,6 +312,28 @@ void dvr_stats_reset(void);
 
 /* 桩期类型/枚举/宏仍完整保留（上方未裁剪），故编译期校验照常通过；
  * 函数退化为静态内联空实现：不打开设备、不建线程，查询返回 0/false、控制返回 -1。 */
+static inline void dvr_set_changed_callback(dvr_changed_cb_t callback, void *context)
+{
+    (void)callback;
+    (void)context;
+}
+static inline void dvr_copy_snapshot(dvr_status_t *status,
+                                      dvr_file_t files[DVR_MODE_NUM][DVR_FILELIST_MAX], int *mode)
+{
+    if (status) {
+        *status = (dvr_status_t){0};
+    }
+    if (files) {
+        for (int bucket = 0; bucket < DVR_MODE_NUM; ++bucket) {
+            for (int index = 0; index < DVR_FILELIST_MAX; ++index) {
+                files[bucket][index] = (dvr_file_t){0};
+            }
+        }
+    }
+    if (mode) {
+        *mode = -1;
+    }
+}
 static inline int  dvr_detect(void) { return 0; }
 static inline int  dvr_is_active(void) { return 0; }
 static inline int  dvr_init(void) { return -1; }

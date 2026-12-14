@@ -2,9 +2,8 @@
  * @file voice_cmd.c
  * @brief 在线语音指令语义表实现(module/voice) -- 静态只读表 + 查找
  *
- * 从《YTD-Y20在线语音指令清单-2026.08.31-华镇回复》"语音指令优先级"表提取，
- * 共 52 条。列: [id] [domain] [intent] [prio]。
- * prio 取源表首列 A/B/C(见 voice_cmd.h)。仅语义占位，不涉及任何功能调用。
+ * 静态只读表, 共 52 条。列: [prio] [id] [domain] [intent]。
+ * 本表只描述语义，不调用功能模块。
  */
 #include "voice_cmd.h"
 #include <string.h>
@@ -17,7 +16,7 @@ static int id_char_ok(char c) {
 }
 
 const voice_cmd_t voice_cmds[] = {
-    /* ---- Navigation（导航, 手机投屏, 仪表仅显示 --> 占位）---- */
+    /* ---- Navigation（导航, 手机投屏）---- */
     {'A', "N01", VOICE_DOMAIN_NAV,      "导航到目的地"},
     {'A', "N02", VOICE_DOMAIN_NAV,      "开始导航"},
     {'A', "N03", VOICE_DOMAIN_NAV,      "暂停/继续/停止导航"},

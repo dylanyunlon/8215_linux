@@ -10,7 +10,7 @@ extern "C" {
 /**
  * @brief  RAII 式自动互斥锁（header-only，基于 GCC __attribute__((cleanup))）
  *
- * 改造后作用于 osal_mutex_t（Linux 下别名 pthread_mutex_t，行为不变；
+ * 作用于 osal_mutex_t（Linux 下别名 pthread_mutex_t；
  * RTOS 下为句柄型，首次 lock 惰性创建）。出作用域（含 return/break/goto）
  * 自动解锁，绝不遗漏；lock 失败时 guard 变量为 NULL，cleanup 跳过 unlock。
  *

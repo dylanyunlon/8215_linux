@@ -16,10 +16,10 @@ static void* mw_common_thread(void* arg) {
 int mw_common_init(void) {
     int ret = -1;
 
-#if 0
-    /* 初始化用户设置参数(从 /data/set_param 投递点迁移到 /config 持久存储) */
+#if MW_SET_PARAM_ENABLE
+    /* 初始化用户设置参数(读取 /data/set_param 并保存到 /config) */
     if (usr_param_init() != 0) {
-        mw_log_error("usr_param_init failed, use default params\n");
+        mw_log_error("usr_param_init failed; user settings are not ready\n");
     } else {
         mw_log_info("[mw] usr_param_init OK\n");
     }

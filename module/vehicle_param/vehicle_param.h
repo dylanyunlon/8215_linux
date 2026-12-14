@@ -159,7 +159,7 @@ typedef enum {
     ///< Mileage Maintenance (module/maintence 发布)
     VEH_MAINT_REMAIN_MILEAGE,  ///< Remaining mileage to next maintenance (km)
 
-    /* ---- MCU 状态上报扩展(P0, 云通达产品清单; 经 coms_parse 发布) ---- */
+    /* ---- MCU 状态上报扩展(经 coms_parse 发布) ---- */
     VEH_LIGHT_HAZARD,          ///< 双闪灯, 0: off, 1: on
     VEH_LIGHT_PARKING,         ///< 驻车指示灯, 0: off, 1: on
     VEH_HELMET1_CONNECTED,     ///< 头盔/耳机1 连接, 0: off, 1: on

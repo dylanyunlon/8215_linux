@@ -1,4 +1,4 @@
-/** OSAL —— FreeRTOS 后端实现（真实参考代码，需 FreeRTOS SDK） */
+/** OSAL —— FreeRTOS 后端实现（需 FreeRTOS SDK） */
 #include "osal.h"
 #include <stdio.h>
 #include <stdarg.h>
