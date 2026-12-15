@@ -105,6 +105,9 @@ static void media_values(launcher_viewmodel_t *vm)
 /** 只在连接/开关来源事件上执行区域切换和搜索策略。 */
 static void reconcile_bluetooth(launcher_viewmodel_t *vm)
 {
+    /* 投屏显示及连接期间不由蓝牙状态抢占区域；SDK 可能临时切换蓝牙通路。 */
+    if (vm->projection || vm->projection_pending || vm->projection_connected)
+        return;
     const vs_bt_snapshot_t *bt = &vm->bluetooth->snapshot;
     bool connected = bt->phone_connected || vm->media_model->bluetooth.connected;
     if (vm->media == LAUNCHER_MEDIA_BT_SETTINGS && connected)
@@ -146,6 +149,27 @@ static void radio_changed(unsigned changes, void *context)
         notify(vm, LAUNCHER_CHANGED_MEDIA);
 }
 
+static void projection_changed(void *context)
+{
+    launcher_viewmodel_t *vm = context;
+    const vs_projection_snapshot_t *projection = &projection_model_get()->projection;
+    const vs_projection_state_t *state = &projection->state;
+    bool was_active = vm->projection || vm->projection_pending || vm->projection_connected;
+    vm->projection_connected = state->connected;
+    vm->projection =
+        state->visible && (projection->mode == VS_PROJECTION_DEMO ||
+        (state->connected && state->display_allowed && state->video_ready));
+    vm->projection_pending =
+        state->phase == VS_PROJECTION_PREPARING || state->phase == VS_PROJECTION_CONNECTING;
+#ifdef HCN_APP_HAVE_BT
+    if (was_active && !vm->projection_pending && !vm->projection_connected)
+        reconcile_bluetooth(vm);
+#else
+    (void)was_active;
+#endif
+    notify(vm, LAUNCHER_CHANGED_PRESENTATION);
+}
+
 static void settings_changed(unsigned changes, void *context)
 {
     if (changes & SETTINGS_MODEL_LANGUAGE)
@@ -166,8 +190,10 @@ int launcher_viewmodel_select(launcher_viewmodel_t *vm, launcher_media_t media)
         vm->bluetooth->snapshot.scanning)
         (void)vs_bt_stop_scan();
 #endif
+    (void)vs_projection_set_visible(false);
     vm->media = media;
     vm->projection = false;
+    vm->projection_pending = false;
     media_values(vm);
     notify(vm, LAUNCHER_CHANGED_MEDIA | LAUNCHER_CHANGED_PRESENTATION);
     return 0;
@@ -179,10 +205,12 @@ int launcher_viewmodel_start(launcher_viewmodel_t *vm, launcher_changed_cb_t cha
     }
     memset(vm, 0, sizeof(*vm));
     vm->media = LAUNCHER_MEDIA_MUSIC;
-    vm->projection_connected = true; /* SDK 未接入，保留已有投屏效果图验证入口。 */
+    vm->projection_connected = false;
     vm->changed = changed;
     vm->context = context;
-    int result = vehicle_model_subscribe(vehicle_changed, vm, &vm->vehicle_subscription);
+    int result = projection_model_subscribe(projection_changed, vm, &vm->projection_subscription);
+    if (result == 0)
+        result = vehicle_model_subscribe(vehicle_changed, vm, &vm->vehicle_subscription);
     if (result == 0)
         result = media_model_subscribe(media_changed, vm, &vm->media_subscription);
     if (result == 0)
@@ -203,6 +231,7 @@ int launcher_viewmodel_start(launcher_viewmodel_t *vm, launcher_changed_cb_t cha
     vm->radio = radio_model_get();
     vehicle_values(vm);
     media_values(vm);
+    projection_changed(vm);
     vm->started = true;
     return 0;
 }
@@ -211,7 +240,14 @@ void launcher_viewmodel_stop(launcher_viewmodel_t *vm)
     if (vm == NULL) {
         return;
     }
+    bool started = vm->started;
     vm->started = false;
+    if (started)
+        (void)vs_projection_set_visible(false);
+    vm->projection = vm->projection_connected = vm->projection_pending = false;
+    if (vm->projection_subscription)
+        (void)projection_model_unsubscribe(vm->projection_subscription);
+    vm->projection_subscription = 0;
     if (vm->vehicle_subscription)
         (void)vehicle_model_unsubscribe(vm->vehicle_subscription);
     if (vm->media_subscription)
@@ -232,20 +268,48 @@ void launcher_viewmodel_projection(launcher_viewmodel_t *vm, bool connected)
     if (vm == NULL || !vm->started) {
         return;
     }
-    vm->projection_connected = connected;
-    if (!connected)
-        vm->projection = false;
-    notify(vm, LAUNCHER_CHANGED_PRESENTATION);
+    (void)connected;
+    projection_changed(vm);
 }
+int launcher_viewmodel_projection_region(launcher_viewmodel_t *vm,
+                                         const vs_projection_region_t *region)
+{
+    if (vm == NULL || !vm->started)
+        return -EINVAL;
+    return vs_projection_set_region(region);
+}
+
+int launcher_viewmodel_projection_touch(launcher_viewmodel_t *vm, bool pressed, int x, int y)
+{
+    if (vm == NULL || !vm->started)
+        return -EINVAL;
+    return vs_projection_touch(pressed, x, y);
+}
+
+int launcher_viewmodel_projection_hide(launcher_viewmodel_t *vm)
+{
+    if (vm == NULL || !vm->started)
+        return -EINVAL;
+    return vs_projection_set_visible(false);
+}
+
 int launcher_viewmodel_command(launcher_viewmodel_t *vm, const char *command)
 {
     if (vm == NULL || !vm->started || command == NULL) {
         return -EINVAL;
     }
     if (strcmp(command, "toggle_projection") == 0) {
-        vm->projection = vm->projection_connected && !vm->projection;
-        notify(vm, LAUNCHER_CHANGED_PRESENTATION);
-        return 0;
+        vs_projection_snapshot_t snapshot;
+        int result = vs_projection_get_snapshot(&snapshot);
+        if (result != 0)
+            return result;
+        const vs_projection_state_t state = snapshot.state;
+        if (state.visible || state.phase == VS_PROJECTION_PREPARING ||
+            state.phase == VS_PROJECTION_CONNECTING)
+            return vs_projection_set_visible(false);
+        if (state.connected)
+            return vs_projection_set_visible(true);
+        return vs_projection_connect();
     }
     if (strcmp(command, "select_radio") == 0)
         return launcher_viewmodel_select(vm, LAUNCHER_MEDIA_RADIO);

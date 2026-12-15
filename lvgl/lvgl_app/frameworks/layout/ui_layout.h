@@ -308,7 +308,8 @@ int ui_layout_set_label_text(ui_layout_t *layout, const char *bind_key, const ch
  */
 int ui_layout_set_image_data(ui_layout_t *layout, const char *bind_key, const void *image);
 /*
- * 复制常态/黑夜与白天资源字符串；day_src 为空时复用 src。
+ * 在 UI 线程复制常态/黑夜与白天资源字符串；day_src 为空时复用 src。
+ * 与上次成功设置的资源相同时直接返回，不分配内存或触发重绘；主题由 apply_theme 更新。
  * 成功返回 0，资源解析、绑定或内存分配失败返回 -1，不会接管调用方字符串。
  */
 int ui_layout_set_image_sources(ui_layout_t *layout, const char *bind_key, const char *src,

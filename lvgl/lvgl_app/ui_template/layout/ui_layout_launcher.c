@@ -114,6 +114,34 @@ static void launcher_align_units(void)
     }
 }
 
+/** 视频节点只接收本区域触摸；释放坐标会在适配器内裁剪，避免滑出后持续按下。 */
+static void launcher_projection_touch(lv_event_t *event)
+{
+    lv_event_code_t code = lv_event_get_code(event);
+    if (code != LV_EVENT_PRESSED && code != LV_EVENT_PRESSING && code != LV_EVENT_RELEASED &&
+        code != LV_EVENT_PRESS_LOST) return;
+    lv_indev_t *input = lv_event_get_indev(event);
+    if (!input) return;
+    lv_point_t point;
+    lv_indev_get_point(input, &point);
+    (void)launcher_viewmodel_projection_touch(&s_viewmodel,
+        code == LV_EVENT_PRESSED || code == LV_EVENT_PRESSING, point.x, point.y);
+}
+
+static void launcher_projection_region(void)
+{
+    lv_obj_t *widget = launcher_widget("projection");
+    if (!widget) return;
+    lv_obj_update_layout(widget);
+    lv_area_t bounds;
+    lv_obj_get_coords(widget, &bounds);
+    const vs_projection_region_t region = {bounds.x1, bounds.y1, lv_area_get_width(&bounds),
+                                        lv_area_get_height(&bounds)};
+    (void)launcher_viewmodel_projection_region(&s_viewmodel, &region);
+    lv_obj_add_flag(widget, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(widget, launcher_projection_touch, LV_EVENT_ALL, NULL);
+}
+
 static void launcher_present(void)
 {
     bool radio = s_viewmodel.media == LAUNCHER_MEDIA_RADIO;
@@ -124,6 +152,15 @@ static void launcher_present(void)
     launcher_visible("navigation", !s_viewmodel.projection);
     launcher_visible("date", !s_viewmodel.projection);
     launcher_visible("projection", s_viewmodel.projection);
+    const vs_projection_snapshot_t *projection = &projection_model_get()->projection;
+    const vs_projection_state_t *state = &projection->state;
+    launcher_visible("projection_demo", s_viewmodel.projection &&
+                     projection->mode == VS_PROJECTION_DEMO);
+    const bool status_visible = s_viewmodel.projection_pending || state->phase == VS_PROJECTION_FAILED;
+    launcher_visible("projection_status", status_visible && !s_settings_active);
+    launcher_text("projection_status", state->phase == VS_PROJECTION_FAILED
+        ? "投屏连接失败，请检查手机授权后重试"
+        : state->phase == VS_PROJECTION_PREPARING ? "正在准备投屏…" : "正在连接投屏…");
     launcher_visible("media", !s_viewmodel.projection && !bt_settings);
     launcher_visible("bt_settings", !s_viewmodel.projection && bt_settings);
     if (speed != NULL)
@@ -461,10 +498,18 @@ static void launcher_set_settings_active(bool active)
         }
         s_settings_active = active;
     }
+    if (active) (void)launcher_viewmodel_projection_hide(&s_viewmodel);
     launcher_set_main_content_hidden(active);
     launcher_update_settings_button(active);
     s_media_dirty = true;
     launcher_present();
+}
+
+static void launcher_home_focus_changed(app_id_t app_id, bool focused, void *user_data)
+{
+    (void)app_id;
+    (void)user_data;
+    if (!focused) (void)launcher_viewmodel_projection_hide(&s_viewmodel);
 }
 
 static void launcher_settings_focus_changed(app_id_t app_id, bool focused, void *user_data)
@@ -556,6 +601,7 @@ static void launcher_actions_unregister(void)
         (void)ui_layout_page_action_unregister(LAUNCHER_LAYOUT_PAGE, s_launcher_actions[index]);
     }
     displayfocusmanager_unregister_focus_callback(APP_SETTINGS);
+    displayfocusmanager_unregister_focus_callback(APP_HOME);
     s_actions_registered = false;
 }
 
@@ -572,6 +618,7 @@ static int launcher_actions_register(void)
             return -1;
         }
     }
+    displayfocusmanager_register_focus_callback(APP_HOME, launcher_home_focus_changed, NULL);
     displayfocusmanager_register_focus_callback(APP_SETTINGS, launcher_settings_focus_changed,
                                                 NULL);
     return 0;
@@ -602,6 +649,7 @@ static lv_obj_t *launcher_module_open(void)
         launcher_actions_unregister();
         return NULL;
     }
+    launcher_projection_region();
     return root;
 }
 

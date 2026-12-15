@@ -1,4 +1,5 @@
 #include "carplayapp.h"
+#include "carplay_connection.h"
 #include "carplayapp_if.h"
 #include "carplayapp_ui.h"
 #include "carplaysetting_ui.h"
@@ -403,6 +404,7 @@ void CarplayCallback::onWirelessAvailableDeviceAdded(const std::string &deviceId
                                                      const std::string &name)
 {
     lv_log("%s(%s)", __func__, name.c_str());
+    carplay_connection_wake(deviceId.c_str());
     CpEvent event = {};
     event.type = CP_EVENT_AVAILABLE_DEVICE_ADDED;
     strncpy(event.device_id, deviceId.c_str(), CP_EVENT_DEVICE_ID_MAX_LEN - 1);
@@ -413,6 +415,7 @@ void CarplayCallback::onWirelessAvailableDeviceAdded(const std::string &deviceId
 void CarplayCallback::onEnableStateChanged(CarplayEnableState preState, CarplayEnableState newState)
 {
     lv_log("%s(%d)", __func__, (int)newState);
+    carplay_connection_wake(NULL);
     CpEvent event = {};
     event.type = CP_EVENT_ENABLE_STATE_CHANGED;
     event.value = (int)newState;
@@ -486,6 +489,10 @@ void AccessoryInfoCallback::onBluetoothScanModeChanged(AccessoryBluetoothScanMod
 
 void AccessoryInfoCallback::onAccessoryReady(int type, AccessoryStage stage, AccessoryStatus status)
 {
+    if (stage == ACCESSORY_STAGE_REGISTER &&
+        (type & (int)AccessoryFunctionType::FUNCTION_TYPE_BT_GAP))
+        carplay_connection_accessory_ready(status == ACCESSORY_OK);
+    carplay_connection_wake(NULL);
     const char *stageText = (stage == ACCESSORY_STAGE_ENABLE)     ? "ENABLE"
                             : (stage == ACCESSORY_STAGE_REGISTER) ? "REGISTER"
                                                                   : "UNKNOWN";

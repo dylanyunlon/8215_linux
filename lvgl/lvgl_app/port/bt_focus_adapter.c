@@ -15,7 +15,7 @@
 #include "displayfocusmanager.h"
 
 #ifdef LVGL_BUILD_CARPLAY
-#include "carplayapp_if.h"
+#include <projection/vs_projection.h>
 #endif
 
 #include <stdbool.h>
@@ -175,9 +175,10 @@ static void sync_call_audio_policies(const BtAppSnapshot *snapshot)
 static bool has_connected_carplay_call(void)
 {
 #ifdef LVGL_BUILD_CARPLAY
-    CarplayApp *carplay_app = carplayapp_get_instance();
-
-    return carplay_app != NULL && carplayapp_has_connected_call(carplay_app);
+    vs_projection_snapshot_t projection;
+    return vs_projection_get_snapshot(&projection) == 0 &&
+           projection.provider == VS_PROJECTION_CARPLAY &&
+           projection.mode == VS_PROJECTION_SDK && projection.state.call_active;
 #else
     return false;
 #endif

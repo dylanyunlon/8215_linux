@@ -4,6 +4,7 @@
 #include "../model/media_model.h"
 #include "../model/radio_model.h"
 #include "../model/settings_model.h"
+#include "../model/projection_model.h"
 #ifdef HCN_APP_HAVE_BT
 #include "../model/bluetooth_model.h"
 #endif
@@ -41,11 +42,13 @@ typedef struct {
     unsigned radio_subscription;
     unsigned settings_subscription;
     unsigned bluetooth_subscription;
+    unsigned projection_subscription;
     launcher_changed_cb_t changed;
     void *context;
     launcher_media_t media;
     bool projection;
     bool projection_connected;
+    bool projection_pending;
     bool scan_pending;
     bool power_seen;
     bool started;
@@ -68,6 +71,22 @@ void launcher_viewmodel_stop(launcher_viewmodel_t *vm);
 int launcher_viewmodel_select(launcher_viewmodel_t *vm, launcher_media_t media);
 /** 执行媒体/蓝牙语义命令，不涉及页面导航和控件。 */
 int launcher_viewmodel_command(launcher_viewmodel_t *vm, const char *command);
-/** 外部 SDK 接入投屏连接状态的入口；无 UI 引擎类型。 */
+/** UI 消费线程提交投屏矩形，vm 必须已启动；region 为调用期间借用指针，不保存。
+ *  坐标和尺寸单位为逻辑屏幕像素；x/y 非负，width/height 为正。
+ *  vm 无效、未启动或矩形非法返回 -EINVAL，其余结果由 VS 透传。
+ */
+int launcher_viewmodel_projection_region(launcher_viewmodel_t *vm,
+                                         const vs_projection_region_t *region);
+/** UI 消费线程转发投屏触摸，vm 必须已启动；pressed 表示按下，x/y 为逻辑屏幕像素。
+ *  vm 无效或未启动返回 -EINVAL，其余结果由 VS 透传，包括区域外按下的 -ERANGE。
+ *  释放允许在区域外，坐标转换与裁剪由后端处理。
+ */
+int launcher_viewmodel_projection_touch(launcher_viewmodel_t *vm, bool pressed, int x, int y);
+/** UI 消费线程隐藏投屏并取消未完成的连接意图，vm 必须已启动。
+ *  vm 无效或未启动返回 -EINVAL，其余结果由 VS 透传；0 仅表示请求成功。
+ *  不断开已建立会话，展示状态等待 Model 事件更新。
+ */
+int launcher_viewmodel_projection_hide(launcher_viewmodel_t *vm);
+/** 旧页面兼容入口；忽略 connected，仅从共享 Model 刷新展示，不接受伪造连接状态。 */
 void launcher_viewmodel_projection(launcher_viewmodel_t *vm, bool connected);
 #endif

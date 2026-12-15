@@ -25,6 +25,13 @@ project(hcn_application C CXX)
 
 # 模块本地配置（HCN_APP_CFG_*）：唯一真相源；改后须 dirclean 重配
 include(${CMAKE_CURRENT_SOURCE_DIR}/hcn_app_config.cmake)
+if(NOT HCN_APP_CFG_PROJECTION_PROVIDER MATCHES "^(easyconn|carplay|zhijian)$" OR
+   NOT HCN_APP_CFG_PROJECTION_MODE MATCHES "^(demo|sdk)$")
+    message(FATAL_ERROR "Invalid projection provider or mode in hcn_app_config.cmake")
+endif()
+add_compile_definitions(
+    HCN_PROJECTION_DEFAULT_PROVIDER="${HCN_APP_CFG_PROJECTION_PROVIDER}"
+    HCN_PROJECTION_DEFAULT_MODE="${HCN_APP_CFG_PROJECTION_MODE}")
 
 # HCN_APP_MODE 是字符串，不能用 option()：option 只按 BOOL 解释，
 # 会把 "full" 归一化成 OFF。这里强制从唯一真相源同步，避免 CMakeCache 残留。
@@ -38,7 +45,7 @@ set(HCN_APP_MUSIC_USE_SDK "${HCN_APP_CFG_MUSIC_USE_SDK}" CACHE BOOL "Music SDK b
 
 option(HCN_APP_BT "Enable bluetooth adapter (adapters/bt + ui_Bluetooth + focus bridge)" "${HCN_APP_CFG_BT}")
 option(HCN_APP_BT_USE_SDK "Bluetooth adapter vendor SDK backend (else pure C stub)" "${HCN_APP_CFG_BT_USE_SDK}")
-option(HCN_APP_CARPLAY "Enable CarPlay composite adapter (needs carlink libs in image)" "${HCN_APP_CFG_CARPLAY}")
+set(HCN_APP_CARPLAY "${HCN_APP_CFG_CARPLAY}" CACHE BOOL "Enable CarPlay composite adapter" FORCE)
 option(HCN_APP_BUNDLE_SDK_LIBS "Install matching vendor runtime libraries under lib/hcn_application" ON)
 
 set(HCN_APPLICATION_SDK_LIB_DIR "" CACHE PATH
@@ -273,7 +280,9 @@ if(HCN_APP_BT AND HCN_APP_BT_USE_SDK)
 endif()
 if(HCN_APP_CARPLAY)
     list(APPEND _hcn_private_runtime_libs
-        libaccessoryinfo.so)
+        libaccessoryinfo.so
+        libwificlient.so
+        libwificommon.so)
 endif()
 
 if(HCN_APP_BUNDLE_SDK_LIBS)

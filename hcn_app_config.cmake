@@ -32,10 +32,17 @@ set(HCN_APP_CFG_BT_USE_SDK ON)
 # ON : 编入 CarPlay（mk 自动给包加 carplay 依赖，把 carlink CarPlay 组件
 #      拉入镜像 —— nor-64 空间敏感，按需开启）
 # OFF: 全部剔除
-set(HCN_APP_CFG_CARPLAY ON)
+set(HCN_APP_CFG_CARPLAY OFF)
 
 set(HCN_APP_CFG_MUSIC ON)
 set(HCN_APP_CFG_MUSIC_USE_SDK ON)
+
+# ---- 投屏默认方案与工作方式；运行时可由同名去 CFG 环境变量覆盖 ----
+# PROVIDER: easyconn / carplay / zhijian
+# MODE: demo（效果图演示）/ sdk（真实 SDK，缺实现返回不支持）
+# 当前无 MFi 芯片，保留 CarPlay 代码与构建开关，默认不进入其连接流程。
+set(HCN_APP_CFG_PROJECTION_PROVIDER easyconn)
+set(HCN_APP_CFG_PROJECTION_MODE demo)
 
 # ---- UI 变体：auto / template / fallback ----
 # auto     : 模板资源存在则启动模板 UI，否则回退当前 UI

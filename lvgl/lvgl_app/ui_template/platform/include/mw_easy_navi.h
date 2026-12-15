@@ -238,7 +238,7 @@ typedef struct {
 } rt_easy_navi_msg;
 
 int mw_easy_navi_init(void);
-const char *get_easy_navi_bt_name();
+const char *get_easy_navi_bt_name(void);
 
 #endif
 

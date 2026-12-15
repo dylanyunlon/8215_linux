@@ -22,6 +22,7 @@ set(HCN_APP_CARLINK_INTERFACES "${PROJECT_SOURCE_DIR}/../../../../../../source/p
 # 蓝牙 SDK 头（carplay 配对设备枚举依赖 bluetoothapi.h 族）
 set(HCN_APP_BT_SDK_INC "${PROJECT_SOURCE_DIR}/../../../../../../source/packages/connectivity/bluetooth/include" CACHE PATH
     "bluetooth SDK include dir, injected by hcn-application.mk for buildroot builds")
+set(HCN_APP_WIFI_INC "${HCN_APP_CARLINK_INTERFACES}/../../wifi/public/include" CACHE PATH "Wi-Fi SDK public headers")
 # audiopolicy 头（policyEvent.h 上游定义）
 set(HCN_APP_AUDIO_POLICY_INC "${PROJECT_SOURCE_DIR}/../../../../../../source/packages/audio/audiopolicy/include" CACHE PATH
     "audiopolicy include dir, injected by hcn-application.mk for buildroot builds")
@@ -30,6 +31,7 @@ set(HCN_APP_FRAMEWORKS_INC "${PROJECT_SOURCE_DIR}/../../lvgl/lvgl_app/frameworks
     "hcn lvgl_app frameworks include dir (inside SITE, relative works in both trees)")
 
 SET(SOURCES
+    carplay/carplay_connection.cpp
     carplay/carplayapp.cpp
     carplay/carplayapp_if.cpp
     carplay/cp_event_queue.cpp
@@ -40,17 +42,27 @@ add_library(${PROJECT_NAME} STATIC ${SOURCES})
 
 target_include_directories(${PROJECT_NAME} PRIVATE
     include
+    ${HCN_APPLICATION_LVGL_INC}
+    ${HCN_APPLICATION_LVGL_INC}/..
     ${HCN_APP_CARLINK_INTERFACES}/carplay
     ${HCN_APP_CARLINK_INTERFACES}/accessory
     ${HCN_APP_CARLINK_INTERFACES}/../utils/include
     ${HCN_APP_BT_SDK_INC}
     ${HCN_APP_FRAMEWORKS_INC}
     ${HCN_APP_AUDIO_POLICY_INC}
+    ${HCN_APP_WIFI_INC}
+    ${HCN_APPLICATION_VS_INC}
+    ${HCN_APPLICATION_VS_INC}/..
     )
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+    LV_CONF_INCLUDE_SIMPLE
+    LV_FONT_SOURCE_HAN_SANS_SC_16_CJK=1)
 
 # carlink 系库 + surface + 音频策略（需 CarPlay 组件入图，HCN_APP_CARPLAY
 # 默认 OFF 的原因：nor-64 DA 基线无 carlink）
 target_link_libraries(${PROJECT_NAME} PUBLIC
+    wificlient
     carplayclient
     accessoryinfo
     surface_atc

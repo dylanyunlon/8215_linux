@@ -5,6 +5,8 @@
 #include "mw_easy_navi.h"
 #include <errno.h>
 #include <string.h>
+#include <stdlib.h>
+#include <stdio.h>
 /** 平台借用字符串在此复制；VS 与页面不持有 SDK/兼容层内部指针。 */
 static int copy_text(char *out, size_t capacity, const char *value)
 {
@@ -35,7 +37,13 @@ static int navigation_get(vs_navigation_t *out)
 }
 static int navigation_name(char *out, size_t capacity)
 {
+#if MW_EASY_NAVI_ENABLE
     return copy_text(out, capacity, get_easy_navi_bt_name());
+#else
+    (void)out;
+    (void)capacity;
+    return -ENOTSUP;
+#endif
 }
 extern const char *get_carlink_url(void);
 static int mirror_url(char *out, size_t capacity)
@@ -44,15 +52,10 @@ static int mirror_url(char *out, size_t capacity)
 }
 #ifdef LVGL_BUILD_CARPLAY
 #include "carplayapp_if.h"
+#include "carplay_connection.h"
 static int carplay_snapshot(vs_carplay_snapshot_t *out)
 {
-    CarplayApp *app = carplayapp_get_instance();
-    if (!app)
-        return -EAGAIN;
-    out->connected = carplayapp_is_connected(app);
-    out->display_allowed = !carplayapp_is_show_limit(app);
-    out->call_active = carplayapp_has_connected_call(app);
-    return 0;
+    return carplay_connection_snapshot(out);
 }
 static int carplay_request(void)
 {
@@ -222,16 +225,56 @@ static const vs_bt_backend_t bluetooth_backend = {
     .name_display_copy = bt_copy_utf8_display_prefix,
 };
 #endif
+#ifndef HCN_PROJECTION_DEFAULT_PROVIDER
+#define HCN_PROJECTION_DEFAULT_PROVIDER "easyconn"
+#endif
+#ifndef HCN_PROJECTION_DEFAULT_MODE
+#define HCN_PROJECTION_DEFAULT_MODE "demo"
+#endif
+
+/** 配置只在服务装配时读取，未知名称报错，避免误接另一套 SDK。 */
+static int configure_projection(void)
+{
+    const char *provider = getenv("HCN_PROJECTION_PROVIDER");
+    const char *mode = getenv("HCN_PROJECTION_MODE");
+    if (!provider || !*provider)
+        provider = HCN_PROJECTION_DEFAULT_PROVIDER;
+    if (!mode || !*mode)
+        mode = HCN_PROJECTION_DEFAULT_MODE;
+    const char *names[] = {"easyconn", "carplay", "zhijian"};
+    unsigned index;
+    for (index = 0; index < VS_PROJECTION_PROVIDER_COUNT; ++index) {
+        if (strcmp(provider, names[index]) == 0)
+            break;
+    }
+    if (index == VS_PROJECTION_PROVIDER_COUNT ||
+        (strcmp(mode, "demo") != 0 && strcmp(mode, "sdk") != 0)) {
+        fprintf(stderr, "[projection] invalid provider=%s mode=%s\n", provider, mode);
+        return -EINVAL;
+    }
+    int result = vs_projection_configure((vs_projection_provider_t)index,
+        strcmp(mode, "demo") == 0 ? VS_PROJECTION_DEMO : VS_PROJECTION_SDK);
+    fprintf(stderr, "[projection] provider=%s mode=%s result=%d\n", provider, mode, result);
+    return result;
+}
+
 int hcn_connection_services_init(void)
 {
+    int result = configure_projection();
+    if (result != 0)
+        return result;
     const vs_navigation_backend_t navigation = {navigation_get, navigation_name};
-    int result = vs_navigation_backend_register(&navigation);
+    result = vs_navigation_backend_register(&navigation);
     if (result)
         return result;
     const vs_projection_backend_t projection = {
 #ifdef LVGL_BUILD_CARPLAY
         .carplay_snapshot = carplay_snapshot,
         .carplay_request_ui = carplay_request,
+        .carplay_connect = carplay_connection_start,
+        .carplay_set_region = carplay_connection_region,
+        .carplay_set_visible = carplay_connection_visible,
+        .carplay_touch = carplay_connection_touch,
 #endif
         .mirror_url = mirror_url,
     };
@@ -254,6 +297,9 @@ int hcn_connection_services_init(void)
 }
 void hcn_connection_services_deinit(void)
 {
+#ifdef LVGL_BUILD_CARPLAY
+    carplay_connection_shutdown();
+#endif
     vs_bt_deinit();
     vs_projection_deinit();
     vs_navigation_deinit();

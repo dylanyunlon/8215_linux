@@ -901,6 +901,10 @@ int ui_layout_set_image_sources(ui_layout_t *layout, const char *bind_key, const
     index = (uint16_t)(found - layout->nodes);
     if (layout->widgets[index] == NULL || !lv_obj_is_valid(layout->widgets[index]))
         return -1;
+    /* 只跳过已成功设置的相同配置；主题切换和动态图片由各自入口刷新。 */
+    if (layout->image_sources[index] != NULL && strcmp(found->src, src) == 0 &&
+        strcmp(found->themes[UI_LAYOUT_THEME_DAY].src, day_src) == 0)
+        return 0;
     source_size = strlen(src) + 1u;
     day_size = strlen(day_src) + 1u;
     if (source_size > SIZE_MAX - day_size)

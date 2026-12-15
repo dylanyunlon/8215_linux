@@ -1,4 +1,5 @@
 #include "carplayapp_if.h"
+#include "carplay_connection.h"
 #include <events/vs_events.h>
 #include "carplayapp.h"
 #include "carplaysetting_ui.h"
@@ -142,6 +143,7 @@ void carplayapp_destroy(CarplayApp *app)
 {
     if (app == NULL)
         return;
+    carplay_connection_shutdown();
 
     if (app->carplay_client != NULL) {
         vendor::autochips::carplay::service::releaseCarplayClient();
@@ -534,6 +536,7 @@ void carplayapp_release_surface(CarplayApp *app)
 
 static void handle_cp_event(CarplayApp *app, CpEvent *event)
 {
+    if (carplay_connection_event(app, event)) return;
     switch (event->type) {
     case CP_EVENT_DEVICE_BOND_STATE_CHANGED:
         if (event->value == (int)CarplayBondState::BOND_BONDED) {
