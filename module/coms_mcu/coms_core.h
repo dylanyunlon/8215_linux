@@ -5,10 +5,11 @@
  * @file coms_core.h
  * @brief MCU 通信框架 -- 协议常量 + 帧编解码 + 静态池（内部头）
  *
- * 协议对齐《恒晨两轮车仪表soc与mcu通信协议》：
- *   帧: $$头(0x24) | ?[2],[3]=0x00,0x01 | cmd(4-5 大端) | len(6-7) |
- *       data(8..) | CRC(XOR BCC) | #尾(0x23)
- *   MIN_LEN=10, 总长=len+MIN_LEN。CRC 对 [0, len+MIN_LEN-3] 逐字节 XOR。
+ * 帧: 0x8E | MsgID(2) | Flags(1) | Seq(2) | Len(2) |
+ *     Timestamp(4) | Payload(N) | CheckSum(1) | 0x8E
+ * 多字节字段均为大端；Len=4+N，未转义总长=Len+10=N+14。
+ * CheckSum 对 MsgID 至 Payload（不含帧头尾）逐字节 XOR。
+ * 计算校验后，除头尾外0x8E转为0x8D 0x01，0x8D转为0x8D 0x02。
  */
 #ifdef __cplusplus
 extern "C" {
@@ -22,73 +23,72 @@ extern "C" {
 #if MW_MCU_COM_ENABLE
 
 /* ---- 帧布局 ---- */
-#define COMS_HEAD_1          0x24
-#define COMS_HEAD_2          0x24
-/* SPI 多帧标志: 第 2 帧头 bit7=1(0xA4)=还有数据, 0(0x24)=最后一包 */
-#define COMS_HEAD_2_MORE     0xA4
-#define COMS_TAIL            0x23
-#define COMS_CMD_L_ADDR      4
-#define COMS_CMD_H_ADDR      5
-#define COMS_LEN_L_ADDR      6
-#define COMS_LEN_H_ADDR      7
-#define COMS_DATA_START      8
+#define COMS_HEAD            0x8E
+#define COMS_TAIL            0x8E
+#define COMS_ESCAPE          0x8D
+#define COMS_WIRE_MAX_LEN    (2 * (MW_MCU_COM_MSG_MAX_LEN - 2) + 2)
+#define COMS_CMD_H_ADDR      1
+#define COMS_CMD_L_ADDR      2
+#define COMS_FLAGS_ADDR      3
+#define COMS_SEQ_H_ADDR      4
+#define COMS_SEQ_L_ADDR      5
+#define COMS_LEN_H_ADDR      6
+#define COMS_LEN_L_ADDR      7
+#define COMS_TIMESTAMP_ADDR  8
+#define COMS_TIMESTAMP_LEN   4
+#define COMS_DATA_START      12
+#define COMS_HEADER_LEN      8
+#define COMS_FRAME_OVERHEAD  10
+#define COMS_MAX_PAYLOAD     (MW_MCU_COM_MSG_MAX_LEN - MW_MCU_COM_MSG_MIN_LEN)
 
-/* ---- 命令分区 ---- */
-#define COMS_NORMAL_START_CMD  0x0000
-#define COMS_NORMAL_END_CMD    0x0400
-#define COMS_TIMING_START_CMD  0x0401
-#define COMS_TIMING_END_CMD    0x0800
-#define COMS_UPDATE_START_CMD  0x1001
-#define COMS_UPDATE_END_CMD    0x1400
-#define COMS_SOC_REQ_START_CMD 0x8000
-#define COMS_SOC_REQ_END_CMD   0x8400
+static inline uint16_t coms_frame_body_len(const uint8_t* buf) {
+    return (uint16_t)((uint16_t)buf[COMS_LEN_H_ADDR] << 8 |
+                      buf[COMS_LEN_L_ADDR]);
+}
 
-/* ---- 常见命令 ---- */
-#define COMS_CMD_SHAKE_HANDS        0x8000
-#define COMS_CMD_ACK_SHAKE_HANDS    0x0001
-#define COMS_CMD_ACC_STATE          0x0002
-#define COMS_CMD_REQ_VER            0x8004
-#define COMS_CMD_VER_INFO           0x0006
-#define COMS_CMD_ODO_INFO           0x0008
-#define COMS_CMD_TRIP_INFO          0x0009
-#define COMS_CMD_SET_TIME           0x8001
-#define COMS_CMD_SET_ODO            0x9002
-#define COMS_CMD_REQ_ODO            0x9003
-#define COMS_CMD_SET_TRIP_A         0x9004
-#define COMS_CMD_SET_TRIP_B         0x9005
-#define COMS_CMD_REQ_TRIP           0x9006
-#define COMS_CMD_CLR_SUB_MILEAGE    0x8007
-#define COMS_CMD_CLR_EEPROM         0x8008
-#define COMS_CMD_CHECKSELF          0x8005
-#define COMS_CMD_SHUTDOWN           0x8003
-#define COMS_CMD_CTRL_SYSTEM_MODE   0x8006
+/* ---- 云通达协议 MsgID（Payload 布局需按各消息定义单独适配）---- */
+#define COMS_CMD_SHAKE_HANDS       0x0001 /* MCU->SoC: 空Payload握手请求 */
+#define COMS_CMD_HEARTBEAT         0x0002 /* MCU->SoC: 在线后每2s发送空Payload心跳 */
+#define COMS_CMD_ACK_SHAKE_HANDS   0x8001 /* SoC->MCU: 握手应答，原MsgID/Seq及Result */
+#define COMS_CMD_BATTERY_INFO      0x0012 /* MCU->SoC: SOC、SOH、母线/设备电压、温度 */
+#define COMS_CMD_NETWORK_INFO      0x0013 /* MCU->SoC: 4G信号、注册状态、LinkState */
+#define COMS_CMD_NFC_EVENT         0x0014 /* MCU->SoC: NFC刷卡事件 */
+#define COMS_CMD_GPS_INFO          0x0015 /* MCU->SoC: GPS定位数据 */
+#define COMS_CMD_EEPROM_RESPONSE   0x0016 /* MCU->SoC: EEPROM操作响应 */
+#define COMS_CMD_VER_INFO          0x0017 /* MCU->SoC: 模块信息查询响应，含版本/ICCID/IMEI */
+#define COMS_CMD_IMU_INFO          0x0018 /* MCU->SoC: IMU数据上传 */
+#define COMS_CMD_TIME_STABLE       0x0019 /* MCU->SoC: 系统时间稳定通知 */
+#define COMS_CMD_CAN_STATUS        0x001A /* MCU->SoC: CAN简化状态上传 */
+#define COMS_CMD_FAST_VEHICLE_DATA 0x0110 /* MCU->SoC: 快速车辆数据(CAN快速显示数据) */
+#define COMS_CMD_VEHICLE_EVENT     0x0111 /* MCU->SoC: 车辆事件(车辆状态和故障事件)与控制结果 */
+#define COMS_CMD_KEY_EVENT         0x0112 /* MCU->SoC: K1～K5 按键事件 */
+#define COMS_CMD_RADAR_DATA        0x0113 /* MCU->SoC: 前/后向雷达数据，周期上报 */
+#define COMS_CMD_GENERAL_ACK       0x8000 /* 双向: 通用应答，携带原MsgID/Seq及Result */
+#define COMS_CMD_SHUTDOWN          0x8009 /* SoC->MCU: 远程开关机，替代旧关机命令 */
+#define COMS_CMD_SECURITY_CTRL     0x800A /* SoC->MCU: 设防、解防、寻车 */
+#define COMS_CMD_EEPROM_CONFIG     0x800B /* SoC->MCU: EEPROM用户配置读写 */
+#define COMS_CMD_REQ_VER           0x800C /* SoC->MCU: 模块版本、ICCID、IMEI查询 */
+#define COMS_CMD_VEHICLE_CTRL      0x800D /* SoC->MCU: 档位、大灯控制 */
+#define COMS_CMD_CAN_DATA_WRITE    0x800E /* SoC->MCU: 下发仪表数据项至 CAN */
+#define COMS_CMD_REQ_CAN_STATUS    0x801A /* SoC->MCU: CAN状态查询请求 */
 
-/* ---- SoC->MCU 扩展下发命令(实现见 coms_send.c) ---- */
-#define COMS_CMD_SET_GEAR           0x9007 /* u8 档位(按键调节后通知控制器) */
-#define COMS_CMD_SET_DRIVE_MODE     0x9008 /* u8 骑行模式 0:normal 1:eco 2:sport */
-#define COMS_CMD_LIGHT_CTRL         0x9009 /* u8 灯 id + u8 开关(自动大灯/远近光/位置灯) */
-#define COMS_CMD_FIND_VEHICLE       0x900A /* 无参: 寻车触发(闪灯鸣笛 10s, MCU 执行) */
-#define COMS_CMD_PASSWORD_RESULT    0x900B /* u8 密码验证结果 1:ok 0:fail(密码上电) */
+/* EEPROM Key的长度/取值约束，发送与响应解析共用。 */
+static inline int coms_eeprom_value_length(uint8_t key) {
+    switch (key) {
+        case 0x01: case 0x02: case 0x04: return 1;
+        case 0x03: return 2;
+        default: return -1;
+    }
+}
 
-/* ---- MCU->SoC 状态上报命令(发布映射见 coms_parse.c) ---- */
-#define COMS_CMD_RPT_LIGHTS      0x0200 /* u16 BE 灯组位图(见 RPT_LIGHT_BIT_*) */
-#define COMS_CMD_RPT_SPEED       0x0201 /* u16 BE 车速 km/h */
-#define COMS_CMD_RPT_RPM         0x0202 /* u16 BE 电机转速 rpm */
-#define COMS_CMD_RPT_SOC         0x0203 /* u8 电量 0-100% */
-#define COMS_CMD_RPT_TEMP        0x0204 /* u8 电池℃ + u8 控制器℃ */
-#define COMS_CMD_RPT_GEAR        0x0205 /* u8 档位 */
-#define COMS_CMD_RPT_DRIVE_MODE  0x0206 /* u8 骑行模式 0:normal 1:eco 2:sport */
-#define COMS_CMD_RPT_NET_SIGNAL  0x0207 /* u8 4G 格 0-4 + u8 GPS 格 0-3 */
-#define COMS_CMD_RPT_BATT_LOW    0x0208 /* u8 低电量提醒 0/1 */
-#define COMS_CMD_RPT_CHARGE      0x0209 /* u8 充电器连接 + u8 充电中 */
-#define COMS_CMD_RPT_ARM         0x020A /* u8 设防状态 + u8 Ready */
-#define COMS_CMD_RPT_FAULT       0x020B /* u8 级别 + u16 BE 故障码 */
-#define COMS_CMD_RPT_RADAR       0x020C /* u16 BE 位图 bit0 FCW/1 BSD/2 LCA/3 RCW */
-#define COMS_CMD_RPT_MOTION      0x020D /* u8 异动报警 0/1 */
-#define COMS_CMD_RPT_HELMET      0x020E /* u8 头盔1 + u8 头盔2 */
-#define COMS_CMD_RPT_DVR         0x020F /* u8 录像状态 0/1 */
-#define COMS_CMD_RPT_HEART       0x0210 /* u16 BE 心率 bpm(预留) */
-#define COMS_CMD_RPT_TPMS        0x0211 /* u8 位 + u16 BE 压力 kPa + u8 温度℃ */
+static inline bool coms_eeprom_value_valid(uint8_t key, uint16_t value) {
+    switch (key) {
+        case 0x01: return value <= 255;
+        case 0x02: case 0x04: return value <= 1;
+        case 0x03: return true;
+        default: return false;
+    }
+}
 
 /* ---- 消息（静态池实体）---- */
 typedef struct {
@@ -100,10 +100,20 @@ coms_mcu_msg_t* coms_pool_alloc(void);
 void coms_pool_free(coms_mcu_msg_t* msg);
 
 /* ---- 帧编解码 ---- */
-uint8_t coms_calc_crc(const uint8_t* buf);                 /* 对 [.. len+7] XOR */
+/* 以下编解码接口操作未转义帧（内部仍保留头尾，便于业务偏移统一）。 */
+uint8_t coms_calc_crc(const uint8_t* buf); /* MsgID 至 Payload XOR */
+/* buf 容量须 >= datalen+14；datalen 仅为 Payload 长度。 */
+int coms_frame_encode_ex(uint8_t* buf, uint16_t cmd, uint8_t flags,
+                         uint16_t seq, uint32_t timestamp,
+                         uint16_t datalen, const uint8_t* data);
+/* Flags=0，自动分配 Seq 并获取 UTC；返回总长=datalen+14。 */
 int coms_frame_encode(uint8_t* buf, uint16_t cmd, uint16_t datalen,
-                      const uint8_t* data);                 /* 返回总长 = datalen+MIN_LEN */
-int coms_frame_check(const uint8_t* buf, int total_len);    /* 0=合法 */
+                      const uint8_t* data);
+int coms_frame_check(const uint8_t* buf, int total_len); /* 0=合法 */
+/* 不支持源/目标重叠；返回实际长度，容量不足/转义非法/校验失败返回-1。
+ * escape 输入为已计算校验的原始帧；unescape 输出为校验通过的原始帧。 */
+int coms_frame_escape(const uint8_t* raw, int len, uint8_t* wire, int cap);
+int coms_frame_unescape(const uint8_t* wire, int len, uint8_t* raw, int cap);
 
 /* ---- 发送入口（组帧并入 tx 队列）---- */
 int coms_send_frame(uint16_t cmd, uint16_t datalen, const uint8_t* data);
@@ -111,8 +121,11 @@ int coms_send_frame(uint16_t cmd, uint16_t datalen, const uint8_t* data);
 /* ---- 当前传输句柄（解析/自检用）---- */
 coms_transport_t* coms_transport_get(void);
 
-/* ---- 握手通知（解析线程 ACK 后调用，停止心跳重试）---- */
+/* ---- 握手状态更新（握手应答入队后调用）---- */
 void coms_handshake_success(void);
+#if MW_MCU_COM_TRANSPORT == 0
+void coms_heartbeat_success(void);
+#endif
 
 /* ---- 解析分发（coms_parse.c 实现）---- */
 void coms_parse_dispatch(const uint8_t* buf, uint16_t cmd, uint16_t datalen);

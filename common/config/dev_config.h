@@ -177,17 +177,17 @@ extern "C" {
 #endif
 
 /* ---------- MCU 通信(module/coms_mcu) ----------
- * 定位: 恒晨 $$ 帧/BCC 协议通信框架(业务命令具体化)。两宏定全局:
+ * 定位: 0x8E 帧/XOR 校验/0x8D 转义通信框架。两宏定全局:
  * MW_MCU_COM_ENABLE    : 总开关 1=启用(编译进库, mw_init 拉起线程)
  * MW_MCU_COM_TRANSPORT : 传输选择 0=UART 1=SPI(编译期确定, 参数组随之关联)
- *   UART: 从机主动流式上报, rx 线程滑窗组帧(对齐《恒晨两轮车仪表soc与mcu
- *         通信协议》), 周期握手心跳; 生效参数组 MW_MCU_COM_UART_*。
+ *   UART: 从机主动流式上报，按0x8E分帧、反转义后检查Len/CheckSum；
+ *         MCU握手0x0001，在线后每2s发心跳0x0002；生效参数组 MW_MCU_COM_UART_*。
  *   SPI : 板=主机/MCU=从机(GD32L235RBT6, MODE0)。从机拉低门铃 GPIO(低有效)
  *         -> 主机发通用请求帧(cmd 0x4000) -> 从机单次最多上报 4 帧,
- *         每帧 payload 最大 1024B; 帧头第 2 字节 0x24 的 bit7:
- *         1(0xA4)=还有数据, 0(0x24)=最后一包。无自主心跳, 首个有效帧判活;
- *         生效参数组 MW_MCU_COM_SPI_*。设备节点、门铃 GPIO 和时钟
- *         按实际板级配置。
+ *         每帧 payload 1024B 时未转义总长 1038B；无旧帧头 bit7 续包标志，
+ *         无帧或读失败时结束本轮。无自主心跳, 首个有效帧判活;
+ *         生效参数组 MW_MCU_COM_SPI_*。设备节点/门铃 GPIO/时钟为占位值,
+ *         调试板阶段校对。
  * 缓冲容量: 静态消息池/队列(两种传输共用同一组)。
  */
 #ifndef MW_MCU_COM_ENABLE
@@ -197,7 +197,7 @@ extern "C" {
 #define MW_MCU_COM_TRANSPORT 0
 #endif
 #ifndef MW_MCU_COM_UART_DEV
-#define MW_MCU_COM_UART_DEV "/dev/ttyMT1" /* 调试期改用串口2(开发板已引出); 打板后改回真 MCU 口 */
+#define MW_MCU_COM_UART_DEV "/dev/ttyMT4"
 #endif
 #ifndef MW_MCU_COM_UART_BAUD
 #define MW_MCU_COM_UART_BAUD 115200
@@ -248,16 +248,10 @@ extern "C" {
 #define MW_MCU_COM_RX_QUEUE_LEN 32
 #endif
 #ifndef MW_MCU_COM_MSG_MAX_LEN
-#define MW_MCU_COM_MSG_MAX_LEN 1040 /* SPI: payload<=1024, 帧总长<=1034, 留余量 */
+#define MW_MCU_COM_MSG_MAX_LEN 1040 /* payload=1024 时帧总长=1038, 留余量 */
 #endif
 #ifndef MW_MCU_COM_MSG_MIN_LEN
-#define MW_MCU_COM_MSG_MIN_LEN 10
-#endif
-#ifndef MW_MCU_COM_HB_PERIOD_MS
-#define MW_MCU_COM_HB_PERIOD_MS 100000
-#endif
-#ifndef MW_MCU_COM_HB_MAX_RETRY
-#define MW_MCU_COM_HB_MAX_RETRY 5
+#define MW_MCU_COM_MSG_MIN_LEN 14
 #endif
 
 /* ---------- ARM2 核间通信(module/dualarm) ----------

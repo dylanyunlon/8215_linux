@@ -27,6 +27,7 @@
 #endif
 #if MW_MCU_COM_ENABLE
 #include "coms_mcu.h"
+#include "uart_key.h"
 #endif
 #if MW_ARM2_COM_ENABLE
 #include "dualarm.h"
@@ -84,6 +85,10 @@ int mw_init(void) {
     }
 #endif
 #if MW_MCU_COM_ENABLE
+    /* 先准备按键异步消费端，避免接收 MCU 消息后仍未初始化。 */
+    if (key_input_init() != 0) {
+        mw_log_error("key_input_init failed!\n");
+    }
     if (coms_mcu_init() != 0) {
         mw_log_error("coms_mcu_init failed!");
     }

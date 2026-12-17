@@ -100,6 +100,7 @@ SRCS := \
     module/vehicle_param/vehicle_param.c \
     module/dev_state/dev_state.c \
     module/key_module/adc_key.c \
+    module/key_module/uart_key.c \
     module/key_module/key_common.c \
     module/io_module/gpio_light.c \
     module/backlight/usr_backlight.c \
