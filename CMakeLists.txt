@@ -32,6 +32,7 @@ if(VS_CORE_TESTS_ONLY)
   target_link_libraries(vs_settings_contract_test PRIVATE Threads::Threads)
   add_test(NAME vs_settings_contract COMMAND vs_settings_contract_test)
   add_executable(vs_facade_host_test events/vs_events.c vehicle_services.c signal/vs_signal.c time/vs_datetime.c
+      vehicle_event/vs_vehicle_event.c vehicle_control/vs_vehicle_control.c
       settings/vs_settings.c tests/mock_mw/mock_mw.c tests/facade_host_test.c)
   target_include_directories(vs_facade_host_test PRIVATE tests/mock_mw)
   target_compile_features(vs_facade_host_test PRIVATE c_std_11)
@@ -75,6 +76,8 @@ add_library(vehicle_services STATIC
     vehicle_services.c
     events/vs_events.c
     signal/vs_signal.c
+    vehicle_event/vs_vehicle_event.c
+    vehicle_control/vs_vehicle_control.c
     settings/vs_settings.c
     time/vs_datetime.c
     media/vs_media.c

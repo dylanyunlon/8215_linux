@@ -19,6 +19,7 @@ SRCS    := events/vs_events.c vehicle_services.c tests/vehicle_services_mock.c s
 SRCS += audio/audiofocusmanager.c audio/audiomanager.c audio/pcm_policy.c
 SRCS += radio/vs_radio.c dvr/vs_dvr.c dvr/vs_dvr_events.c media/vs_media.c
 SRCS += bluetooth/vs_bt.c navigation/vs_navigation.c projection/vs_projection.c
+SRCS += vehicle_event/vs_vehicle_event.c vehicle_control/vs_vehicle_control.c
 OBJDIR  := build
 OBJS    := $(patsubst %.c,$(OBJDIR)/%.o,$(SRCS))
 DEPS    := $(OBJS:.o=.d)

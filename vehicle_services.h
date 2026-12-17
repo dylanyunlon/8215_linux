@@ -22,6 +22,8 @@
  */
 
 #include "signal/vs_signal.h"
+#include "vehicle_event/vs_vehicle_event.h"
+#include "vehicle_control/vs_vehicle_control.h"
 #include "settings/vs_settings.h"
 #include "radio/vs_radio.h"
 #include "dvr/vs_dvr.h"

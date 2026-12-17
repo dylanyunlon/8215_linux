@@ -16,6 +16,7 @@
 #include "vehicle_services.h"
 #include "events/vs_events.h"
 #include "signal/vs_signal_internal.h"
+#include "vehicle_event/vs_vehicle_event_internal.h"
 #include "settings/vs_settings_internal.h"
 #include "time/vs_datetime_internal.h"
 #include "tests/vehicle_services_mock.h"
@@ -124,7 +125,13 @@ int vs_init(void)
     if (s_services_started) {
         return 0;
     }
+    /* 在启动 MW parse 线程前接管事件入口；已有 vs_boot 的调用者不补放历史。 */
+    int event_status = vs_vehicle_event_runtime_start();
+    if (event_status != 0 && event_status != -ENOTSUP) {
+        return -1;
+    }
     if (vs_boot() != 0) {
+        vs_vehicle_event_runtime_stop();
         return -1;
     }
 #if MW_BL_PWM_ENABLE
@@ -152,6 +159,7 @@ void vs_deinit(void)
     backlight_set_change_callback(NULL, NULL);
 #endif
     s_services_started = false;
+    vs_vehicle_event_runtime_stop();
     vs_mock_stop();
     vs_signal_runtime_stop();
     vs_settings_events_reset();

@@ -8,6 +8,8 @@ VS 是 application 与中间件之间的服务边界，与 application、middlew
 vehicle_services.c/.h   系统引导、设备后端、聚合公共入口
 events/                 条件变量唤醒、合并任务与一次性到期调度
 signal/                 信号字典、后端映射、读取及多订阅派发
+vehicle_event/          MCU 执行结果/充电器故障 FIFO、多订阅及溢出统计
+vehicle_control/        MCU 业务下发命令、参数校验及类型转换
 settings/               持久化设置键、范围检查、错误分类及成功写入通知
 time/                   共享分钟时钟源及消费线程通知
 audio/                  音频公共契约、焦点、音源路由与 PCM 策略
@@ -31,6 +33,8 @@ tests/                  公共核心、真实门面 + mock MW 和音频测试
 | 能力查询 | `vs_has_capability`，表示编译支持，不表示硬件在线 |
 | 信号 | `vs_signal_read`、`vs_signal_get`、`vs_signal_descriptor` |
 | 多订阅 | `vs_signal_subscribe`、`vs_signal_unsubscribe`、`vs_signal_dispatch` |
+| 车辆事件 | `vs_vehicle_event_subscribe/unsubscribe/get_stats`，UI 线程 FIFO 通知 |
+| 车辆控制 | `vs_vehicle_control_*`，封装 11 个 `coms_send_*` 业务接口 |
 | 设置 | `vs_setting_read`、`vs_setting_write`、`vs_usr_param_ready` |
 | 设置通知 | `vs_setting_subscribe`、`vs_setting_unsubscribe`、`vs_setting_dispatch` |
 | 分钟时钟 | `vs_datetime_get`、`vs_datetime_subscribe`、`vs_datetime_unsubscribe`、`vs_datetime_dispatch` |

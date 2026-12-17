@@ -16,6 +16,7 @@ typedef enum {
     VS_EVENT_BLUETOOTH,
     VS_EVENT_RADIO,
     VS_EVENT_DVR, /**< DVR 协议状态、文件列表或预览帧来源通知。 */
+    VS_EVENT_VEHICLE_EVENT, /**< 车辆事件 FIFO 就绪或溢出，载荷不在执行器中合并。 */
     VS_EVENT_COUNT
 } vs_event_t;
 
