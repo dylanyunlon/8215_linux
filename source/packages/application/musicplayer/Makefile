@@ -58,7 +58,8 @@ CFLAGS     += -I$(AWTK_APP_SRC)
 CFLAGS     += -I$(AWTK_APP_SRC)/hcn_tag
 CFLAGS     += -I$(HCN_AUDIO_SRC)
 CFLAGS     += -I$(HCN_AUDIO_SRC)/sdk
-CFLAGS     += -I$(TOPDIR)/prebuild/multimedia/mediaplayerserver/include
+# -idirafter: the sysroot (msdkclient) atcmediaplayer.h must win over the in-process server header
+CFLAGS     += -idirafter $(TOPDIR)/prebuild/multimedia/mediaplayerserver/include
 CFLAGS     += -I$(TOPDIR)/prebuild/multimedia/libatcmultimedia/include
 CFLAGS     += -I$(TOPDIR)/prebuild/multimedia/mmisc/include
 CFLAGS     += -I$(TOPDIR)/prebuild/multimedia/mmisc/osal/include

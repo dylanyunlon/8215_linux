@@ -37,6 +37,36 @@ static inline void hw_play_path(P *p, const std::string &path, std::true_type) {
 template <typename P>
 static inline void hw_play_path(P *, const std::string &, std::false_type) {}
 
+// DA msdkclient flavour: MediaPlayer::openUri(const char *) + play()
+namespace hwapi {
+template <typename P>
+auto can_open_uri(int) -> decltype(std::declval<P &>().openUri(static_cast<const char *>(0)),
+                                   std::true_type());
+template <typename P>
+std::false_type can_open_uri(...);
+}
+typedef decltype(hwapi::can_open_uri<MediaPlayer>(0)) HwOpenUriSupport;
+static const bool kHwOpenUri = HwOpenUriSupport::value;
+
+// returns true if the hardware player accepted the file and started it
+template <typename P>
+static inline bool hw_open_play(P *p, const std::string &path, std::true_type)
+{
+    if (p->openUri(path.c_str()) || p->openUri(("file://" + path).c_str())) {
+        p->play();
+        return true;
+    }
+    return false;
+}
+template <typename P>
+static inline bool hw_open_play(P *, const std::string &, std::false_type) { return false; }
+
+static bool hw_decoder_requested()
+{
+    const char *e = getenv("HCN_MUSIC_DECODER");   // "hw" -> try hardware, anything else -> soft
+    return e && strcmp(e, "hw") == 0;
+}
+
 #define PREVIOUS_GRACE_PERIOD 2.0
 
 
@@ -274,6 +304,24 @@ static void *position_poll_func(void *arg)
 
 extern "C" {
 
+static bool ensure_soft_transport(MusicPlayerContext *ctx)
+{
+#ifdef USE_SOFT_PLAYER
+    if (!ctx->transport) {
+        ctx->transport = new (std::nothrow) GaplessTransport();
+        if (!ctx->transport) return false;
+        ctx->transport->SetPlaybackStateCb(
+            [ctx](PlaybackState ps) { on_transport_playback_state(ctx, ps); });
+        ctx->transport->SetStreamStateCb(
+            [ctx](StreamState ss, const std::string &uri) { on_transport_stream_state(ctx, ss, uri); });
+    }
+    ctx->use_soft = true;
+    return true;
+#else
+    (void)ctx; return false;
+#endif
+}
+
 MusicPlayerContext *music_player_create(void)
 {
     MusicPlayerContext *ctx = new (std::nothrow) MusicPlayerContext();
@@ -296,14 +344,16 @@ MusicPlayerContext *music_player_create(void)
     ctx->poll_running = false;
     ctx->poll_thread = 0;
 
-    ctx->player = kHwPlaysFile ? new (std::nothrow) MediaPlayer() : NULL;
+    bool hw_ok = (kHwPlaysFile || kHwOpenUri) && hw_decoder_requested();
+    ctx->player = hw_ok ? new (std::nothrow) MediaPlayer() : NULL;
     if (ctx->player && ctx->player->setup()) {
         ctx->player->setStateCallback(media_state_callback_wrapper, ctx);
         ctx->player_ready = true;
         ctx->use_soft = false;
         printf("[MusicPlayer] Created with hardware decoder (MediaPlayer)\n");
     } else {
-        fprintf(stderr, "[MusicPlayer] MediaPlayer setup failed, falling back to soft decoder\n");
+        if (hw_ok) fprintf(stderr, "[MusicPlayer] MediaPlayer setup failed, falling back to soft decoder\n");
+        delete ctx->player;
         ctx->player = NULL;
 
 #ifdef USE_SOFT_PLAYER
@@ -352,6 +402,7 @@ void music_player_destroy(MusicPlayerContext *ctx)
             ctx->transport = nullptr;
         }
 #endif
+        if (ctx->player) { delete ctx->player; ctx->player = NULL; }
     } else if (ctx->player) {
         if (ctx->state == PLAYER_STATE_PLAYING ||
             ctx->state == PLAYER_STATE_PAUSED) {
@@ -490,15 +541,24 @@ int music_player_play(MusicPlayerContext *ctx, int index)
            index + 1, (int)ctx->playlist.size(), ref.filepath,
            ctx->use_soft ? "gapless" : "hw");
 
+    if (!ctx->use_soft) {
+        std::string path(ref.filepath);
+        bool ok;
+        if (kHwOpenUri) ok = hw_open_play(ctx->player, path, HwOpenUriSupport());
+        else { hw_play_path(ctx->player, path, HwPlayPathSupport()); ok = true; }
+        if (!ok) {
+            fprintf(stderr, "[MusicPlayer] hw openUri failed for %s, switching to soft decoder\n", ref.filepath);
+            if (ensure_soft_transport(ctx)) { ctx->player->stop(); }
+        } else {
+            printf("[MusicPlayer] hw decoder playing: %s\n", ref.filepath);
+        }
+    }
     if (ctx->use_soft) {
 #ifdef USE_SOFT_PLAYER
         if (ctx->transport) {
             ctx->transport->Start(std::string(ref.filepath));
         }
 #endif
-    } else {
-        std::string path(ref.filepath);
-        hw_play_path(ctx->player, path, HwPlayPathSupport());
     }
     ctx->state = PLAYER_STATE_PLAYING;
 
