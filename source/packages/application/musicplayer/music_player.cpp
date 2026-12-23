@@ -100,8 +100,34 @@ struct MusicPlayerContext {
     pthread_t            poll_thread;
     bool                 poll_running;
 
+    /* HW decode position is a local clock: the vendor getPosition() is a
+     * blocking IPC (msdkclient sendAndWait) and must never be polled. */
+    long long            hw_base_ms;     /* position at the last anchor        */
+    long long            hw_anchor_ms;   /* CLOCK_MONOTONIC ms, 0 = clock stopped */
+
     std::recursive_mutex  mtx;
 };
+
+static long long mono_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000LL + ts.tv_nsec / 1000000LL + 1;
+}
+
+/* caller holds ctx->mtx */
+static int hw_clock_pos(const MusicPlayerContext *ctx)
+{
+    long long v = ctx->hw_base_ms;
+    if (ctx->hw_anchor_ms) v += mono_ms() - ctx->hw_anchor_ms;
+    return v < 0 ? 0 : (int)v;
+}
+static void hw_clock_start(MusicPlayerContext *ctx, long long base)
+{ ctx->hw_base_ms = base; ctx->hw_anchor_ms = mono_ms(); }
+static void hw_clock_freeze(MusicPlayerContext *ctx)
+{ ctx->hw_base_ms = hw_clock_pos(ctx); ctx->hw_anchor_ms = 0; }
+static void hw_clock_reset(MusicPlayerContext *ctx)
+{ ctx->hw_base_ms = 0; ctx->hw_anchor_ms = 0; }
 
 
 static void media_state_callback_wrapper(int new_state, void *user_data)
@@ -117,11 +143,24 @@ static void media_state_callback_wrapper(int new_state, void *user_data)
         std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
 
         switch (new_state) {
-        case MediaPlayer::PlayingState:  ctx->state = PLAYER_STATE_PLAYING; break;
-        case MediaPlayer::PausedState:   ctx->state = PLAYER_STATE_PAUSED;  break;
-        case MediaPlayer::StoppedState:  ctx->state = PLAYER_STATE_STOPPED; break;
-        case MediaPlayer::ErrorState:    ctx->state = PLAYER_STATE_ERROR;   break;
+        case MediaPlayer::PlayingState:
+            ctx->state = PLAYER_STATE_PLAYING;
+            if (!ctx->hw_anchor_ms) ctx->hw_anchor_ms = mono_ms();
+            break;
+        case MediaPlayer::PausedState:
+            ctx->state = PLAYER_STATE_PAUSED;
+            hw_clock_freeze(ctx);
+            break;
+        case MediaPlayer::StoppedState:
+            ctx->state = PLAYER_STATE_STOPPED;
+            hw_clock_reset(ctx);
+            break;
+        case MediaPlayer::ErrorState:
+            ctx->state = PLAYER_STATE_ERROR;
+            hw_clock_reset(ctx);
+            break;
         }
+        printf("[MusicPlayer] hw state callback: %d (0=Paused 1=Playing 2=Stopped 3=Error)\n", new_state);
 
         s = ctx->state;
         cb = ctx->state_cb;
@@ -288,8 +327,8 @@ static void *position_poll_func(void *arg)
                         if (d > 0.0) dur = (int)(d * 1000.0);
                     }
 #endif
-                } else if (ctx->player) {
-                    pos = (int)ctx->player->getPosition();
+                } else {
+                    pos = hw_clock_pos(ctx);   /* local clock, no IPC */
                 }
                 cb = ctx->position_cb;
                 data = ctx->position_cb_data;
@@ -343,6 +382,8 @@ MusicPlayerContext *music_player_create(void)
     ctx->position_cb_data = NULL;
     ctx->poll_running = false;
     ctx->poll_thread = 0;
+    ctx->hw_base_ms = 0;
+    ctx->hw_anchor_ms = 0;
 
     bool hw_ok = (kHwPlaysFile || kHwOpenUri) && hw_decoder_requested();
     ctx->player = hw_ok ? new (std::nothrow) MediaPlayer() : NULL;
@@ -516,6 +557,7 @@ int music_player_play(MusicPlayerContext *ctx, int index)
 #endif
             } else {
                 ctx->player->resume();
+                hw_clock_start(ctx, ctx->hw_base_ms);
             }
             ctx->state = PLAYER_STATE_PLAYING;
 
@@ -550,7 +592,9 @@ int music_player_play(MusicPlayerContext *ctx, int index)
             fprintf(stderr, "[MusicPlayer] hw openUri failed for %s, switching to soft decoder\n", ref.filepath);
             if (ensure_soft_transport(ctx)) { ctx->player->stop(); }
         } else {
-            printf("[MusicPlayer] hw decoder playing: %s\n", ref.filepath);
+            /* openUri/play returned; real playback is confirmed by the state callback */
+            printf("[MusicPlayer] hw openUri+play issued: %s\n", ref.filepath);
+            hw_clock_reset(ctx);   /* starts at PlayingState callback */
         }
     }
     if (ctx->use_soft) {
@@ -586,6 +630,7 @@ int music_player_pause(MusicPlayerContext *ctx)
 #endif
         } else {
             ctx->player->pause();
+            hw_clock_freeze(ctx);
         }
         ctx->state = PLAYER_STATE_PAUSED;
     }
@@ -603,6 +648,7 @@ int music_player_resume(MusicPlayerContext *ctx)
 #endif
         } else {
             ctx->player->resume();
+            hw_clock_start(ctx, ctx->hw_base_ms);
         }
         ctx->state = PLAYER_STATE_PLAYING;
     }
@@ -623,6 +669,7 @@ int music_player_stop(MusicPlayerContext *ctx)
 
     std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
     ctx->state = PLAYER_STATE_STOPPED;
+    hw_clock_reset(ctx);
     return 0;
 }
 
@@ -692,6 +739,8 @@ int music_player_seek(MusicPlayerContext *ctx, int position_ms)
 #endif
     } else {
         ctx->player->seek((double)position_ms);
+        if (ctx->state == PLAYER_STATE_PLAYING) hw_clock_start(ctx, position_ms);
+        else { ctx->hw_base_ms = position_ms; ctx->hw_anchor_ms = 0; }
     }
     return 0;
 }
@@ -725,7 +774,8 @@ int music_player_get_position(MusicPlayerContext *ctx)
         return 0;
 #endif
     }
-    return (int)ctx->player->getPosition();
+    std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
+    return hw_clock_pos(ctx);   /* never call vendor getPosition(): blocking IPC */
 }
 
 void music_player_set_state_callback(MusicPlayerContext *ctx,

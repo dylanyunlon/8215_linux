@@ -75,7 +75,7 @@ CXXFLAGS    = $(CFLAGS) -std=c++14 -fexceptions -Wno-unused-variable -Wno-reorde
 LDFLAGS     = -shared -fPIC
 LDFLAGS    += --sysroot=$(SYSROOT_DIR)
 LDFLAGS    += -L$(SYSROOT_DIR)/usr/lib
-LDFLAGS    += -latcmediaplayer
+LDFLAGS    += -lmsdkclient
 ifeq ($(FFMPEG_SO),1)
 LDFLAGS    += -Lffmpeg -lffmpeg
 else
