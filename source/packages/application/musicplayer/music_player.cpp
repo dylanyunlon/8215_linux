@@ -14,6 +14,7 @@ using StreamState      = hcnau::core::sdk::StreamState;
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include <string>
 #include <mutex>
 #include <pthread.h>
 #include <unistd.h>
@@ -106,6 +107,7 @@ struct MusicPlayerContext {
     long long            hw_anchor_ms;   /* CLOCK_MONOTONIC ms, 0 = clock stopped */
 
     std::recursive_mutex  mtx;
+    std::mutex            hw_ipc_mtx;
 };
 
 static long long mono_ms(void)
@@ -445,11 +447,13 @@ void music_player_destroy(MusicPlayerContext *ctx)
 #endif
         if (ctx->player) { delete ctx->player; ctx->player = NULL; }
     } else if (ctx->player) {
+        std::lock_guard<std::mutex> ipc(ctx->hw_ipc_mtx);
         if (ctx->state == PLAYER_STATE_PLAYING ||
             ctx->state == PLAYER_STATE_PAUSED) {
             ctx->player->stop();
         }
         delete ctx->player;
+        ctx->player = NULL;
     }
 
     delete ctx;
@@ -547,6 +551,9 @@ int music_player_play(MusicPlayerContext *ctx, int index)
 {
     if (!ctx || !ctx->player_ready) return -1;
 
+    std::unique_lock<std::mutex> ipc(ctx->hw_ipc_mtx, std::defer_lock);
+    if (!ctx->use_soft) ipc.lock();
+
     std::unique_lock<std::recursive_mutex> lock(ctx->mtx);
 
     if (index == -1) {
@@ -556,7 +563,10 @@ int music_player_play(MusicPlayerContext *ctx, int index)
                 if (ctx->transport) ctx->transport->Resume();
 #endif
             } else {
-                ctx->player->resume();
+                MediaPlayer *p = ctx->player;
+                lock.unlock();
+                p->resume();
+                lock.lock();
                 hw_clock_start(ctx, ctx->hw_base_ms);
             }
             ctx->state = PLAYER_STATE_PLAYING;
@@ -577,30 +587,35 @@ int music_player_play(MusicPlayerContext *ctx, int index)
 
     ctx->current_index = index;
     ctx->next_index = -1;
-    const TrackRef &ref = ctx->playlist[index];
+    std::string path(ctx->playlist[index].filepath);
+    int total = (int)ctx->playlist.size();
 
     printf("[MusicPlayer] Playing [%d/%d]: %s (%s)\n",
-           index + 1, (int)ctx->playlist.size(), ref.filepath,
+           index + 1, total, path.c_str(),
            ctx->use_soft ? "gapless" : "hw");
 
     if (!ctx->use_soft) {
-        std::string path(ref.filepath);
+        MediaPlayer *p = ctx->player;
+        lock.unlock();
         bool ok;
-        if (kHwOpenUri) ok = hw_open_play(ctx->player, path, HwOpenUriSupport());
-        else { hw_play_path(ctx->player, path, HwPlayPathSupport()); ok = true; }
+        if (kHwOpenUri) ok = hw_open_play(p, path, HwOpenUriSupport());
+        else { hw_play_path(p, path, HwPlayPathSupport()); ok = true; }
         if (!ok) {
-            fprintf(stderr, "[MusicPlayer] hw openUri failed for %s, switching to soft decoder\n", ref.filepath);
-            if (ensure_soft_transport(ctx)) { ctx->player->stop(); }
+            fprintf(stderr, "[MusicPlayer] hw openUri failed for %s, switching to soft decoder\n", path.c_str());
+            p->stop();
+        }
+        lock.lock();
+        if (!ok) {
+            ensure_soft_transport(ctx);
         } else {
-            /* openUri/play returned; real playback is confirmed by the state callback */
-            printf("[MusicPlayer] hw openUri+play issued: %s\n", ref.filepath);
-            hw_clock_reset(ctx);   /* starts at PlayingState callback */
+            printf("[MusicPlayer] hw openUri+play issued: %s\n", path.c_str());
+            hw_clock_reset(ctx);
         }
     }
     if (ctx->use_soft) {
 #ifdef USE_SOFT_PLAYER
         if (ctx->transport) {
-            ctx->transport->Start(std::string(ref.filepath));
+            ctx->transport->Start(path);
         }
 #endif
     }
@@ -622,16 +637,27 @@ int music_player_play(MusicPlayerContext *ctx, int index)
 int music_player_pause(MusicPlayerContext *ctx)
 {
     if (!ctx || !ctx->player_ready) return -1;
-    std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
-    if (ctx->state == PLAYER_STATE_PLAYING) {
-        if (ctx->use_soft) {
+
+    std::unique_lock<std::mutex> ipc(ctx->hw_ipc_mtx, std::defer_lock);
+    if (!ctx->use_soft) ipc.lock();
+
+    std::unique_lock<std::recursive_mutex> lock(ctx->mtx);
+    if (ctx->state != PLAYER_STATE_PLAYING) return 0;
+
+    if (ctx->use_soft) {
 #ifdef USE_SOFT_PLAYER
-            if (ctx->transport) ctx->transport->Pause();
+        if (ctx->transport) ctx->transport->Pause();
 #endif
-        } else {
-            ctx->player->pause();
-            hw_clock_freeze(ctx);
-        }
+        ctx->state = PLAYER_STATE_PAUSED;
+        return 0;
+    }
+
+    MediaPlayer *p = ctx->player;
+    lock.unlock();
+    p->pause();
+    lock.lock();
+    if (ctx->state == PLAYER_STATE_PLAYING) {
+        hw_clock_freeze(ctx);
         ctx->state = PLAYER_STATE_PAUSED;
     }
     return 0;
@@ -640,16 +666,27 @@ int music_player_pause(MusicPlayerContext *ctx)
 int music_player_resume(MusicPlayerContext *ctx)
 {
     if (!ctx || !ctx->player_ready) return -1;
-    std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
-    if (ctx->state == PLAYER_STATE_PAUSED) {
-        if (ctx->use_soft) {
+
+    std::unique_lock<std::mutex> ipc(ctx->hw_ipc_mtx, std::defer_lock);
+    if (!ctx->use_soft) ipc.lock();
+
+    std::unique_lock<std::recursive_mutex> lock(ctx->mtx);
+    if (ctx->state != PLAYER_STATE_PAUSED) return 0;
+
+    if (ctx->use_soft) {
 #ifdef USE_SOFT_PLAYER
-            if (ctx->transport) ctx->transport->Resume();
+        if (ctx->transport) ctx->transport->Resume();
 #endif
-        } else {
-            ctx->player->resume();
-            hw_clock_start(ctx, ctx->hw_base_ms);
-        }
+        ctx->state = PLAYER_STATE_PLAYING;
+        return 0;
+    }
+
+    MediaPlayer *p = ctx->player;
+    lock.unlock();
+    p->resume();
+    lock.lock();
+    if (ctx->state == PLAYER_STATE_PAUSED) {
+        hw_clock_start(ctx, ctx->hw_base_ms);
         ctx->state = PLAYER_STATE_PLAYING;
     }
     return 0;
@@ -664,6 +701,7 @@ int music_player_stop(MusicPlayerContext *ctx)
         if (ctx->transport) ctx->transport->Stop();
 #endif
     } else {
+        std::lock_guard<std::mutex> ipc(ctx->hw_ipc_mtx);
         ctx->player->stop();
     }
 
@@ -678,6 +716,7 @@ int music_player_next(MusicPlayerContext *ctx)
     if (!ctx || ctx->playlist.empty()) return -1;
 
     int next;
+    bool at_end = false;
     {
         std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
         next = ctx->current_index;
@@ -689,15 +728,7 @@ int music_player_next(MusicPlayerContext *ctx)
         case PLAY_MODE_SEQUENTIAL:
             next++;
             if (next >= count) {
-                if (ctx->use_soft) {
-#ifdef USE_SOFT_PLAYER
-                    if (ctx->transport) ctx->transport->Stop();
-#endif
-                } else if (ctx->player) {
-                    ctx->player->stop();
-                }
-                ctx->state = PLAYER_STATE_STOPPED;
-                return 0;
+                at_end = true;
             }
             break;
         case PLAY_MODE_REPEAT_ALL:
@@ -708,6 +739,8 @@ int music_player_next(MusicPlayerContext *ctx)
             break;
         }
     }
+
+    if (at_end) return music_player_stop(ctx);
 
     return music_player_play(ctx, next);
 }
@@ -730,18 +763,22 @@ int music_player_prev(MusicPlayerContext *ctx)
 int music_player_seek(MusicPlayerContext *ctx, int position_ms)
 {
     if (!ctx || !ctx->player_ready) return -1;
-    std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
+
     if (ctx->use_soft) {
+        std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
 #ifdef USE_SOFT_PLAYER
         if (ctx->transport) {
             ctx->transport->SetPosition((double)position_ms / 1000.0);
         }
 #endif
-    } else {
-        ctx->player->seek((double)position_ms);
-        if (ctx->state == PLAYER_STATE_PLAYING) hw_clock_start(ctx, position_ms);
-        else { ctx->hw_base_ms = position_ms; ctx->hw_anchor_ms = 0; }
+        return 0;
     }
+
+    std::lock_guard<std::mutex> ipc(ctx->hw_ipc_mtx);
+    ctx->player->seek((double)position_ms);
+    std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
+    if (ctx->state == PLAYER_STATE_PLAYING) hw_clock_start(ctx, position_ms);
+    else { ctx->hw_base_ms = position_ms; ctx->hw_anchor_ms = 0; }
     return 0;
 }
 
@@ -761,7 +798,9 @@ PlayMode music_player_get_mode(MusicPlayerContext *ctx)
 
 PlayerState music_player_get_state(MusicPlayerContext *ctx)
 {
-    return ctx ? ctx->state : PLAYER_STATE_IDLE;
+    if (!ctx) return PLAYER_STATE_IDLE;
+    std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
+    return ctx->state;
 }
 
 int music_player_get_position(MusicPlayerContext *ctx)
