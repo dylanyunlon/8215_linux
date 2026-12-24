@@ -49,11 +49,30 @@ std::false_type can_open_uri(...);
 typedef decltype(hwapi::can_open_uri<MediaPlayer>(0)) HwOpenUriSupport;
 static const bool kHwOpenUri = HwOpenUriSupport::value;
 
+namespace hwapi {
+template <typename P>
+auto can_reset(int) -> decltype(std::declval<P &>().reset(), std::true_type());
+template <typename P>
+std::false_type can_reset(...);
+}
+typedef decltype(hwapi::can_reset<MediaPlayer>(0)) HwResetSupport;
+
+template <typename P>
+static inline void hw_reset(P *p, std::true_type) { p->reset(); }
+template <typename P>
+static inline void hw_reset(P *, std::false_type) {}
+
 // returns true if the hardware player accepted the file and started it
 template <typename P>
 static inline bool hw_open_play(P *p, const std::string &path, std::true_type)
 {
-    if (p->openUri(path.c_str()) || p->openUri(("file://" + path).c_str())) {
+    hw_reset(p, HwResetSupport());
+    if (p->openUri(path.c_str())) {
+        p->play();
+        return true;
+    }
+    hw_reset(p, HwResetSupport());
+    if (p->openUri(("file://" + path).c_str())) {
         p->play();
         return true;
     }
@@ -105,6 +124,7 @@ struct MusicPlayerContext {
      * blocking IPC (msdkclient sendAndWait) and must never be polled. */
     long long            hw_base_ms;     /* position at the last anchor        */
     long long            hw_anchor_ms;   /* CLOCK_MONOTONIC ms, 0 = clock stopped */
+    long long            hw_ignore_stopped_until;
 
     std::recursive_mutex  mtx;
     std::mutex            hw_ipc_mtx;
@@ -147,6 +167,7 @@ static void media_state_callback_wrapper(int new_state, void *user_data)
         switch (new_state) {
         case MediaPlayer::PlayingState:
             ctx->state = PLAYER_STATE_PLAYING;
+            ctx->hw_ignore_stopped_until = 0;
             if (!ctx->hw_anchor_ms) ctx->hw_anchor_ms = mono_ms();
             break;
         case MediaPlayer::PausedState:
@@ -154,6 +175,10 @@ static void media_state_callback_wrapper(int new_state, void *user_data)
             hw_clock_freeze(ctx);
             break;
         case MediaPlayer::StoppedState:
+            if (ctx->hw_ignore_stopped_until && mono_ms() < ctx->hw_ignore_stopped_until) {
+                printf("[MusicPlayer] hw state callback: Stopped ignored (track switch)\n");
+                return;
+            }
             ctx->state = PLAYER_STATE_STOPPED;
             hw_clock_reset(ctx);
             break;
@@ -386,6 +411,7 @@ MusicPlayerContext *music_player_create(void)
     ctx->poll_thread = 0;
     ctx->hw_base_ms = 0;
     ctx->hw_anchor_ms = 0;
+    ctx->hw_ignore_stopped_until = 0;
 
     bool hw_ok = (kHwPlaysFile || kHwOpenUri) && hw_decoder_requested();
     ctx->player = hw_ok ? new (std::nothrow) MediaPlayer() : NULL;
@@ -596,6 +622,7 @@ int music_player_play(MusicPlayerContext *ctx, int index)
 
     if (!ctx->use_soft) {
         MediaPlayer *p = ctx->player;
+        ctx->hw_ignore_stopped_until = mono_ms() + 1500;
         lock.unlock();
         bool ok;
         if (kHwOpenUri) ok = hw_open_play(p, path, HwOpenUriSupport());
