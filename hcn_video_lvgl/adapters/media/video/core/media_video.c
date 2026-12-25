@@ -83,6 +83,7 @@ struct mv_ctx {
     long long raw_since;
     bool resume_after;
     bool pending_play;
+    bool layer_visible;
     int epoch;
 
     cmd_t queue[MV_QUEUE_MAX];
@@ -193,6 +194,17 @@ static void save_resume(mv_ctx_t *c)
     c->resume_ms = pos;
 }
 
+static void set_layer(mv_ctx_t *c, bool visible)
+{
+    void *pl = c->player;
+    if (c->layer_visible == visible) return;
+    c->layer_visible = visible;
+    pthread_mutex_unlock(&c->m);
+    if (visible) c->eng.show(pl);
+    else c->eng.hide(pl);
+    pthread_mutex_lock(&c->m);
+}
+
 static int start_playback(mv_ctx_t *c, const char *path, int list_index)
 {
     void *pl = c->player;
@@ -224,6 +236,7 @@ static int start_playback(mv_ctx_t *c, const char *path, int list_index)
         c->state = MEDIA_VIDEO_STATE_PAUSED;
         return 0;
     }
+    if (rc == 0 && c->selected) set_layer(c, true);
     pthread_mutex_unlock(&c->m);
     if (rc == 0) prc = c->eng.play(pl);
     if (rc == 0 && prc == 0 && resume_ms > 0) c->eng.seek(pl, resume_ms);
@@ -345,6 +358,7 @@ static void run_command(mv_ctx_t *c, cmd_t *cmd)
         save_resume(c);
         c->state = MEDIA_VIDEO_STATE_STOPPED;
         do_stop_engine(c);
+        set_layer(c, false);
         break;
     case CMD_DESELECT:
         save_resume(c);
@@ -354,7 +368,9 @@ static void run_command(mv_ctx_t *c, cmd_t *cmd)
             c->state = MEDIA_VIDEO_STATE_STOPPED;
         pthread_mutex_unlock(&c->m);
         c->eng.stop(pl);
-        c->eng.hide(pl);
+        pthread_mutex_lock(&c->m);
+        set_layer(c, false);
+        pthread_mutex_unlock(&c->m);
         if (c->plat.audio_release) c->plat.audio_release(c->plat.user);
         pthread_mutex_lock(&c->m);
         c->audio_held = false;
@@ -366,13 +382,10 @@ static void run_command(mv_ctx_t *c, cmd_t *cmd)
         c->state = MEDIA_VIDEO_STATE_STOPPED;
         c->pending_play = false;
         c->resume_after = false;
+        set_layer(c, false);
         break;
     case CMD_SELECT:
-        if (c->can_watch) {
-            pthread_mutex_unlock(&c->m);
-            c->eng.show(pl);
-            pthread_mutex_lock(&c->m);
-        }
+        if (c->can_watch) set_layer(c, true);
         break;
     case CMD_RESTRICT:
         if (cmd->a) {
@@ -383,8 +396,8 @@ static void run_command(mv_ctx_t *c, cmd_t *cmd)
             }
             pthread_mutex_unlock(&c->m);
             if (was_playing) c->eng.pause(pl);
-            c->eng.hide(pl);
             pthread_mutex_lock(&c->m);
+            set_layer(c, false);
         } else {
             bool do_resume = c->resume_after && c->state == MEDIA_VIDEO_STATE_PAUSED;
             bool do_play = c->pending_play;
@@ -397,8 +410,8 @@ static void run_command(mv_ctx_t *c, cmd_t *cmd)
                 c->resume_ms = 0;
                 c->resume_path[0] = '\0';
             }
+            if (show) set_layer(c, true);
             pthread_mutex_unlock(&c->m);
-            if (show) c->eng.show(pl);
             if (do_play) {
                 if (c->eng.play(pl) == 0 && seek_to > 0) c->eng.seek(pl, seek_to);
             } else if (do_resume) {

@@ -663,6 +663,32 @@ static void test_unmount_cancels_scan(void)
     }
 }
 
+static void test_layer_follows_playback(void)
+{
+    build_tree();
+    mv_ctx_t *c = make_ctx(NULL);
+    load_list(c);
+    CHECK_EQ(mv_ctx_select(c, true), 0);
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->show_calls, 1);
+    mv_ctx_play_index(c, 0, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->show_calls, 1);
+    mv_ctx_stop(c);
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->hide_calls, 1);
+    mv_ctx_stop(c);
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->hide_calls, 1);
+    mv_ctx_play_index(c, 1, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->show_calls, 2);
+    mv_ctx_storage_event(c, false, ROOT);
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->hide_calls, 2);
+    mv_ctx_destroy(c);
+}
+
 int main(void)
 {
     test_create_and_scan();
@@ -681,5 +707,6 @@ int main(void)
     test_removal_during_open();
     test_mount_rescan();
     test_unmount_cancels_scan();
+    test_layer_follows_playback();
     REPORT();
 }
