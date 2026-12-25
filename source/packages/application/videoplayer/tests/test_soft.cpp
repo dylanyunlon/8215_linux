@@ -1,0 +1,445 @@
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <time.h>
+#include <vector>
+
+#include "atcsurface.h"
+#include "check.h"
+#include "fake_vendor.h"
+#include "video_audio.h"
+#include "video_backend.h"
+#include "video_player.h"
+
+namespace {
+
+std::string g_dir;
+
+std::string sample(const char *name) { return g_dir + "/" + name; }
+
+long long mono_ms()
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+struct Shared {
+    std::mutex m;
+    std::vector<long long> pts;
+    int width = 0;
+    int height = 0;
+    int stride = 0;
+    int fmt = 0;
+    int nonzero = 0;
+    int slow_ms = 0;
+    std::vector<int> states;
+    std::vector<int> reasons;
+    std::atomic<int> ended{0};
+    std::atomic<long long> audio_frames{0};
+    std::atomic<int> audio_opened{0};
+    std::atomic<int> audio_flushes{0};
+    int audio_open_ok = 1;
+};
+
+Shared *g_sh = nullptr;
+
+class PacedAudio : public AudioSink {
+public:
+    PacedAudio() : written_(0), start_(0), paused_(false), paused_at_(0), rate_(44100), aborted_(false) {}
+    bool open(int rate, int channels) override
+    {
+        (void)channels;
+        if (!g_sh->audio_open_ok) return false;
+        rate_ = rate;
+        start_ = mono_ms();
+        g_sh->audio_opened++;
+        return true;
+    }
+    int write(const int16_t *s, int frames) override
+    {
+        (void)s;
+        written_ += frames;
+        g_sh->audio_frames += frames;
+        for (;;) {
+            if (aborted_) return -1;
+            if (!paused_ && queued_ms() <= 100) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return frames;
+    }
+    int delay_ms() override { return (int)std::max(0LL, queued_ms()); }
+    void pause(bool on) override
+    {
+        if (on && !paused_) {
+            paused_at_ = mono_ms();
+            paused_ = true;
+        } else if (!on && paused_) {
+            start_ = start_ + (mono_ms() - paused_at_);
+            paused_ = false;
+        }
+    }
+    void flush() override
+    {
+        written_ = 0;
+        start_ = mono_ms();
+        g_sh->audio_flushes++;
+    }
+    void abort() override { aborted_ = true; }
+    void close() override {}
+
+private:
+    long long queued_ms() const
+    {
+        long long now = paused_ ? paused_at_.load() : mono_ms();
+        return written_ * 1000 / rate_ - (now - start_);
+    }
+    std::atomic<long long> written_;
+    std::atomic<long long> start_;
+    std::atomic<bool> paused_;
+    std::atomic<long long> paused_at_;
+    int rate_;
+    std::atomic<bool> aborted_;
+};
+
+AudioSink *make_audio(const std::string &) { return new PacedAudio(); }
+
+void on_frame(const VideoFrame *f, void *)
+{
+    Shared *sh = g_sh;
+    if (sh->slow_ms) std::this_thread::sleep_for(std::chrono::milliseconds(sh->slow_ms));
+    std::lock_guard<std::mutex> g(sh->m);
+    sh->pts.push_back(f->pts_ms);
+    sh->width = f->width;
+    sh->height = f->height;
+    sh->stride = f->stride;
+    sh->fmt = f->pix_fmt;
+    int nz = 0;
+    for (size_t i = 0; i < (size_t)f->stride * (size_t)f->height; i += 97)
+        if (f->data[i]) nz++;
+    sh->nonzero += nz;
+}
+
+void on_state(VideoState s, void *)
+{
+    std::lock_guard<std::mutex> g(g_sh->m);
+    g_sh->states.push_back((int)s);
+    if (s == VIDEO_STATE_ENDED) g_sh->ended++;
+}
+
+void on_reason(VideoReason r, int, void *)
+{
+    std::lock_guard<std::mutex> g(g_sh->m);
+    g_sh->reasons.push_back((int)r);
+}
+
+bool saw_state(VideoState s)
+{
+    std::lock_guard<std::mutex> g(g_sh->m);
+    return std::find(g_sh->states.begin(), g_sh->states.end(), (int)s) != g_sh->states.end();
+}
+
+bool saw_reason(VideoReason r)
+{
+    std::lock_guard<std::mutex> g(g_sh->m);
+    return std::find(g_sh->reasons.begin(), g_sh->reasons.end(), (int)r) != g_sh->reasons.end();
+}
+
+size_t frame_count()
+{
+    std::lock_guard<std::mutex> g(g_sh->m);
+    return g_sh->pts.size();
+}
+
+long long last_pts()
+{
+    std::lock_guard<std::mutex> g(g_sh->m);
+    return g_sh->pts.empty() ? -1 : g_sh->pts.back();
+}
+
+VideoPlayer *make(Shared *sh, const VideoPlayerConfig *cfg_in, int pix_fmt = VIDEO_PIX_RGB565)
+{
+    g_sh = sh;
+    fake_vendor_reset();
+    fake_surface_reset();
+    VideoPlayerConfig cfg;
+    video_player_config_default(&cfg);
+    cfg.prefer = VIDEO_PREFER_SOFT;
+    if (cfg_in) cfg = *cfg_in;
+    VideoPlayer *p = video_player_create(&cfg);
+    video_player_set_state_callback(p, on_state, nullptr);
+    video_player_set_reason_callback(p, on_reason, nullptr);
+    video_player_set_frame_callback(p, on_frame, nullptr, pix_fmt, 0, 0);
+    video_player_test_set_audio_factory(p, make_audio);
+    return p;
+}
+
+bool wait_state(VideoPlayer *p, VideoState s, int timeout_ms)
+{
+    long long end = mono_ms() + timeout_ms;
+    while (mono_ms() < end) {
+        if (video_player_get_state(p) == s) return true;
+        SLEEP_MS(10);
+    }
+    return video_player_get_state(p) == s;
+}
+
+void test_play_to_end()
+{
+    Shared sh;
+    VideoPlayer *p = make(&sh, nullptr);
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
+    CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_SOFT);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_READY);
+    CHECK_NEAR(video_player_get_duration_ms(p), 1000, 150);
+    long long t0 = mono_ms();
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_PLAYING);
+    CHECK(wait_state(p, VIDEO_STATE_ENDED, 4000));
+    long long took = mono_ms() - t0;
+    CHECK(took >= 800 && took <= 2500);
+    CHECK(frame_count() >= 20 && frame_count() <= 26);
+    CHECK_EQ(sh.width, 640);
+    CHECK_EQ(sh.height, 360);
+    CHECK(sh.stride >= 1280);
+    CHECK_EQ(sh.fmt, VIDEO_PIX_RGB565);
+    CHECK(sh.nonzero > 0);
+    CHECK(last_pts() >= 880);
+    CHECK_NEAR(video_player_get_position_ms(p), video_player_get_duration_ms(p), 60);
+    CHECK_NEAR(sh.audio_frames.load(), 44100, 6000);
+    CHECK_EQ(sh.audio_opened.load(), 1);
+    CHECK(saw_state(VIDEO_STATE_PLAYING) || video_player_get_state(p) == VIDEO_STATE_ENDED);
+    CHECK_EQ(sh.ended.load(), 1);
+    for (size_t i = 1; i < sh.pts.size(); i++) CHECK(sh.pts[i] > sh.pts[i - 1]);
+    video_player_destroy(p);
+}
+
+void test_pause_resume()
+{
+    Shared sh;
+    VideoPlayer *p = make(&sh, nullptr);
+    CHECK_EQ(video_player_open(p, sample("long_h264_aac.mp4").c_str()), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    SLEEP_MS(400);
+    CHECK_EQ(video_player_pause(p), 0);
+    SLEEP_MS(120);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_PAUSED);
+    size_t n = frame_count();
+    int pos = video_player_get_position_ms(p);
+    SLEEP_MS(500);
+    CHECK(frame_count() <= n + 1);
+    CHECK_NEAR(video_player_get_position_ms(p), pos, 5);
+    CHECK_EQ(video_player_resume(p), 0);
+    SLEEP_MS(300);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_PLAYING);
+    CHECK(frame_count() > n + 4);
+    CHECK(video_player_get_position_ms(p) > pos + 200);
+    CHECK_EQ(video_player_stop(p), 0);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_STOPPED);
+    video_player_destroy(p);
+}
+
+void test_seek()
+{
+    Shared sh;
+    VideoPlayer *p = make(&sh, nullptr);
+    CHECK_EQ(video_player_open(p, sample("long_h264_aac.mp4").c_str()), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    SLEEP_MS(300);
+    size_t before = frame_count();
+    CHECK_EQ(video_player_seek(p, 2000), 0);
+    CHECK_NEAR(video_player_get_position_ms(p), 2000, 80);
+    SLEEP_MS(600);
+    std::vector<long long> pts;
+    {
+        std::lock_guard<std::mutex> g(sh.m);
+        pts = sh.pts;
+    }
+    CHECK(pts.size() > before);
+    bool after = false;
+    for (size_t i = before; i < pts.size(); i++) {
+        if (pts[i] >= 1900) after = true;
+        if (after) CHECK(pts[i] >= 1900);
+    }
+    CHECK(after);
+    int pos = video_player_get_position_ms(p);
+    CHECK(pos >= 2200 && pos <= 2900);
+    CHECK(sh.audio_flushes.load() >= 1);
+    CHECK(wait_state(p, VIDEO_STATE_ENDED, 3000));
+    video_player_destroy(p);
+}
+
+void test_seek_while_paused()
+{
+    Shared sh;
+    VideoPlayer *p = make(&sh, nullptr);
+    video_player_open(p, sample("long_h264_aac.mp4").c_str());
+    video_player_play(p);
+    SLEEP_MS(300);
+    video_player_pause(p);
+    SLEEP_MS(100);
+    size_t n = frame_count();
+    CHECK_EQ(video_player_seek(p, 1500), 0);
+    SLEEP_MS(500);
+    CHECK(frame_count() >= n + 1);
+    CHECK(last_pts() >= 1400);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_PAUSED);
+    CHECK_NEAR(video_player_get_position_ms(p), 1500, 60);
+    video_player_destroy(p);
+}
+
+void test_no_audio_track()
+{
+    Shared sh;
+    VideoPlayer *p = make(&sh, nullptr);
+    CHECK_EQ(video_player_open(p, sample("noaudio.mp4").c_str()), 0);
+    long long t0 = mono_ms();
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK(wait_state(p, VIDEO_STATE_ENDED, 4000));
+    long long took = mono_ms() - t0;
+    CHECK(took >= 1700 && took <= 3200);
+    CHECK_EQ(sh.audio_opened.load(), 0);
+    CHECK(frame_count() >= 40);
+    video_player_destroy(p);
+}
+
+void test_scaling_and_formats()
+{
+    Shared sh;
+    VideoPlayerConfig cfg;
+    video_player_config_default(&cfg);
+    cfg.prefer = VIDEO_PREFER_SOFT;
+    cfg.soft_limits.max_width = 1920;
+    cfg.soft_limits.max_height = 1088;
+    cfg.soft_limits.max_bitrate_kbps = 0;
+    VideoPlayer *p = make(&sh, &cfg, VIDEO_PIX_BGRA);
+    video_player_set_frame_callback(p, on_frame, nullptr, VIDEO_PIX_BGRA, 854, 480);
+    CHECK_EQ(video_player_open(p, sample("h264_1080p.mp4").c_str()), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    SLEEP_MS(200);
+    int w, h, fmt, stride;
+    {
+        std::lock_guard<std::mutex> g(sh.m);
+        w = sh.width;
+        h = sh.height;
+        fmt = sh.fmt;
+        stride = sh.stride;
+    }
+    CHECK(w <= 854 && w >= 840);
+    CHECK(h <= 480 && h >= 470);
+    CHECK_EQ(w % 2, 0);
+    CHECK_EQ(fmt, VIDEO_PIX_BGRA);
+    CHECK(stride >= w * 4);
+    video_player_destroy(p);
+}
+
+void test_slow_consumer_drops()
+{
+    Shared sh;
+    sh.slow_ms = 120;
+    VideoPlayer *p = make(&sh, nullptr);
+    CHECK_EQ(video_player_open(p, sample("long_h264_aac.mp4").c_str()), 0);
+    long long t0 = mono_ms();
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK(wait_state(p, VIDEO_STATE_ENDED, 7000));
+    long long took = mono_ms() - t0;
+    CHECK(took <= 5200);
+    CHECK(frame_count() < 60);
+    CHECK(last_pts() >= 2500);
+    video_player_destroy(p);
+}
+
+void test_surface_sink()
+{
+    Shared sh;
+    VideoPlayerConfig cfg;
+    video_player_config_default(&cfg);
+    cfg.prefer = VIDEO_PREFER_SOFT;
+    cfg.soft_sink = VIDEO_SOFT_SINK_SURFACE;
+    cfg.soft_pix_fmt = ATC_PIX_FMT_NV12;
+    VideoPlayer *p = make(&sh, &cfg);
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
+    CHECK_EQ(fake_surface_stats()->last_fmt, ATC_PIX_FMT_NV12);
+    CHECK_EQ(fake_surface_stats()->last_w, 640);
+    CHECK_EQ(fake_surface_stats()->last_h, 360);
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK(wait_state(p, VIDEO_STATE_ENDED, 4000));
+    CHECK(fake_surface_stats()->queued >= 20);
+    CHECK_EQ((long long)frame_count(), 0);
+    video_player_destroy(p);
+}
+
+void test_failures()
+{
+    Shared sh;
+    VideoPlayer *p = make(&sh, nullptr);
+    video_player_set_frame_callback(p, nullptr, nullptr, VIDEO_PIX_RGB565, 0, 0);
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), -1);
+    CHECK_EQ(video_player_get_reason(p), VIDEO_REASON_SURFACE);
+    video_player_destroy(p);
+
+    Shared sh2;
+    p = make(&sh2, nullptr);
+    CHECK_EQ(video_player_open(p, sample("vp9.webm").c_str()), -1);
+    CHECK_EQ(video_player_get_reason(p), VIDEO_REASON_VIDEO_CODEC);
+    CHECK_EQ(video_player_open(p, sample("audio_only.mp3").c_str()), -1);
+    CHECK_EQ(video_player_get_reason(p), VIDEO_REASON_NO_VIDEO_STREAM);
+    video_player_destroy(p);
+
+    Shared sh3;
+    sh3.audio_open_ok = 0;
+    p = make(&sh3, nullptr);
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK(wait_state(p, VIDEO_STATE_ENDED, 4000));
+    CHECK(saw_reason(VIDEO_REASON_AUDIO_DEVICE));
+    CHECK(frame_count() >= 20);
+    video_player_destroy(p);
+}
+
+void test_destroy_during_play_and_replay()
+{
+    Shared sh;
+    VideoPlayer *p = make(&sh, nullptr);
+    video_player_open(p, sample("long_h264_aac.mp4").c_str());
+    video_player_play(p);
+    SLEEP_MS(200);
+    video_player_destroy(p);
+
+    Shared sh2;
+    p = make(&sh2, nullptr);
+    video_player_open(p, sample("noaudio.mp4").c_str());
+    video_player_play(p);
+    SLEEP_MS(300);
+    CHECK_EQ(video_player_stop(p), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_PLAYING);
+    SLEEP_MS(300);
+    CHECK(frame_count() > 10);
+    video_player_destroy(p);
+}
+
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 2) {
+        printf("usage: test_soft <sample_dir>\n");
+        return 2;
+    }
+    g_dir = argv[1];
+    test_play_to_end();
+    test_pause_resume();
+    test_seek();
+    test_seek_while_paused();
+    test_no_audio_track();
+    test_scaling_and_formats();
+    test_slow_consumer_drops();
+    test_surface_sink();
+    test_failures();
+    test_destroy_during_play_and_replay();
+    REPORT();
+}

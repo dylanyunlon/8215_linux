@@ -1,0 +1,5 @@
+race:libavcodec
+race:libavutil
+race:libswscale
+race:libswresample
+race:libavformat

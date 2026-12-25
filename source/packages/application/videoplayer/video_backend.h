@@ -4,6 +4,7 @@
 #include <string>
 
 #include "atcsurface.h"
+#include "video_audio.h"
 #include "video_internal.h"
 
 struct BackendSink {
@@ -26,10 +27,35 @@ public:
     virtual void set_audio_device(const std::string &device) { (void)device; }
 };
 
-PlayBackend *video_hw_create(const BackendSink &sink, int start_timeout_ms, int settle_ms);
+static inline void video_fit_size(int vw, int vh, int mw, int mh, int *ow, int *oh)
+{
+    double scale = 1.0;
+    if (mw <= 0) mw = vw;
+    if (mh <= 0) mh = vh;
+    if (vw > mw) scale = (double)mw / vw;
+    if (vh * scale > mh) scale = (double)mh / vh;
+    *ow = ((int)(vw * scale)) & ~1;
+    *oh = ((int)(vh * scale)) & ~1;
+    if (*ow < 2) *ow = 2;
+    if (*oh < 2) *oh = 2;
+}
 
-#ifndef HCN_VIDEO_SOFT
-static inline int video_soft_available(void) { return 0; }
-#endif
+struct SoftOptions {
+    int sink;
+    int pix_fmt;
+    int out_max_w;
+    int out_max_h;
+    VideoFrameCb frame_cb;
+    void *frame_user;
+    AudioSinkFactory audio_factory;
+    std::string audio_device;
+    int start_timeout_ms;
+};
+
+PlayBackend *video_hw_create(const BackendSink &sink, int start_timeout_ms, int settle_ms);
+PlayBackend *video_soft_create(const BackendSink &sink, const SoftOptions &opts);
+int video_soft_available(void);
+
+void video_player_test_set_audio_factory(VideoPlayer *p, AudioSinkFactory factory);
 
 #endif

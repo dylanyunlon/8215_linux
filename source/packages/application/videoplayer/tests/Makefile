@@ -1,0 +1,44 @@
+TOP      := $(abspath ../../../../..)
+V        := $(abspath ..)
+SAN      ?=
+CXX      ?= g++
+CC       ?= gcc
+OUT      ?= /tmp/videoplayer_tests
+SAMPLES  ?= /tmp/vsamples
+INC      := -I$(V) -I$(V)/tests -I$(V)/tests/stub -I$(TOP)/prebuild/atcsurface/include
+CFLAGS   := -std=c11 -g -O1 -Wall -Wextra $(INC) $(SAN)
+CXXFLAGS := -std=c++14 -g -O1 -Wall -Wextra -Wno-unused-parameter -pthread $(INC) $(SAN)
+FF       := -lavformat -lavcodec -lavutil -lswscale -lswresample
+COMMON_C := $(OUT)/reason.o $(OUT)/caps.o $(OUT)/fsurf.o
+CORE     := $(V)/video_player.cpp $(V)/video_hw.cpp $(V)/video_probe.cpp $(V)/video_soft.cpp $(V)/video_alsa.cpp $(V)/tests/stub_vendor.cpp
+
+all: $(OUT)/test_hw $(OUT)/test_probe $(OUT)/test_soft
+
+$(OUT):
+	mkdir -p $(OUT)
+
+$(OUT)/reason.o: $(V)/video_reason.c | $(OUT)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(OUT)/caps.o: $(V)/video_caps.c | $(OUT)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(OUT)/fsurf.o: $(V)/tests/fake_surface.c | $(OUT)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(OUT)/test_hw: $(CORE) $(V)/tests/test_hw.cpp $(COMMON_C)
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+$(OUT)/test_probe: $(CORE) $(V)/tests/test_probe.cpp $(COMMON_C)
+	$(CXX) $(CXXFLAGS) -DHCN_VIDEO_FFMPEG $^ $(FF) -o $@
+
+$(OUT)/test_soft: $(CORE) $(V)/tests/test_soft.cpp $(COMMON_C)
+	$(CXX) $(CXXFLAGS) -DHCN_VIDEO_FFMPEG -DHCN_VIDEO_SOFT -DHCN_VIDEO_ALSA $^ $(FF) -lasound -o $@
+
+samples:
+	sh $(V)/tests/make_samples.sh $(SAMPLES)
+
+clean:
+	rm -rf $(OUT)
+
+.PHONY: all samples clean

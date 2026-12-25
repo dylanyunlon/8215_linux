@@ -11,11 +11,13 @@ extern "C" {
 #include <libavutil/dict.h>
 }
 
+#include "video_ffcompat.h"
+
 namespace {
 
 int channel_count(const AVCodecParameters *cp)
 {
-#if LIBAVCODEC_VERSION_MAJOR >= 59
+#ifdef HCN_FF_NEW_CHLAYOUT
     return cp->ch_layout.nb_channels;
 #else
     return cp->channels;

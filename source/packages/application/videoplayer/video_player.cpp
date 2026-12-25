@@ -4,6 +4,7 @@
 #include <string>
 #include <string.h>
 
+#include "video_audio.h"
 #include "video_backend.h"
 #include "video_player.h"
 
@@ -36,7 +37,15 @@ struct VideoPlayer {
     bool info_valid;
     std::string path;
     std::unique_ptr<PlayBackend> hw;
+    std::unique_ptr<PlayBackend> soft;
     SinkCtx hw_sink;
+    SinkCtx soft_sink_ctx;
+    VideoFrameCb frame_cb;
+    void *frame_user;
+    int frame_fmt;
+    int frame_max_w;
+    int frame_max_h;
+    AudioSinkFactory audio_factory;
     PlayBackend *active;
     IAtcSurface *surface;
     int surface_fmt;
@@ -181,6 +190,54 @@ int choose_backend(const VideoPlayerConfig *cfg, const VideoMediaInfo *info, int
     return -1;
 }
 
+int open_soft(VideoPlayer *p, const char *path, const VideoMediaInfo *mi, bool probed)
+{
+    SoftOptions o;
+    o.sink = p->cfg.soft_sink;
+    o.frame_cb = p->frame_cb;
+    o.frame_user = p->frame_user;
+    o.audio_factory = p->audio_factory;
+    o.audio_device = p->audio_device;
+    o.start_timeout_ms = p->cfg.soft_start_timeout_ms;
+    if (o.sink == VIDEO_SOFT_SINK_SURFACE) {
+        o.pix_fmt = p->cfg.soft_pix_fmt;
+        o.out_max_w = p->cfg.soft_limits.max_width;
+        o.out_max_h = p->cfg.soft_limits.max_height;
+        int ow = 0;
+        int oh = 0;
+        int vw = probed && mi->width > 0 ? mi->width : o.out_max_w;
+        int vh = probed && mi->height > 0 ? mi->height : o.out_max_h;
+        video_fit_size(vw, vh, o.out_max_w, o.out_max_h, &ow, &oh);
+        if (!ensure_surface(p, o.pix_fmt, ow, oh)) return fail(p, VIDEO_REASON_SURFACE, 0);
+    } else {
+        if (!p->frame_cb) return fail(p, VIDEO_REASON_SURFACE, 0);
+        o.pix_fmt = p->frame_fmt;
+        o.out_max_w = p->frame_max_w;
+        o.out_max_h = p->frame_max_h;
+        drop_surface(p);
+    }
+    BackendSink sink;
+    sink_init(p, &p->soft_sink_ctx, VIDEO_BACKEND_SOFT, &sink);
+    p->soft.reset(video_soft_create(sink, o));
+    if (!p->soft) return fail(p, VIDEO_REASON_BACKEND_UNAVAILABLE, 0);
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        p->active = p->soft.get();
+        p->active_kind = VIDEO_BACKEND_SOFT;
+    }
+    if (!p->soft->open(path, p->surface)) {
+        {
+            std::lock_guard<std::mutex> g(p->st_mtx);
+            p->active = nullptr;
+            p->active_kind = VIDEO_BACKEND_NONE;
+        }
+        set_state(p, VIDEO_STATE_ERROR);
+        return -1;
+    }
+    set_state(p, VIDEO_STATE_READY);
+    return 0;
+}
+
 int open_locked(VideoPlayer *p, const char *path)
 {
     if (p->active) p->active->stop();
@@ -211,7 +268,7 @@ int open_locked(VideoPlayer *p, const char *path)
     } else if (p->cfg.prefer == VIDEO_PREFER_SOFT) {
         return fail(p, VIDEO_REASON_OPEN_FAILED, 0);
     }
-    if (kind == VIDEO_BACKEND_SOFT) return fail(p, VIDEO_REASON_BACKEND_UNAVAILABLE, 0);
+    if (kind == VIDEO_BACKEND_SOFT) return open_soft(p, path, &mi, probed);
 
     int sw = probed && mi.width > 0 ? mi.width : p->cfg.surface_width;
     int sh = probed && mi.height > 0 ? mi.height : p->cfg.surface_height;
@@ -259,6 +316,8 @@ void video_player_config_default(VideoPlayerConfig *cfg)
     cfg->soft_pix_fmt = ATC_PIX_FMT_NV12;
     cfg->hw_start_timeout_ms = 3000;
     cfg->hw_settle_ms = 500;
+    cfg->soft_start_timeout_ms = 4000;
+    cfg->soft_sink = VIDEO_SOFT_SINK_FRAME;
     cfg->hw_limits.max_width = 1920;
     cfg->hw_limits.max_height = 1088;
     cfg->hw_limits.max_fps = 60;
@@ -308,6 +367,12 @@ VideoPlayer *video_player_create(const VideoPlayerConfig *cfg)
     p->state_user = nullptr;
     p->reason_cb = nullptr;
     p->reason_user = nullptr;
+    p->frame_cb = nullptr;
+    p->frame_user = nullptr;
+    p->frame_fmt = VIDEO_PIX_RGB565;
+    p->frame_max_w = p->cfg.soft_limits.max_width;
+    p->frame_max_h = p->cfg.soft_limits.max_height;
+    p->audio_factory = video_alsa_create;
     return p;
 }
 
@@ -324,6 +389,7 @@ void video_player_destroy(VideoPlayer *p)
             p->active_kind = VIDEO_BACKEND_NONE;
         }
         p->hw.reset();
+        p->soft.reset();
         drop_surface(p);
     }
     delete p;
@@ -343,6 +409,27 @@ void video_player_set_reason_callback(VideoPlayer *p, VideoReasonCb cb, void *us
     std::lock_guard<std::mutex> g(p->st_mtx);
     p->reason_cb = cb;
     p->reason_user = user;
+}
+
+int video_player_set_frame_callback(VideoPlayer *p, VideoFrameCb cb, void *user, int pix_fmt,
+                                    int max_width, int max_height)
+{
+    if (!p) return -1;
+    if (cb && pix_fmt != VIDEO_PIX_RGB565 && pix_fmt != VIDEO_PIX_BGRA) return -1;
+    std::lock_guard<std::mutex> g(p->api_mtx);
+    p->frame_cb = cb;
+    p->frame_user = user;
+    if (cb) p->frame_fmt = pix_fmt;
+    p->frame_max_w = max_width > 0 ? max_width : p->cfg.soft_limits.max_width;
+    p->frame_max_h = max_height > 0 ? max_height : p->cfg.soft_limits.max_height;
+    return 0;
+}
+
+void video_player_test_set_audio_factory(VideoPlayer *p, AudioSinkFactory factory)
+{
+    if (!p) return;
+    std::lock_guard<std::mutex> g(p->api_mtx);
+    p->audio_factory = factory;
 }
 
 int video_player_set_window(VideoPlayer *p, int x, int y, int w, int h)

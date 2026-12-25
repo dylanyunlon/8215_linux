@@ -59,6 +59,25 @@ typedef enum {
     VIDEO_REASON_COUNT
 } VideoReason;
 
+typedef enum {
+    VIDEO_SOFT_SINK_FRAME = 0,
+    VIDEO_SOFT_SINK_SURFACE
+} VideoSoftSink;
+
+typedef enum {
+    VIDEO_PIX_RGB565 = 1,
+    VIDEO_PIX_BGRA = 2
+} VideoPixFormat;
+
+typedef struct {
+    const uint8_t *data;
+    int width;
+    int height;
+    int stride;
+    int pix_fmt;
+    int64_t pts_ms;
+} VideoFrame;
+
 typedef struct {
     int max_width;
     int max_height;
@@ -92,7 +111,9 @@ typedef struct {
     int window_h;
     int zorder;
     int soft_pix_fmt;
+    VideoSoftSink soft_sink;
     int hw_start_timeout_ms;
+    int soft_start_timeout_ms;
     int hw_settle_ms;
     VideoLimits hw_limits;
     VideoLimits soft_limits;
@@ -104,6 +125,7 @@ typedef struct {
 
 typedef void (*VideoStateCb)(VideoState state, void *user);
 typedef void (*VideoReasonCb)(VideoReason reason, int detail, void *user);
+typedef void (*VideoFrameCb)(const VideoFrame *frame, void *user);
 
 void video_player_config_default(VideoPlayerConfig *cfg);
 
@@ -112,6 +134,9 @@ void video_player_destroy(VideoPlayer *p);
 
 void video_player_set_state_callback(VideoPlayer *p, VideoStateCb cb, void *user);
 void video_player_set_reason_callback(VideoPlayer *p, VideoReasonCb cb, void *user);
+
+int video_player_set_frame_callback(VideoPlayer *p, VideoFrameCb cb, void *user, int pix_fmt,
+                                    int max_width, int max_height);
 
 int video_player_set_window(VideoPlayer *p, int x, int y, int w, int h);
 int video_player_set_zorder(VideoPlayer *p, int zorder);
