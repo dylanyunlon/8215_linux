@@ -56,6 +56,8 @@ extern "C" void fake_vendor_reset(void)
     g_fv.error_extra = 4;
 }
 
+__attribute__((constructor)) static void fake_vendor_autoinit(void) { fake_vendor_reset(); }
+
 extern "C" void fake_vendor_emit_state(int state)
 {
     Priv *pv = g_last;

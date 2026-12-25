@@ -11,3 +11,4 @@ export TSAN_OPTIONS="suppressions=$HERE/tsan.supp"
 "$OUT/test_hw"
 "$OUT/test_probe" "$SAMPLES"
 "$OUT/test_soft" "$SAMPLES" 2>/dev/null
+[ -z "${FFPREFIX:-}" ] || SAMPLES="$SAMPLES" FFPREFIX="$FFPREFIX" sh "$HERE/cli_smoke.sh"

@@ -9,6 +9,7 @@ HOST_CHECK  ?= 0
 FFMPEG_TARBALL ?= $(TOPDIR)/buildroot/dl/ffmpeg/ffmpeg-3.4.5.tar.xz
 
 TARGET      = libvideoplayer.so
+CLI         = video_app_cli
 CPP_SRCS    = video_player.cpp video_hw.cpp video_probe.cpp video_soft.cpp video_alsa.cpp
 C_SRCS      = video_reason.c video_caps.c
 OBJS        = $(CPP_SRCS:.cpp=.o) $(C_SRCS:.c=.o)
@@ -48,7 +49,7 @@ LDFLAGS    += -Wl,--start-group $(FF_A) -Wl,--end-group -lz
 endif
 LDFLAGS    += -lasound -lpthread -lm -ldl -latomic
 
-all: $(TARGET)
+all: $(TARGET) $(CLI)
 
 $(FF_PREFIX)/lib/libavcodec.a:
 	FFMPEG_TARBALL=$(FFMPEG_TARBALL) FFMPEG_OUT=$(FF_PREFIX) FFMPEG_WORK=$(CURDIR)/ffmpeg/work \
@@ -63,6 +64,9 @@ $(TARGET): $(OBJS) libvideoplayer.map
 	$(CC) $(OBJS) -o $@ $(LDFLAGS)
 	@echo "[videoplayer] Built: $@"
 
+$(CLI): video_app_cli.c $(TARGET)
+	$(CC_C) $(CFLAGS) -std=gnu11 video_app_cli.c -o $@ -L. -lvideoplayer -lpthread -Wl,-rpath,/usr/lib -Wl,-rpath,'$$ORIGIN' $(if $(filter 0,$(HOST_CHECK)),--sysroot=$(SYSROOT_DIR),)
+
 %.o: %.cpp
 	$(CC) $(CXXFLAGS) -c $< -o $@
 
@@ -70,9 +74,9 @@ $(TARGET): $(OBJS) libvideoplayer.map
 	$(CC_C) $(CFLAGS) -std=c11 -c $< -o $@
 
 clean:
-	rm -f $(OBJS) $(TARGET)
+	rm -f $(OBJS) $(TARGET) $(CLI)
 
-install: $(TARGET)
+install: $(TARGET) $(CLI)
 	install -m 0755 -D $(TARGET) $(STAGING_DIR)/usr/lib/$(TARGET)
 	install -m 0644 -D video_player.h $(STAGING_DIR)/usr/include/video_player.h
 

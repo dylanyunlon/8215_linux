@@ -28,6 +28,7 @@ endef
 
 define VIDEOPLAYER_INSTALL_TARGET_CMDS
 	$(INSTALL) -m 0755 -D $(STAGING_DIR)/usr/lib/libvideoplayer.so $(TARGET_DIR)/usr/lib/libvideoplayer.so
+	$(INSTALL) -m 0755 -D $(@D)/video_app_cli $(TARGET_DIR)/usr/bin/video_app_cli
 endef
 
 $(eval $(generic-package))

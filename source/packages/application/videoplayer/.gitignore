@@ -1,0 +1,4 @@
+*.o
+*.so
+video_app_cli
+tests/*.o
