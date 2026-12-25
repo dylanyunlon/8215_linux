@@ -5,10 +5,16 @@ CXX      ?= g++
 CC       ?= gcc
 OUT      ?= /tmp/videoplayer_tests
 SAMPLES  ?= /tmp/vsamples
+FFPREFIX ?=
 INC      := -I$(V) -I$(V)/tests -I$(V)/tests/stub -I$(TOP)/prebuild/atcsurface/include
+ifneq ($(FFPREFIX),)
+INC      += -I$(FFPREFIX)/include
+FF       := -L$(FFPREFIX)/lib -lavformat -lavcodec -lswscale -lswresample -lavutil -lz
+else
+FF       := -lavformat -lavcodec -lavutil -lswscale -lswresample
+endif
 CFLAGS   := -std=c11 -g -O1 -Wall -Wextra $(INC) $(SAN)
 CXXFLAGS := -std=c++14 -g -O1 -Wall -Wextra -Wno-unused-parameter -pthread $(INC) $(SAN)
-FF       := -lavformat -lavcodec -lavutil -lswscale -lswresample
 COMMON_C := $(OUT)/reason.o $(OUT)/caps.o $(OUT)/fsurf.o
 CORE     := $(V)/video_player.cpp $(V)/video_hw.cpp $(V)/video_probe.cpp $(V)/video_soft.cpp $(V)/video_alsa.cpp $(V)/tests/stub_vendor.cpp
 

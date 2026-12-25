@@ -1,0 +1,8 @@
+{
+  global:
+    video_player_*;
+    video_reason_name;
+    video_state_name;
+  local:
+    *;
+};

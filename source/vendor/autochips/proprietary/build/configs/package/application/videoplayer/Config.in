@@ -1,0 +1,5 @@
+config BR2_PACKAGE_VIDEOPLAYER
+	bool "videoplayer"
+	help
+	  Local video player engine: vendor hardware decode through
+	  libmsdkclient with an FFmpeg software fallback.
