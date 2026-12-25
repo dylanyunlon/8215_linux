@@ -148,6 +148,39 @@ int fail(VideoPlayer *p, VideoReason r, int detail)
     return -1;
 }
 
+int choose_backend(const VideoPlayerConfig *cfg, const VideoMediaInfo *info, int hw_avail,
+                   int soft_avail, VideoBackend *kind, VideoReason *why, int *detail)
+{
+    int hw_detail = 0;
+    int soft_detail = 0;
+    VideoReason hw_r = hw_avail ? video_caps_check(info, cfg->hw_video_codecs, nullptr,
+                                                   &cfg->hw_limits, &hw_detail)
+                                : VIDEO_REASON_BACKEND_UNAVAILABLE;
+    VideoReason soft_r = soft_avail ? video_caps_check(info, cfg->soft_video_codecs,
+                                                       cfg->soft_audio_codecs,
+                                                       &cfg->soft_limits, &soft_detail)
+                                    : VIDEO_REASON_BACKEND_UNAVAILABLE;
+    *kind = VIDEO_BACKEND_NONE;
+    *why = VIDEO_REASON_NONE;
+    *detail = 0;
+    if (cfg->prefer != VIDEO_PREFER_SOFT && hw_r == VIDEO_REASON_NONE) {
+        *kind = VIDEO_BACKEND_HW;
+        return 0;
+    }
+    if (cfg->prefer != VIDEO_PREFER_HW && soft_r == VIDEO_REASON_NONE) {
+        *kind = VIDEO_BACKEND_SOFT;
+        return 0;
+    }
+    if (cfg->prefer == VIDEO_PREFER_SOFT || hw_r == VIDEO_REASON_BACKEND_UNAVAILABLE) {
+        *why = soft_r;
+        *detail = soft_detail;
+    } else {
+        *why = hw_r;
+        *detail = hw_detail;
+    }
+    return -1;
+}
+
 int open_locked(VideoPlayer *p, const char *path)
 {
     if (p->active) p->active->stop();
@@ -160,10 +193,29 @@ int open_locked(VideoPlayer *p, const char *path)
     }
     set_state(p, VIDEO_STATE_OPENING);
     p->path = path;
-    memset(&p->info, 0, sizeof(p->info));
-    p->info_valid = false;
 
-    if (!ensure_surface(p, ATC_PIX_FMT_NV12M_PRIVATE1, p->cfg.surface_width, p->cfg.surface_height))
+    VideoMediaInfo mi;
+    bool probed = video_player_probe(path, &mi) == 0;
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        p->info = mi;
+        p->info_valid = probed;
+    }
+
+    VideoBackend kind = VIDEO_BACKEND_HW;
+    if (probed) {
+        VideoReason why = VIDEO_REASON_NONE;
+        int detail = 0;
+        if (choose_backend(&p->cfg, &mi, 1, video_soft_available(), &kind, &why, &detail) != 0)
+            return fail(p, why, detail);
+    } else if (p->cfg.prefer == VIDEO_PREFER_SOFT) {
+        return fail(p, VIDEO_REASON_OPEN_FAILED, 0);
+    }
+    if (kind == VIDEO_BACKEND_SOFT) return fail(p, VIDEO_REASON_BACKEND_UNAVAILABLE, 0);
+
+    int sw = probed && mi.width > 0 ? mi.width : p->cfg.surface_width;
+    int sh = probed && mi.height > 0 ? mi.height : p->cfg.surface_height;
+    if (!ensure_surface(p, ATC_PIX_FMT_NV12M_PRIVATE1, sw, sh))
         return fail(p, VIDEO_REASON_SURFACE, 0);
 
     if (!p->hw) {
@@ -461,19 +513,16 @@ int video_player_get_info(VideoPlayer *p, VideoMediaInfo *info)
     return 0;
 }
 
-int video_player_probe(const char *path, VideoMediaInfo *info)
-{
-    (void)path;
-    (void)info;
-    return -1;
-}
-
 int video_player_check(const VideoPlayerConfig *cfg, const VideoMediaInfo *info,
                        VideoBackend *backend, VideoReason *reason)
 {
-    (void)cfg;
-    (void)info;
-    if (backend) *backend = VIDEO_BACKEND_HW;
-    if (reason) *reason = VIDEO_REASON_NONE;
-    return 0;
+    VideoBackend kind = VIDEO_BACKEND_NONE;
+    VideoReason why = VIDEO_REASON_NONE;
+    int detail = 0;
+    int rc = -1;
+    if (cfg && info)
+        rc = choose_backend(cfg, info, 1, video_soft_available(), &kind, &why, &detail);
+    if (backend) *backend = kind;
+    if (reason) *reason = why;
+    return rc;
 }

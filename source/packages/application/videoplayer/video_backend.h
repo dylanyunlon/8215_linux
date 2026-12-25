@@ -28,4 +28,8 @@ public:
 
 PlayBackend *video_hw_create(const BackendSink &sink, int start_timeout_ms, int settle_ms);
 
+#ifndef HCN_VIDEO_SOFT
+static inline int video_soft_available(void) { return 0; }
+#endif
+
 #endif

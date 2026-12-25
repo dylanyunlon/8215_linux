@@ -1,0 +1,105 @@
+#include <string.h>
+
+#include "video_player.h"
+
+#ifdef HCN_VIDEO_FFMPEG
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/avutil.h>
+#include <libavutil/dict.h>
+}
+
+namespace {
+
+int channel_count(const AVCodecParameters *cp)
+{
+#if LIBAVCODEC_VERSION_MAJOR >= 59
+    return cp->ch_layout.nb_channels;
+#else
+    return cp->channels;
+#endif
+}
+
+void copy_name(char *dst, size_t cap, const char *src)
+{
+    if (!src) src = "";
+    strncpy(dst, src, cap - 1);
+    dst[cap - 1] = '\0';
+}
+
+}
+
+int video_player_probe(const char *path, VideoMediaInfo *info)
+{
+    if (!path || !info) return -1;
+    memset(info, 0, sizeof(*info));
+
+#if LIBAVFORMAT_VERSION_INT < AV_VERSION_INT(58, 9, 100)
+    av_register_all();
+#endif
+
+    AVFormatContext *fc = nullptr;
+    AVDictionary *opts = nullptr;
+    av_dict_set(&opts, "probesize", "2097152", 0);
+    av_dict_set(&opts, "analyzeduration", "2000000", 0);
+    int rc = avformat_open_input(&fc, path, nullptr, &opts);
+    av_dict_free(&opts);
+    if (rc < 0) return -1;
+    avformat_find_stream_info(fc, nullptr);
+
+    copy_name(info->container, sizeof(info->container), fc->iformat ? fc->iformat->name : "");
+    if (fc->duration > 0) info->duration_ms = fc->duration / (AV_TIME_BASE / 1000);
+
+    int video_index = -1;
+    int audio_index = -1;
+    for (unsigned i = 0; i < fc->nb_streams; i++) {
+        AVStream *st = fc->streams[i];
+        AVCodecParameters *cp = st->codecpar;
+        if (cp->codec_type == AVMEDIA_TYPE_VIDEO && video_index < 0 &&
+            !(st->disposition & AV_DISPOSITION_ATTACHED_PIC))
+            video_index = (int)i;
+        else if (cp->codec_type == AVMEDIA_TYPE_AUDIO && audio_index < 0)
+            audio_index = (int)i;
+    }
+
+    long long audio_bps = 0;
+    if (audio_index >= 0) {
+        AVCodecParameters *cp = fc->streams[audio_index]->codecpar;
+        info->has_audio = 1;
+        copy_name(info->audio_codec, sizeof(info->audio_codec), avcodec_get_name(cp->codec_id));
+        info->audio_rate = cp->sample_rate;
+        info->audio_channels = channel_count(cp);
+        audio_bps = cp->bit_rate;
+        info->audio_bitrate_kbps = (int)(audio_bps / 1000);
+    }
+
+    if (video_index >= 0) {
+        AVStream *st = fc->streams[video_index];
+        AVCodecParameters *cp = st->codecpar;
+        info->has_video = 1;
+        copy_name(info->video_codec, sizeof(info->video_codec), avcodec_get_name(cp->codec_id));
+        info->width = cp->width;
+        info->height = cp->height;
+        AVRational fr = av_guess_frame_rate(fc, st, nullptr);
+        if (fr.num > 0 && fr.den > 0) info->fps_x100 = (int)((long long)fr.num * 100 / fr.den);
+        long long bps = cp->bit_rate;
+        if (bps <= 0 && fc->bit_rate > 0) bps = fc->bit_rate - audio_bps;
+        if (bps > 0) info->video_bitrate_kbps = (int)(bps / 1000);
+    }
+
+    avformat_close_input(&fc);
+    return 0;
+}
+
+#else
+
+int video_player_probe(const char *path, VideoMediaInfo *info)
+{
+    (void)path;
+    if (info) memset(info, 0, sizeof(*info));
+    return -1;
+}
+
+#endif
