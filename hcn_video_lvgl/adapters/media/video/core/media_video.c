@@ -12,6 +12,8 @@
 #include "../media_video_scan.h"
 
 #define MV_QUEUE_MAX 48
+#define MV_RESTRICT_DELAY_MS 600
+#define MV_RELEASE_DELAY_MS 1000
 
 typedef enum {
     CMD_PLAY_INDEX,
@@ -28,7 +30,8 @@ typedef enum {
     CMD_SELECT,
     CMD_WINDOW,
     CMD_AUDIO_DEVICE,
-    CMD_FRAME_SINK
+    CMD_FRAME_SINK,
+    CMD_RESTRICT
 } cmd_kind_t;
 
 typedef struct {
@@ -73,11 +76,26 @@ struct mv_ctx {
     char resume_path[MEDIA_VIDEO_PATH_MAX];
     int resume_ms;
 
+    bool driving_watch;
+    bool can_watch;
+    bool raw_can;
+    long long raw_since;
+    bool resume_after;
+    bool pending_play;
+
     cmd_t queue[MV_QUEUE_MAX];
     int qhead;
     int qcount;
     bool ended_flag;
 };
+
+static long long mv_now(mv_ctx_t *c)
+{
+    struct timespec ts;
+    if (c->plat.now_ms) return c->plat.now_ms(c->plat.user);
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
 
 static int enqueue(mv_ctx_t *c, const cmd_t *cmd, bool front)
 {
@@ -179,6 +197,8 @@ static int start_playback(mv_ctx_t *c, const char *path, int list_index)
     int rc;
     int prc = -1;
     int resume_ms = 0;
+    c->pending_play = false;
+    c->resume_after = false;
     snprintf(c->path, sizeof(c->path), "%s", path);
     title_from_path(path, c->title, sizeof(c->title));
     c->single = list_index < 0;
@@ -191,6 +211,15 @@ static int start_playback(mv_ctx_t *c, const char *path, int list_index)
     c->reason_detail = 0;
     pthread_mutex_unlock(&c->m);
     rc = c->eng.open(pl, path);
+    pthread_mutex_lock(&c->m);
+    if (rc == 0 && !c->can_watch) {
+        c->pending_play = true;
+        c->resume_ms = resume_ms;
+        snprintf(c->resume_path, sizeof(c->resume_path), "%s", path);
+        c->state = MEDIA_VIDEO_STATE_PAUSED;
+        return 0;
+    }
+    pthread_mutex_unlock(&c->m);
     if (rc == 0) prc = c->eng.play(pl);
     if (rc == 0 && prc == 0 && resume_ms > 0) c->eng.seek(pl, resume_ms);
     pthread_mutex_lock(&c->m);
@@ -325,9 +354,45 @@ static void run_command(mv_ctx_t *c, cmd_t *cmd)
         c->audio_held = false;
         break;
     case CMD_SELECT:
-        pthread_mutex_unlock(&c->m);
-        c->eng.show(pl);
-        pthread_mutex_lock(&c->m);
+        if (c->can_watch) {
+            pthread_mutex_unlock(&c->m);
+            c->eng.show(pl);
+            pthread_mutex_lock(&c->m);
+        }
+        break;
+    case CMD_RESTRICT:
+        if (cmd->a) {
+            bool was_playing = c->state == MEDIA_VIDEO_STATE_PLAYING;
+            if (was_playing) {
+                c->state = MEDIA_VIDEO_STATE_PAUSED;
+                c->resume_after = true;
+            }
+            pthread_mutex_unlock(&c->m);
+            if (was_playing) c->eng.pause(pl);
+            c->eng.hide(pl);
+            pthread_mutex_lock(&c->m);
+        } else {
+            bool do_resume = c->resume_after && c->state == MEDIA_VIDEO_STATE_PAUSED;
+            bool do_play = c->pending_play;
+            bool show = c->selected;
+            int seek_to = 0;
+            c->resume_after = false;
+            c->pending_play = false;
+            if (do_play && c->resume_ms > 1000 && strcmp(c->resume_path, c->path) == 0) seek_to = c->resume_ms;
+            if (do_play) {
+                c->resume_ms = 0;
+                c->resume_path[0] = '\0';
+            }
+            pthread_mutex_unlock(&c->m);
+            if (show) c->eng.show(pl);
+            if (do_play) {
+                if (c->eng.play(pl) == 0 && seek_to > 0) c->eng.seek(pl, seek_to);
+            } else if (do_resume) {
+                c->eng.resume(pl);
+            }
+            pthread_mutex_lock(&c->m);
+            if ((do_play || do_resume) && c->state == MEDIA_VIDEO_STATE_PAUSED) c->state = MEDIA_VIDEO_STATE_PLAYING;
+        }
         break;
     case CMD_SEEK:
         if (c->state == MEDIA_VIDEO_STATE_PLAYING || c->state == MEDIA_VIDEO_STATE_PAUSED) {
@@ -403,6 +468,8 @@ mv_ctx_t *mv_ctx_create(const media_video_engine_t *engine, const media_video_pl
     mv_playlist_init(&c->pl, (unsigned)time(NULL));
     mv_playlist_reset(&c->pl, 0, -1);
     c->state = MEDIA_VIDEO_STATE_IDLE;
+    c->can_watch = true;
+    c->raw_can = true;
     c->eng.set_callbacks(c->player, engine_state_cb, engine_reason_cb, c);
     pthread_create(&c->worker, NULL, worker_main, c);
     return c;
@@ -603,7 +670,8 @@ int mv_ctx_play_index(mv_ctx_t *c, int index, uint32_t revision)
 {
     int rc;
     pthread_mutex_lock(&c->m);
-    if (revision != c->revision) rc = -EAGAIN;
+    if (!c->can_watch) rc = -EACCES;
+    else if (revision != c->revision) rc = -EAGAIN;
     else if (index < 0 || index >= c->list.count) rc = -ENOENT;
     else {
         cmd_t cmd;
@@ -616,16 +684,26 @@ int mv_ctx_play_index(mv_ctx_t *c, int index, uint32_t revision)
     return rc;
 }
 
+static int post_watched(mv_ctx_t *c, cmd_kind_t kind, int a, const char *path)
+{
+    bool ok;
+    pthread_mutex_lock(&c->m);
+    ok = c->can_watch;
+    pthread_mutex_unlock(&c->m);
+    if (!ok) return -EACCES;
+    return post(c, kind, a, path);
+}
+
 int mv_ctx_play_path(mv_ctx_t *c, const char *path)
 {
     if (!path || !*path || strlen(path) >= MEDIA_VIDEO_PATH_MAX) return -EINVAL;
-    return post(c, CMD_PLAY_PATH, 0, path);
+    return post_watched(c, CMD_PLAY_PATH, 0, path);
 }
 
-int mv_ctx_play(mv_ctx_t *c) { return post(c, CMD_PLAY, 0, NULL); }
+int mv_ctx_play(mv_ctx_t *c) { return post_watched(c, CMD_PLAY, 0, NULL); }
 int mv_ctx_pause(mv_ctx_t *c) { return post(c, CMD_PAUSE, 0, NULL); }
-int mv_ctx_next(mv_ctx_t *c) { return post(c, CMD_NEXT, 0, NULL); }
-int mv_ctx_previous(mv_ctx_t *c) { return post(c, CMD_PREV, 0, NULL); }
+int mv_ctx_next(mv_ctx_t *c) { return post_watched(c, CMD_NEXT, 0, NULL); }
+int mv_ctx_previous(mv_ctx_t *c) { return post_watched(c, CMD_PREV, 0, NULL); }
 int mv_ctx_stop(mv_ctx_t *c) { return post(c, CMD_STOP, 0, NULL); }
 
 int mv_ctx_play_pause(mv_ctx_t *c)
@@ -677,15 +755,47 @@ int mv_ctx_select(mv_ctx_t *c, bool active)
     return post(c, CMD_SELECT, 0, NULL);
 }
 
+static void apply_watch_locked(mv_ctx_t *c, bool can)
+{
+    cmd_t cmd;
+    if (c->can_watch == can) return;
+    c->can_watch = can;
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.kind = CMD_RESTRICT;
+    cmd.a = can ? 0 : 1;
+    enqueue(c, &cmd, false);
+}
+
+static bool parked_now(mv_ctx_t *c)
+{
+    return c->plat.is_parked ? c->plat.is_parked(c->plat.user) != 0 : true;
+}
+
 void mv_ctx_poll(mv_ctx_t *c)
 {
-    (void)c;
+    bool parked = parked_now(c);
+    long long now = mv_now(c);
+    pthread_mutex_lock(&c->m);
+    bool raw = parked || c->driving_watch;
+    if (raw != c->raw_can) {
+        c->raw_can = raw;
+        c->raw_since = now;
+    }
+    if (c->raw_can != c->can_watch &&
+        now - c->raw_since >= (c->raw_can ? MV_RELEASE_DELAY_MS : MV_RESTRICT_DELAY_MS))
+        apply_watch_locked(c, c->raw_can);
+    pthread_mutex_unlock(&c->m);
 }
 
 void mv_ctx_set_driving_watch(mv_ctx_t *c, bool enabled)
 {
-    (void)c;
-    (void)enabled;
+    bool parked = parked_now(c);
+    pthread_mutex_lock(&c->m);
+    c->driving_watch = enabled;
+    c->raw_can = parked || enabled;
+    c->raw_since = mv_now(c);
+    apply_watch_locked(c, c->raw_can);
+    pthread_mutex_unlock(&c->m);
 }
 
 void mv_ctx_storage_event(mv_ctx_t *c, bool mounted, const char *mount_point)
@@ -704,7 +814,8 @@ void mv_ctx_get_snapshot(mv_ctx_t *c, media_video_snapshot_t *s)
     s->count = c->list.count;
     s->repeat = c->pl.repeat;
     s->scanning = c->scanning;
-    s->can_watch = true;
+    s->can_watch = c->can_watch;
+    s->restricted = !c->can_watch;
     s->single = c->single;
     s->reason = c->reason;
     s->reason_detail = c->reason_detail;
