@@ -530,6 +530,139 @@ static void test_restriction_during_open(void)
     mv_ctx_destroy(c);
 }
 
+static void test_storage_removal(void)
+{
+    build_tree();
+    mv_ctx_t *c = make_ctx(NULL);
+    load_list(c);
+    media_video_snapshot_t s;
+    uint32_t r = rev(c);
+    mv_ctx_play_index(c, 3, r);
+    mv_ctx_wait_idle(c, 2000);
+    int stops = fake_engine()->stop_calls;
+
+    mv_ctx_storage_event(c, false, "/tmp/mv_core_tree2");
+    mv_ctx_storage_event(c, false, "/tmp/mv_core");
+    mv_ctx_storage_event(c, false, "");
+    mv_ctx_storage_event(c, false, NULL);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_PLAYING);
+    CHECK_EQ(s.count, 5);
+    CHECK_EQ(s.revision, r);
+    CHECK_EQ(fake_engine()->stop_calls, stops);
+
+    mv_ctx_storage_event(c, false, "/tmp/mv_core_tree/b");
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_STOPPED);
+    CHECK_EQ(s.count, 3);
+    CHECK_EQ(s.revision, r + 1);
+    CHECK_EQ(s.index, -1);
+    CHECK_STR(s.path, "");
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->stop_calls, stops + 1);
+    media_video_item_t items[8];
+    CHECK_EQ(mv_ctx_get_items(c, 0, items, 8, &r), 3);
+    CHECK_STR(items[2].title, "v3");
+
+    CHECK_EQ(mv_ctx_play(c), 0);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_PLAYING);
+    CHECK_EQ(s.index, 0);
+
+    mv_ctx_pause(c);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_storage_event(c, false, ROOT);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_STOPPED);
+    CHECK_EQ(s.count, 0);
+    CHECK_EQ(fake_engine()->stop_calls, stops + 2);
+    mv_ctx_destroy(c);
+}
+
+static void test_single_removed(void)
+{
+    build_tree();
+    mv_ctx_t *c = make_ctx(NULL);
+    media_video_snapshot_t s;
+    char p[300];
+    snprintf(p, sizeof(p), "%s/outside.mp4", ROOT);
+    mv_ctx_play_path(c, p);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.single, 1);
+    mv_ctx_storage_event(c, false, ROOT);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_STOPPED);
+    CHECK_EQ(s.single, 0);
+    CHECK_STR(s.path, "");
+    CHECK_EQ(mv_ctx_play(c), 0);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_STOPPED);
+    mv_ctx_destroy(c);
+}
+
+static void test_removal_during_open(void)
+{
+    build_tree();
+    mv_ctx_t *c = make_ctx(NULL);
+    load_list(c);
+    media_video_snapshot_t s;
+    fake_engine()->open_delay_ms = 300;
+    mv_ctx_play_index(c, 0, rev(c));
+    SLEEP_MS(80);
+    mv_ctx_storage_event(c, false, ROOT);
+    CHECK(mv_ctx_wait_idle(c, 3000));
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_STOPPED);
+    CHECK_EQ(fake_engine()->play_calls, 0);
+    CHECK(fake_engine()->stop_calls >= 1);
+    mv_ctx_destroy(c);
+}
+
+static void test_mount_rescan(void)
+{
+    build_tree();
+    mv_ctx_t *c = make_ctx(NULL);
+    media_video_snapshot_t s;
+    mv_ctx_storage_event(c, true, ROOT);
+    for (int i = 0; i < 200; i++) {
+        mv_ctx_get_snapshot(c, &s);
+        if (!s.scanning && s.count > 0) break;
+        SLEEP_MS(10);
+    }
+    CHECK_EQ(s.count, 5);
+    uint32_t r = s.revision;
+    mv_ctx_storage_event(c, true, "/tmp/some_other_mount");
+    SLEEP_MS(100);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.revision, r);
+    mv_ctx_destroy(c);
+}
+
+static void test_unmount_cancels_scan(void)
+{
+    build_tree();
+    for (int i = 0; i < 20; i++) {
+        mv_ctx_t *c = make_ctx(NULL);
+        media_video_snapshot_t s;
+        mv_ctx_set_scan_root(c, ROOT);
+        mv_ctx_rescan(c);
+        mv_ctx_storage_event(c, false, ROOT);
+        for (int k = 0; k < 200; k++) {
+            mv_ctx_get_snapshot(c, &s);
+            if (!s.scanning) break;
+            SLEEP_MS(5);
+        }
+        CHECK_EQ(s.count, 0);
+        mv_ctx_destroy(c);
+    }
+}
+
 int main(void)
 {
     test_create_and_scan();
@@ -543,5 +676,10 @@ int main(void)
     test_driving_restriction();
     test_driving_watch_setting();
     test_restriction_during_open();
+    test_storage_removal();
+    test_single_removed();
+    test_removal_during_open();
+    test_mount_rescan();
+    test_unmount_cancels_scan();
     REPORT();
 }

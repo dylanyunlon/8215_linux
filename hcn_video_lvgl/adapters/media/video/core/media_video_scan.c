@@ -148,7 +148,7 @@ static int scan_dir(mv_list_t *list, const char *dir, int depth, const volatile 
     while ((e = readdir(d)) != NULL) {
         char full[MEDIA_VIDEO_PATH_MAX];
         struct stat st;
-        if (cancel && *cancel) {
+        if (cancel && __atomic_load_n((const int *)cancel, __ATOMIC_RELAXED)) {
             rc = -ECANCELED;
             break;
         }
