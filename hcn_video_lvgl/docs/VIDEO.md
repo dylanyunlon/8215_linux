@@ -1,0 +1,78 @@
+# 本地视频播放
+
+## 分层
+
+| 层 | 位置 | 内容 |
+|---|---|---|
+| 引擎 | `source/packages/application/videoplayer` | `libvideoplayer.so`：硬解（厂商 `libmsdkclient`）、软解（私有静态 FFmpeg 3.4.5）、打开前探测与自动回退、不支持原因 |
+| 适配层 | `hcn_video_lvgl/adapters/media/video` | 扫描、播放列表、循环模式、行车限制、拔卡处理、`media_video_*` 接口 |
+| 页面 | `hcn_video_lvgl/lvgl/lvgl_app/screens` | `ui_Video`（列表页、播放页、行车限制页）、`video_app`（Gerrit 接线） |
+| 板上测试 | `tools/board` | 样片生成、按编码/分辨率/帧率/码率的矩阵脚本 |
+
+## 后端选择
+
+1. `video_player_open` 用 FFmpeg 探测容器、编码、分辨率、帧率、码率。
+2. 按 `VideoPlayerConfig` 里的硬解/软解能力表判断，自动模式优先硬解。
+3. 硬解创建失败、打开失败、启动失败时回退软解，硬解的错误不对外上报。
+4. 两边都不行时，`VideoReason` 给出具体原因：分辨率、码率、帧率、编码、档次、音频编码、没有视频流等。
+
+厂商守护进程只把不支持的原因打到日志，不经回调下发，所以原因来自引擎自己的探测。
+
+## 软解画面
+
+默认 `VIDEO_SOFT_SINK_FRAME`：引擎把 RGB565 帧交给 `media_video_set_frame_sink` 的回调，页面用画布显示。
+`VIDEO_SOFT_SINK_SURFACE` 直接写厂商 surface，缓冲区是否可由 CPU 写入未在板上验证，验证通过前不要切换。
+
+## 视频层与 LVGL
+
+硬解输出是独立的 overlay 图层（z=3），不受 LVGL 绘制影响。适配层在开始播放时显示、停止/拔卡/行车限制时隐藏。
+播放页把 LVGL 屏幕和底层都设为透明（`open_hole`），离开时恢复。overlay 在 LVGL 之上还是之下需要在板上确认。
+
+## 行车限制
+
+- 停车信号 `VS_SIGNAL_PARKING`，由 `video_app.c` 的 `is_parked` 读取。
+- 变为不可观看后 600 ms 生效，变为可观看后 1000 ms 恢复，抖动不触发。
+- 生效时暂停、隐藏视频层、拒绝新的播放请求（`-EACCES`）。
+- `media_video_set_driving_watch(true)` 允许行车观看。
+
+## 拔卡
+
+`media_video_storage_event(false, mount_point)`：立即停止并关闭文件、移除该设备的条目、丢弃正在进行的扫描，正在打开的文件不会再开始播放。
+车载服务这版头文件没有存储订阅接口，`video_app.c` 轮询 `vs_storage_get_mounts` 做差分；也提供了符合 `vs_storage_cb_t` 的 `hcn_video_app_storage_event`。
+
+## 音频焦点
+
+视频复用 `VS_AUDIO_FOCUS_LOCAL_MUSIC` 和 `VS_AUDIO_SOURCE_LOCAL_MUSIC`。厂商守护进程只有一个播放器，音乐硬解和视频不能同时用，
+`hcn_video_app_register(release_other_sources)` 的参数传 `media_music_select(false)` 的包装。
+
+## Gerrit 集成步骤
+
+1. `adapters/media/CMakeLists.txt` 末尾加 `add_subdirectory(video)`，设置 `HCN_APP_VIDEO_USE_SDK=ON`。
+2. 把 126 上编出的 `libvideoplayer.so` 放进 `adapters/media/sdk/video/lib/`；`sdk/video/include/video_player.h` 必须和引擎头文件一致（测试会检查）。
+3. `lvgl_app` 的 CMake 加入 `screens/ui_Video.c`、`screens/video_app.c`，字体沿用 `music_font_20/32`。
+4. 应用启动时调用 `hcn_video_app_register(...)`，主页入口用 `displayfocusmanager_open_app(APP_VIDEO)`。
+
+## 测试
+
+```
+sh source/packages/application/videoplayer/tests/run_tests.sh            # 引擎，FFPREFIX=<FFmpeg 3.4.5 前缀> 时加跑命令行冒烟
+sh hcn_video_lvgl/adapters/media/tests/run_tests.sh                      # 适配层，FFPREFIX 设了会跑 dlopen 端到端
+bash hcn_video_lvgl/tools/video_ui_harness/run_tests.sh                  # 页面，主机无头 LVGL 9.3.0，SAN=1 加 ASan/UBSan
+```
+
+私有 FFmpeg 主机构建：
+
+```
+FFMPEG_TARBALL=<ffmpeg-3.4.5 源码包> FFMPEG_OUT=/tmp/ff345 FFMPEG_EXTRA="--disable-asm --disable-yasm" \
+  sh source/packages/application/videoplayer/ffmpeg/build_ffmpeg.sh
+```
+
+## 板上校准
+
+```
+sh tools/board/gen_video_matrix.sh /tmp/video_matrix full      # 主机上生成样片，拷到 SD 卡
+sh /data/board_video_matrix.sh /media/ext_sdcard2/matrix hw 4  # 板上，输出每种编码能播的最大分辨率、帧率、码率
+sh /data/board_video_matrix.sh /media/ext_sdcard2/matrix soft 4
+```
+
+用 `SUMMARY` 行的结果改 `video_player_config_default` 里的 `hw_limits`、`soft_limits`。
