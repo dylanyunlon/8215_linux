@@ -335,7 +335,10 @@ int open_locked(VideoPlayer *p, const char *path)
         sink_init(p, &p->hw_sink, VIDEO_BACKEND_HW, &sink);
         p->hw.reset(video_hw_create(sink, p->cfg.hw_start_timeout_ms, p->cfg.hw_settle_ms));
     }
-    if (!p->hw) return fail(p, VIDEO_REASON_BACKEND_UNAVAILABLE, 0);
+    if (!p->hw) {
+        if (soft_possible(p)) return open_soft(p, path, &mi, probed);
+        return fail(p, VIDEO_REASON_BACKEND_UNAVAILABLE, 0);
+    }
 
     bool can_fall_back = soft_possible(p);
     set_defer(p, can_fall_back);

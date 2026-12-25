@@ -532,6 +532,19 @@ void test_unprobeable_file_has_no_fallback()
     video_player_destroy(p);
 }
 
+void test_fallback_when_hw_unavailable()
+{
+    Shared sh;
+    VideoPlayer *p = make_auto(&sh, nullptr, nullptr);
+    fake_vendor()->setup_ok = 0;
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
+    CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_SOFT);
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK(wait_state(p, VIDEO_STATE_ENDED, 4000));
+    CHECK(sh.reasons.empty());
+    video_player_destroy(p);
+}
+
 }
 
 int main(int argc, char **argv)
@@ -557,5 +570,6 @@ int main(int argc, char **argv)
     test_prefer_hw_never_falls_back();
     test_hw_success_reports_later_errors();
     test_unprobeable_file_has_no_fallback();
+    test_fallback_when_hw_unavailable();
     REPORT();
 }
