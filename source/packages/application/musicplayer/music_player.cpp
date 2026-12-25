@@ -57,6 +57,41 @@ std::false_type can_reset(...);
 }
 typedef decltype(hwapi::can_reset<MediaPlayer>(0)) HwResetSupport;
 
+namespace hwapi {
+template <typename P>
+auto can_get_duration(int) -> decltype(std::declval<P &>().getDuration(), std::true_type());
+template <typename P>
+std::false_type can_get_duration(...);
+template <typename P>
+auto can_info_cb(int) -> decltype(std::declval<P &>().setInfoCallback(
+                                      static_cast<void (*)(int, int, void *)>(0),
+                                      static_cast<void *>(0)),
+                                  std::true_type());
+template <typename P>
+std::false_type can_info_cb(...);
+}
+typedef decltype(hwapi::can_get_duration<MediaPlayer>(0)) HwDurationSupport;
+typedef decltype(hwapi::can_info_cb<MediaPlayer>(0)) HwInfoCbSupport;
+
+static const int kHwInfoFileSeekNotSupported = 0;
+static const int kHwInfoSeekComplete = 3;
+static const long long kHwSeekCompleteWaitMs = 3000;
+
+template <typename P>
+static inline long long hw_duration_ms(P *p, std::true_type)
+{
+    long long us = (long long)p->getDuration();
+    return us > 0 ? us / 1000 : 0;
+}
+template <typename P>
+static inline long long hw_duration_ms(P *, std::false_type) { return 0; }
+
+template <typename P>
+static inline void hw_set_info_cb(P *p, void (*cb)(int, int, void *), void *ud, std::true_type)
+{ p->setInfoCallback(cb, ud); }
+template <typename P>
+static inline void hw_set_info_cb(P *, void (*)(int, int, void *), void *, std::false_type) {}
+
 template <typename P>
 static inline void hw_reset(P *p, std::true_type) { p->reset(); }
 template <typename P>
@@ -125,6 +160,9 @@ struct MusicPlayerContext {
     long long            hw_base_ms;     /* position at the last anchor        */
     long long            hw_anchor_ms;   /* CLOCK_MONOTONIC ms, 0 = clock stopped */
     long long            hw_ignore_stopped_until;
+    long long            hw_dur_ms;
+    long long            hw_seek_until;
+    bool                 hw_seek_unsupported;
 
     std::recursive_mutex  mtx;
     std::mutex            hw_ipc_mtx;
@@ -142,6 +180,7 @@ static int hw_clock_pos(const MusicPlayerContext *ctx)
 {
     long long v = ctx->hw_base_ms;
     if (ctx->hw_anchor_ms) v += mono_ms() - ctx->hw_anchor_ms;
+    if (ctx->hw_dur_ms > 0 && v > ctx->hw_dur_ms) v = ctx->hw_dur_ms;
     return v < 0 ? 0 : (int)v;
 }
 static void hw_clock_start(MusicPlayerContext *ctx, long long base)
@@ -149,7 +188,7 @@ static void hw_clock_start(MusicPlayerContext *ctx, long long base)
 static void hw_clock_freeze(MusicPlayerContext *ctx)
 { ctx->hw_base_ms = hw_clock_pos(ctx); ctx->hw_anchor_ms = 0; }
 static void hw_clock_reset(MusicPlayerContext *ctx)
-{ ctx->hw_base_ms = 0; ctx->hw_anchor_ms = 0; }
+{ ctx->hw_base_ms = 0; ctx->hw_anchor_ms = 0; ctx->hw_seek_until = 0; }
 
 
 static void media_state_callback_wrapper(int new_state, void *user_data)
@@ -168,7 +207,7 @@ static void media_state_callback_wrapper(int new_state, void *user_data)
         case MediaPlayer::PlayingState:
             ctx->state = PLAYER_STATE_PLAYING;
             ctx->hw_ignore_stopped_until = 0;
-            if (!ctx->hw_anchor_ms) ctx->hw_anchor_ms = mono_ms();
+            if (!ctx->hw_anchor_ms && !ctx->hw_seek_until) ctx->hw_anchor_ms = mono_ms();
             break;
         case MediaPlayer::PausedState:
             ctx->state = PLAYER_STATE_PAUSED;
@@ -195,6 +234,26 @@ static void media_state_callback_wrapper(int new_state, void *user_data)
     }
 
     if (cb) cb(s, data);
+}
+
+static void media_info_callback_wrapper(int info_type, int extra, void *user_data)
+{
+    MusicPlayerContext *ctx = (MusicPlayerContext *)user_data;
+    if (!ctx) return;
+
+    std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
+    if (info_type == kHwInfoSeekComplete) {
+        if (ctx->hw_seek_until) {
+            ctx->hw_seek_until = 0;
+            if (ctx->state == PLAYER_STATE_PLAYING) hw_clock_start(ctx, ctx->hw_base_ms);
+        }
+        printf("[MusicPlayer] hw seek complete at %lld ms\n", ctx->hw_base_ms);
+    } else if (info_type == kHwInfoFileSeekNotSupported) {
+        ctx->hw_seek_unsupported = true;
+        printf("[MusicPlayer] hw file seek not supported\n");
+    } else {
+        printf("[MusicPlayer] hw info: %d extra %d\n", info_type, extra);
+    }
 }
 
 
@@ -355,7 +414,12 @@ static void *position_poll_func(void *arg)
                     }
 #endif
                 } else {
+                    if (ctx->hw_seek_until && mono_ms() >= ctx->hw_seek_until) {
+                        ctx->hw_seek_until = 0;
+                        hw_clock_start(ctx, ctx->hw_base_ms);
+                    }
                     pos = hw_clock_pos(ctx);   /* local clock, no IPC */
+                    if (ctx->hw_dur_ms > 0) dur = (int)ctx->hw_dur_ms;
                 }
                 cb = ctx->position_cb;
                 data = ctx->position_cb_data;
@@ -412,11 +476,15 @@ MusicPlayerContext *music_player_create(void)
     ctx->hw_base_ms = 0;
     ctx->hw_anchor_ms = 0;
     ctx->hw_ignore_stopped_until = 0;
+    ctx->hw_dur_ms = 0;
+    ctx->hw_seek_until = 0;
+    ctx->hw_seek_unsupported = false;
 
     bool hw_ok = (kHwPlaysFile || kHwOpenUri) && hw_decoder_requested();
     ctx->player = hw_ok ? new (std::nothrow) MediaPlayer() : NULL;
     if (ctx->player && ctx->player->setup()) {
         ctx->player->setStateCallback(media_state_callback_wrapper, ctx);
+        hw_set_info_cb(ctx->player, media_info_callback_wrapper, ctx, HwInfoCbSupport());
         ctx->player_ready = true;
         ctx->use_soft = false;
         printf("[MusicPlayer] Created with hardware decoder (MediaPlayer)\n");
@@ -593,7 +661,7 @@ int music_player_play(MusicPlayerContext *ctx, int index)
                 lock.unlock();
                 p->resume();
                 lock.lock();
-                hw_clock_start(ctx, ctx->hw_base_ms);
+                if (!ctx->hw_seek_until) hw_clock_start(ctx, ctx->hw_base_ms);
             }
             ctx->state = PLAYER_STATE_PLAYING;
 
@@ -623,13 +691,19 @@ int music_player_play(MusicPlayerContext *ctx, int index)
     if (!ctx->use_soft) {
         MediaPlayer *p = ctx->player;
         ctx->hw_ignore_stopped_until = mono_ms() + 1500;
+        ctx->hw_dur_ms = 0;
+        ctx->hw_seek_until = 0;
+        ctx->hw_seek_unsupported = false;
         lock.unlock();
         bool ok;
         if (kHwOpenUri) ok = hw_open_play(p, path, HwOpenUriSupport());
         else { hw_play_path(p, path, HwPlayPathSupport()); ok = true; }
+        long long dur_ms = 0;
         if (!ok) {
             fprintf(stderr, "[MusicPlayer] hw openUri failed for %s, switching to soft decoder\n", path.c_str());
             p->stop();
+        } else {
+            dur_ms = hw_duration_ms(p, HwDurationSupport());
         }
         lock.lock();
         if (!ok) {
@@ -637,6 +711,8 @@ int music_player_play(MusicPlayerContext *ctx, int index)
         } else {
             printf("[MusicPlayer] hw openUri+play issued: %s\n", path.c_str());
             hw_clock_reset(ctx);
+            ctx->hw_dur_ms = dur_ms;
+            printf("[MusicPlayer] hw duration: %lld ms\n", dur_ms);
         }
     }
     if (ctx->use_soft) {
@@ -713,7 +789,7 @@ int music_player_resume(MusicPlayerContext *ctx)
     p->resume();
     lock.lock();
     if (ctx->state == PLAYER_STATE_PAUSED) {
-        hw_clock_start(ctx, ctx->hw_base_ms);
+        if (!ctx->hw_seek_until) hw_clock_start(ctx, ctx->hw_base_ms);
         ctx->state = PLAYER_STATE_PLAYING;
     }
     return 0;
@@ -802,10 +878,21 @@ int music_player_seek(MusicPlayerContext *ctx, int position_ms)
     }
 
     std::lock_guard<std::mutex> ipc(ctx->hw_ipc_mtx);
+    {
+        std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
+        if (ctx->hw_seek_unsupported) {
+            printf("[MusicPlayer] hw seek to %d ms refused: file seek not supported\n", position_ms);
+            return -1;
+        }
+        if (position_ms < 0) position_ms = 0;
+        if (ctx->hw_dur_ms > 0 && position_ms > ctx->hw_dur_ms) position_ms = (int)ctx->hw_dur_ms;
+    }
     ctx->player->seek((double)position_ms);
     std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
-    if (ctx->state == PLAYER_STATE_PLAYING) hw_clock_start(ctx, position_ms);
-    else { ctx->hw_base_ms = position_ms; ctx->hw_anchor_ms = 0; }
+    ctx->hw_base_ms = position_ms;
+    ctx->hw_anchor_ms = 0;
+    ctx->hw_seek_until = mono_ms() + kHwSeekCompleteWaitMs;
+    printf("[MusicPlayer] hw seek to %d ms issued\n", position_ms);
     return 0;
 }
 
