@@ -1,0 +1,479 @@
+#include <memory>
+#include <mutex>
+#include <new>
+#include <string>
+#include <string.h>
+
+#include "video_backend.h"
+#include "video_player.h"
+
+namespace {
+
+const int kDefaultWidth = 1024;
+const int kDefaultHeight = 600;
+const int kDefaultZOrder = 3;
+
+}
+
+struct SinkCtx {
+    VideoPlayer *player;
+    VideoBackend kind;
+};
+
+struct VideoPlayer {
+    VideoPlayerConfig cfg;
+    std::string hw_codecs;
+    std::string soft_codecs;
+    std::string soft_audio;
+    std::string audio_device;
+    std::mutex api_mtx;
+    std::mutex st_mtx;
+    VideoState state;
+    VideoReason reason;
+    int reason_detail;
+    VideoBackend active_kind;
+    VideoMediaInfo info;
+    bool info_valid;
+    std::string path;
+    std::unique_ptr<PlayBackend> hw;
+    SinkCtx hw_sink;
+    PlayBackend *active;
+    IAtcSurface *surface;
+    int surface_fmt;
+    int surface_w;
+    int surface_h;
+    int win_x, win_y, win_w, win_h;
+    int zorder;
+    bool visible;
+    VideoStateCb state_cb;
+    void *state_user;
+    VideoReasonCb reason_cb;
+    void *reason_user;
+};
+
+namespace {
+
+void set_state(VideoPlayer *p, VideoState s)
+{
+    VideoStateCb cb;
+    void *user;
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        if (p->state == s) return;
+        p->state = s;
+        cb = p->state_cb;
+        user = p->state_user;
+    }
+    if (cb) cb(s, user);
+}
+
+void set_reason(VideoPlayer *p, VideoReason r, int detail)
+{
+    VideoReasonCb cb;
+    void *user;
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        if (p->reason == VIDEO_REASON_NONE || r != VIDEO_REASON_SEEK_UNSUPPORTED) {
+            p->reason = r;
+            p->reason_detail = detail;
+        }
+        cb = p->reason_cb;
+        user = p->reason_user;
+    }
+    if (cb) cb(r, detail, user);
+}
+
+bool from_active(const SinkCtx *c)
+{
+    std::lock_guard<std::mutex> g(c->player->st_mtx);
+    return c->player->active_kind == c->kind;
+}
+
+void sink_state(void *u, VideoState s)
+{
+    SinkCtx *c = static_cast<SinkCtx *>(u);
+    if (from_active(c)) set_state(c->player, s);
+}
+
+void sink_reason(void *u, VideoReason r, int detail)
+{
+    SinkCtx *c = static_cast<SinkCtx *>(u);
+    if (from_active(c)) set_reason(c->player, r, detail);
+}
+
+void apply_surface_props(VideoPlayer *p)
+{
+    if (!p->surface) return;
+    IAtcSurface_setLayerZOrder(p->surface, (u_int32_t)p->zorder);
+    IAtcSurface_setWindow(p->surface, p->win_x, p->win_y, p->win_w, p->win_h);
+    if (p->visible) IAtcSurface_show(p->surface);
+    else IAtcSurface_hide(p->surface);
+}
+
+void drop_surface(VideoPlayer *p)
+{
+    if (p->surface) IAtcSurface_release(p->surface);
+    p->surface = nullptr;
+    p->surface_w = 0;
+    p->surface_h = 0;
+    p->surface_fmt = 0;
+}
+
+bool ensure_surface(VideoPlayer *p, int fmt, int w, int h)
+{
+    if (p->surface && p->surface_fmt == fmt && p->surface_w == w && p->surface_h == h) return true;
+    drop_surface(p);
+    p->surface = atc_createsurface(ATCSURF_TYPE_DEFAULT, w, h, fmt);
+    if (!p->surface) return false;
+    p->surface_fmt = fmt;
+    p->surface_w = w;
+    p->surface_h = h;
+    apply_surface_props(p);
+    return true;
+}
+
+void sink_init(VideoPlayer *p, SinkCtx *c, VideoBackend kind, BackendSink *s)
+{
+    c->player = p;
+    c->kind = kind;
+    s->on_state = sink_state;
+    s->on_reason = sink_reason;
+    s->user = c;
+}
+
+int fail(VideoPlayer *p, VideoReason r, int detail)
+{
+    set_reason(p, r, detail);
+    set_state(p, VIDEO_STATE_ERROR);
+    return -1;
+}
+
+int open_locked(VideoPlayer *p, const char *path)
+{
+    if (p->active) p->active->stop();
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        p->active = nullptr;
+        p->active_kind = VIDEO_BACKEND_NONE;
+        p->reason = VIDEO_REASON_NONE;
+        p->reason_detail = 0;
+    }
+    set_state(p, VIDEO_STATE_OPENING);
+    p->path = path;
+    memset(&p->info, 0, sizeof(p->info));
+    p->info_valid = false;
+
+    if (!ensure_surface(p, ATC_PIX_FMT_NV12M_PRIVATE1, p->cfg.surface_width, p->cfg.surface_height))
+        return fail(p, VIDEO_REASON_SURFACE, 0);
+
+    if (!p->hw) {
+        BackendSink sink;
+        sink_init(p, &p->hw_sink, VIDEO_BACKEND_HW, &sink);
+        p->hw.reset(video_hw_create(sink, p->cfg.hw_start_timeout_ms, p->cfg.hw_settle_ms));
+    }
+    if (!p->hw) return fail(p, VIDEO_REASON_BACKEND_UNAVAILABLE, 0);
+
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        p->active = p->hw.get();
+        p->active_kind = VIDEO_BACKEND_HW;
+    }
+    if (!p->hw->open(path, p->surface)) {
+        {
+            std::lock_guard<std::mutex> g(p->st_mtx);
+            p->active = nullptr;
+            p->active_kind = VIDEO_BACKEND_NONE;
+        }
+        set_state(p, VIDEO_STATE_ERROR);
+        return -1;
+    }
+    set_state(p, VIDEO_STATE_READY);
+    return 0;
+}
+
+}
+
+void video_player_config_default(VideoPlayerConfig *cfg)
+{
+    memset(cfg, 0, sizeof(*cfg));
+    cfg->prefer = VIDEO_PREFER_AUTO;
+    cfg->surface_width = kDefaultWidth;
+    cfg->surface_height = kDefaultHeight;
+    cfg->window_x = 0;
+    cfg->window_y = 0;
+    cfg->window_w = kDefaultWidth;
+    cfg->window_h = kDefaultHeight;
+    cfg->zorder = kDefaultZOrder;
+    cfg->soft_pix_fmt = ATC_PIX_FMT_NV12;
+    cfg->hw_start_timeout_ms = 3000;
+    cfg->hw_settle_ms = 500;
+    cfg->hw_limits.max_width = 1920;
+    cfg->hw_limits.max_height = 1088;
+    cfg->hw_limits.max_fps = 60;
+    cfg->hw_limits.max_bitrate_kbps = 0;
+    cfg->soft_limits.max_width = 854;
+    cfg->soft_limits.max_height = 480;
+    cfg->soft_limits.max_fps = 30;
+    cfg->soft_limits.max_bitrate_kbps = 2500;
+    cfg->hw_video_codecs = "h264,hevc,mpeg1video,mpeg2video,mpeg4,msmpeg4v3,h263,mjpeg,vc1,wmv3,wmv1,wmv2,vp6,vp6f,vp8,rv30,rv40";
+    cfg->soft_video_codecs = "h264,mpeg4,msmpeg4v3,mpeg1video,mpeg2video,h263,mjpeg,vp8,wmv1,wmv2";
+    cfg->soft_audio_codecs = "mp3,mp2,aac,ac3,flac,vorbis,wmav1,wmav2,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le";
+    cfg->audio_device = "plughw:0,0";
+}
+
+VideoPlayer *video_player_create(const VideoPlayerConfig *cfg)
+{
+    VideoPlayer *p = new (std::nothrow) VideoPlayer();
+    if (!p) return nullptr;
+    if (cfg) p->cfg = *cfg;
+    else video_player_config_default(&p->cfg);
+    p->hw_codecs = p->cfg.hw_video_codecs ? p->cfg.hw_video_codecs : "";
+    p->soft_codecs = p->cfg.soft_video_codecs ? p->cfg.soft_video_codecs : "";
+    p->soft_audio = p->cfg.soft_audio_codecs ? p->cfg.soft_audio_codecs : "";
+    p->audio_device = p->cfg.audio_device ? p->cfg.audio_device : "";
+    p->cfg.hw_video_codecs = p->hw_codecs.c_str();
+    p->cfg.soft_video_codecs = p->soft_codecs.c_str();
+    p->cfg.soft_audio_codecs = p->soft_audio.c_str();
+    p->cfg.audio_device = p->audio_device.c_str();
+    p->state = VIDEO_STATE_IDLE;
+    p->reason = VIDEO_REASON_NONE;
+    p->reason_detail = 0;
+    p->active_kind = VIDEO_BACKEND_NONE;
+    memset(&p->info, 0, sizeof(p->info));
+    p->info_valid = false;
+    p->active = nullptr;
+    p->surface = nullptr;
+    p->surface_fmt = 0;
+    p->surface_w = 0;
+    p->surface_h = 0;
+    p->win_x = p->cfg.window_x;
+    p->win_y = p->cfg.window_y;
+    p->win_w = p->cfg.window_w;
+    p->win_h = p->cfg.window_h;
+    p->zorder = p->cfg.zorder;
+    p->visible = false;
+    p->state_cb = nullptr;
+    p->state_user = nullptr;
+    p->reason_cb = nullptr;
+    p->reason_user = nullptr;
+    return p;
+}
+
+void video_player_destroy(VideoPlayer *p)
+{
+    if (!p) return;
+    {
+        std::lock_guard<std::mutex> g(p->api_mtx);
+        {
+            std::lock_guard<std::mutex> s(p->st_mtx);
+            p->state_cb = nullptr;
+            p->reason_cb = nullptr;
+            p->active = nullptr;
+            p->active_kind = VIDEO_BACKEND_NONE;
+        }
+        p->hw.reset();
+        drop_surface(p);
+    }
+    delete p;
+}
+
+void video_player_set_state_callback(VideoPlayer *p, VideoStateCb cb, void *user)
+{
+    if (!p) return;
+    std::lock_guard<std::mutex> g(p->st_mtx);
+    p->state_cb = cb;
+    p->state_user = user;
+}
+
+void video_player_set_reason_callback(VideoPlayer *p, VideoReasonCb cb, void *user)
+{
+    if (!p) return;
+    std::lock_guard<std::mutex> g(p->st_mtx);
+    p->reason_cb = cb;
+    p->reason_user = user;
+}
+
+int video_player_set_window(VideoPlayer *p, int x, int y, int w, int h)
+{
+    if (!p || w <= 0 || h <= 0) return -1;
+    std::lock_guard<std::mutex> g(p->api_mtx);
+    p->win_x = x;
+    p->win_y = y;
+    p->win_w = w;
+    p->win_h = h;
+    if (p->surface) IAtcSurface_setWindow(p->surface, x, y, w, h);
+    return 0;
+}
+
+int video_player_set_zorder(VideoPlayer *p, int zorder)
+{
+    if (!p || zorder < 0) return -1;
+    std::lock_guard<std::mutex> g(p->api_mtx);
+    p->zorder = zorder;
+    if (p->surface) IAtcSurface_setLayerZOrder(p->surface, (u_int32_t)zorder);
+    return 0;
+}
+
+int video_player_show(VideoPlayer *p)
+{
+    if (!p) return -1;
+    std::lock_guard<std::mutex> g(p->api_mtx);
+    p->visible = true;
+    if (p->surface) IAtcSurface_show(p->surface);
+    return 0;
+}
+
+int video_player_hide(VideoPlayer *p)
+{
+    if (!p) return -1;
+    std::lock_guard<std::mutex> g(p->api_mtx);
+    p->visible = false;
+    if (p->surface) IAtcSurface_hide(p->surface);
+    return 0;
+}
+
+int video_player_set_audio_device(VideoPlayer *p, const char *device)
+{
+    if (!p) return -1;
+    std::lock_guard<std::mutex> g(p->api_mtx);
+    p->audio_device = device ? device : "";
+    p->cfg.audio_device = p->audio_device.c_str();
+    return 0;
+}
+
+int video_player_open(VideoPlayer *p, const char *path)
+{
+    if (!p || !path || !*path) return -1;
+    std::lock_guard<std::mutex> g(p->api_mtx);
+    return open_locked(p, path);
+}
+
+int video_player_play(VideoPlayer *p)
+{
+    if (!p) return -1;
+    std::lock_guard<std::mutex> g(p->api_mtx);
+    VideoState s = video_player_get_state(p);
+    if (s == VIDEO_STATE_STOPPED || s == VIDEO_STATE_ENDED) {
+        if (open_locked(p, p->path.c_str()) != 0) return -1;
+    } else if (s == VIDEO_STATE_PAUSED) {
+        return p->active && p->active->resume() ? 0 : -1;
+    } else if (s != VIDEO_STATE_READY) {
+        return s == VIDEO_STATE_PLAYING ? 0 : -1;
+    }
+    if (!p->active) return -1;
+    if (!p->active->play()) {
+        VideoReason r = video_player_get_reason(p);
+        if (r == VIDEO_REASON_NONE) set_reason(p, VIDEO_REASON_DECODER_ERROR, 0);
+        set_state(p, VIDEO_STATE_ERROR);
+        return -1;
+    }
+    set_state(p, VIDEO_STATE_PLAYING);
+    return 0;
+}
+
+int video_player_pause(VideoPlayer *p)
+{
+    if (!p) return -1;
+    std::lock_guard<std::mutex> g(p->api_mtx);
+    if (!p->active || video_player_get_state(p) != VIDEO_STATE_PLAYING) return 0;
+    return p->active->pause() ? 0 : -1;
+}
+
+int video_player_resume(VideoPlayer *p)
+{
+    if (!p) return -1;
+    std::lock_guard<std::mutex> g(p->api_mtx);
+    if (!p->active || video_player_get_state(p) != VIDEO_STATE_PAUSED) return 0;
+    return p->active->resume() ? 0 : -1;
+}
+
+int video_player_stop(VideoPlayer *p)
+{
+    if (!p) return -1;
+    std::lock_guard<std::mutex> g(p->api_mtx);
+    VideoState s = video_player_get_state(p);
+    if (!p->active || s == VIDEO_STATE_IDLE || s == VIDEO_STATE_STOPPED) return 0;
+    p->active->stop();
+    set_state(p, VIDEO_STATE_STOPPED);
+    return 0;
+}
+
+int video_player_seek(VideoPlayer *p, int position_ms)
+{
+    if (!p || position_ms < 0) return -1;
+    std::lock_guard<std::mutex> g(p->api_mtx);
+    VideoState s = video_player_get_state(p);
+    if (!p->active || (s != VIDEO_STATE_PLAYING && s != VIDEO_STATE_PAUSED)) return -1;
+    int r = p->active->seek(position_ms);
+    if (r != 0) set_reason(p, VIDEO_REASON_SEEK_UNSUPPORTED, 0);
+    return r;
+}
+
+int video_player_get_position_ms(VideoPlayer *p)
+{
+    if (!p) return 0;
+    PlayBackend *b;
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        b = p->active;
+    }
+    return b ? b->position_ms() : 0;
+}
+
+int video_player_get_duration_ms(VideoPlayer *p)
+{
+    if (!p) return 0;
+    PlayBackend *b;
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        b = p->active;
+    }
+    return b ? b->duration_ms() : 0;
+}
+
+VideoState video_player_get_state(VideoPlayer *p)
+{
+    if (!p) return VIDEO_STATE_IDLE;
+    std::lock_guard<std::mutex> g(p->st_mtx);
+    return p->state;
+}
+
+VideoBackend video_player_get_backend(VideoPlayer *p)
+{
+    if (!p) return VIDEO_BACKEND_NONE;
+    std::lock_guard<std::mutex> g(p->st_mtx);
+    return p->active_kind;
+}
+
+VideoReason video_player_get_reason(VideoPlayer *p)
+{
+    if (!p) return VIDEO_REASON_NONE;
+    std::lock_guard<std::mutex> g(p->st_mtx);
+    return p->reason;
+}
+
+int video_player_get_info(VideoPlayer *p, VideoMediaInfo *info)
+{
+    if (!p || !info) return -1;
+    std::lock_guard<std::mutex> g(p->st_mtx);
+    if (!p->info_valid) return -1;
+    *info = p->info;
+    return 0;
+}
+
+int video_player_probe(const char *path, VideoMediaInfo *info)
+{
+    (void)path;
+    (void)info;
+    return -1;
+}
+
+int video_player_check(const VideoPlayerConfig *cfg, const VideoMediaInfo *info,
+                       VideoBackend *backend, VideoReason *reason)
+{
+    (void)cfg;
+    (void)info;
+    if (backend) *backend = VIDEO_BACKEND_HW;
+    if (reason) *reason = VIDEO_REASON_NONE;
+    return 0;
+}
