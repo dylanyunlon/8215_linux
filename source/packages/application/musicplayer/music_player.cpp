@@ -692,8 +692,8 @@ int music_player_play(MusicPlayerContext *ctx, int index)
         MediaPlayer *p = ctx->player;
         ctx->hw_ignore_stopped_until = mono_ms() + 1500;
         ctx->hw_dur_ms = 0;
-        ctx->hw_seek_until = 0;
         ctx->hw_seek_unsupported = false;
+        hw_clock_reset(ctx);
         lock.unlock();
         bool ok;
         if (kHwOpenUri) ok = hw_open_play(p, path, HwOpenUriSupport());
@@ -710,7 +710,6 @@ int music_player_play(MusicPlayerContext *ctx, int index)
             ensure_soft_transport(ctx);
         } else {
             printf("[MusicPlayer] hw openUri+play issued: %s\n", path.c_str());
-            hw_clock_reset(ctx);
             ctx->hw_dur_ms = dur_ms;
             printf("[MusicPlayer] hw duration: %lld ms\n", dur_ms);
         }
@@ -886,12 +885,11 @@ int music_player_seek(MusicPlayerContext *ctx, int position_ms)
         }
         if (position_ms < 0) position_ms = 0;
         if (ctx->hw_dur_ms > 0 && position_ms > ctx->hw_dur_ms) position_ms = (int)ctx->hw_dur_ms;
+        ctx->hw_base_ms = position_ms;
+        ctx->hw_anchor_ms = 0;
+        ctx->hw_seek_until = mono_ms() + kHwSeekCompleteWaitMs;
     }
     ctx->player->seek((double)position_ms);
-    std::lock_guard<std::recursive_mutex> lock(ctx->mtx);
-    ctx->hw_base_ms = position_ms;
-    ctx->hw_anchor_ms = 0;
-    ctx->hw_seek_until = mono_ms() + kHwSeekCompleteWaitMs;
     printf("[MusicPlayer] hw seek to %d ms issued\n", position_ms);
     return 0;
 }
