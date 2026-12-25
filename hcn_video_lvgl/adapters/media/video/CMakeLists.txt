@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.8.2)
+find_package(Threads REQUIRED)
+set(HCN_VIDEO_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+add_library(hcn_media_video STATIC core/media_video.c core/media_video_api.c core/media_video_scan.c
+    core/media_video_formats.c core/media_video_playlist.c)
+target_include_directories(hcn_media_video PUBLIC "${HCN_VIDEO_DIR}/../include"
+    PRIVATE "${HCN_VIDEO_DIR}" "${HCN_VIDEO_DIR}/../sdk/video/include")
+target_link_libraries(hcn_media_video PUBLIC Threads::Threads)
+if(HCN_APP_VIDEO_USE_SDK)
+    target_sources(hcn_media_video PRIVATE platform/media_video_engine.c)
+    target_link_libraries(hcn_media_video PUBLIC ${CMAKE_DL_LIBS})
+    install(FILES "${HCN_VIDEO_DIR}/../sdk/video/lib/libvideoplayer.so" DESTINATION lib/hcn_application)
+else()
+    target_sources(hcn_media_video PRIVATE platform/media_video_stub.c)
+endif()

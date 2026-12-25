@@ -2,6 +2,8 @@
 
 #include "../media_video_engine.h"
 
+void media_video_engine_stub(media_video_engine_t *engine);
+
 static void *s_create(void) { return NULL; }
 static void s_destroy(void *p) { (void)p; }
 static void s_set_callbacks(void *p, mv_engine_state_fn sf, mv_engine_reason_fn rf, void *u)
@@ -35,6 +37,12 @@ static int s_void(void *p) { (void)p; return -1; }
 static int s_open(void *p, const char *path) { (void)p; (void)path; return -1; }
 static int s_seek(void *p, int ms) { (void)p; (void)ms; return -1; }
 static int s_zero(void *p) { (void)p; return 0; }
+
+int media_video_engine_load(media_video_engine_t *e)
+{
+    media_video_engine_stub(e);
+    return -1;
+}
 
 void media_video_engine_stub(media_video_engine_t *e)
 {
