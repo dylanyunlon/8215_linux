@@ -422,6 +422,116 @@ void test_destroy_during_play_and_replay()
     video_player_destroy(p);
 }
 
+VideoPlayer *make_auto(Shared *sh, const char *name_unused, VideoPlayerConfig *cfg_in)
+{
+    (void)name_unused;
+    VideoPlayerConfig cfg;
+    video_player_config_default(&cfg);
+    cfg.prefer = VIDEO_PREFER_AUTO;
+    cfg.hw_start_timeout_ms = 400;
+    cfg.hw_settle_ms = 60;
+    if (cfg_in) cfg = *cfg_in;
+    return make(sh, &cfg);
+}
+
+void test_fallback_on_play_error()
+{
+    Shared sh;
+    VideoPlayer *p = make_auto(&sh, nullptr, nullptr);
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
+    CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_HW);
+    fake_vendor()->play_mode = FAKE_PLAY_ERROR_INFO;
+    fake_vendor()->error_info_type = 1;
+    fake_vendor()->error_extra = 4;
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_SOFT);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_PLAYING);
+    CHECK(!saw_state(VIDEO_STATE_ERROR));
+    CHECK(sh.reasons.empty());
+    CHECK_EQ(video_player_get_reason(p), VIDEO_REASON_NONE);
+    CHECK(wait_state(p, VIDEO_STATE_ENDED, 4000));
+    CHECK(frame_count() >= 20);
+    CHECK(fake_vendor()->stop_calls >= 1);
+    video_player_destroy(p);
+}
+
+void test_fallback_on_open_failure()
+{
+    Shared sh;
+    VideoPlayer *p = make_auto(&sh, nullptr, nullptr);
+    fake_vendor()->open_ok = 0;
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
+    CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_SOFT);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_READY);
+    CHECK(sh.reasons.empty());
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK(wait_state(p, VIDEO_STATE_ENDED, 4000));
+    video_player_destroy(p);
+}
+
+void test_no_fallback_when_soft_cannot_play()
+{
+    Shared sh;
+    VideoPlayerConfig cfg;
+    video_player_config_default(&cfg);
+    cfg.prefer = VIDEO_PREFER_AUTO;
+    cfg.hw_start_timeout_ms = 400;
+    cfg.hw_settle_ms = 60;
+    cfg.soft_limits.max_width = 100;
+    cfg.soft_limits.max_height = 100;
+    VideoPlayer *p = make_auto(&sh, nullptr, &cfg);
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
+    fake_vendor()->play_mode = FAKE_PLAY_ERROR_INFO;
+    CHECK_EQ(video_player_play(p), -1);
+    CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_HW);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_ERROR);
+    CHECK_EQ(video_player_get_reason(p), VIDEO_REASON_VIDEO_CODEC);
+    CHECK(saw_reason(VIDEO_REASON_VIDEO_CODEC));
+    CHECK(saw_state(VIDEO_STATE_ERROR));
+    video_player_destroy(p);
+}
+
+void test_prefer_hw_never_falls_back()
+{
+    Shared sh;
+    VideoPlayerConfig cfg;
+    video_player_config_default(&cfg);
+    cfg.prefer = VIDEO_PREFER_HW;
+    cfg.hw_start_timeout_ms = 400;
+    cfg.hw_settle_ms = 60;
+    VideoPlayer *p = make_auto(&sh, nullptr, &cfg);
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
+    fake_vendor()->play_mode = FAKE_PLAY_ERROR_STATE;
+    CHECK_EQ(video_player_play(p), -1);
+    CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_HW);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_ERROR);
+    video_player_destroy(p);
+}
+
+void test_hw_success_reports_later_errors()
+{
+    Shared sh;
+    VideoPlayer *p = make_auto(&sh, nullptr, nullptr);
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_HW);
+    fake_vendor_emit_error(1, 0);
+    CHECK(saw_reason(VIDEO_REASON_SERVER_DIED));
+    video_player_destroy(p);
+}
+
+void test_unprobeable_file_has_no_fallback()
+{
+    Shared sh;
+    VideoPlayer *p = make_auto(&sh, nullptr, nullptr);
+    CHECK_EQ(video_player_open(p, "/nonexistent/x.mp4"), 0);
+    fake_vendor()->play_mode = FAKE_PLAY_ERROR_STATE;
+    CHECK_EQ(video_player_play(p), -1);
+    CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_HW);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_ERROR);
+    video_player_destroy(p);
+}
+
 }
 
 int main(int argc, char **argv)
@@ -441,5 +551,11 @@ int main(int argc, char **argv)
     test_surface_sink();
     test_failures();
     test_destroy_during_play_and_replay();
+    test_fallback_on_play_error();
+    test_fallback_on_open_failure();
+    test_no_fallback_when_soft_cannot_play();
+    test_prefer_hw_never_falls_back();
+    test_hw_success_reports_later_errors();
+    test_unprobeable_file_has_no_fallback();
     REPORT();
 }

@@ -46,6 +46,10 @@ struct VideoPlayer {
     int frame_max_w;
     int frame_max_h;
     AudioSinkFactory audio_factory;
+    bool defer;
+    bool deferred_set;
+    VideoReason deferred_reason;
+    int deferred_detail;
     PlayBackend *active;
     IAtcSurface *surface;
     int surface_fmt;
@@ -101,13 +105,30 @@ bool from_active(const SinkCtx *c)
 void sink_state(void *u, VideoState s)
 {
     SinkCtx *c = static_cast<SinkCtx *>(u);
-    if (from_active(c)) set_state(c->player, s);
+    if (!from_active(c)) return;
+    {
+        std::lock_guard<std::mutex> g(c->player->st_mtx);
+        if (c->player->defer &&
+            (s == VIDEO_STATE_ERROR || s == VIDEO_STATE_STOPPED || s == VIDEO_STATE_ENDED))
+            return;
+    }
+    set_state(c->player, s);
 }
 
 void sink_reason(void *u, VideoReason r, int detail)
 {
     SinkCtx *c = static_cast<SinkCtx *>(u);
-    if (from_active(c)) set_reason(c->player, r, detail);
+    if (!from_active(c)) return;
+    {
+        std::lock_guard<std::mutex> g(c->player->st_mtx);
+        if (c->player->defer) {
+            c->player->deferred_set = true;
+            c->player->deferred_reason = r;
+            c->player->deferred_detail = detail;
+            return;
+        }
+    }
+    set_reason(c->player, r, detail);
 }
 
 void apply_surface_props(VideoPlayer *p)
@@ -188,6 +209,40 @@ int choose_backend(const VideoPlayerConfig *cfg, const VideoMediaInfo *info, int
         *detail = hw_detail;
     }
     return -1;
+}
+
+bool soft_possible(VideoPlayer *p)
+{
+    if (p->cfg.prefer != VIDEO_PREFER_AUTO || !video_soft_available() || !p->info_valid) return false;
+    if (p->cfg.soft_sink == VIDEO_SOFT_SINK_FRAME && !p->frame_cb) return false;
+    int d = 0;
+    return video_caps_check(&p->info, p->cfg.soft_video_codecs, p->cfg.soft_audio_codecs,
+                            &p->cfg.soft_limits, &d) == VIDEO_REASON_NONE;
+}
+
+void set_defer(VideoPlayer *p, bool on)
+{
+    std::lock_guard<std::mutex> g(p->st_mtx);
+    p->defer = on;
+    p->deferred_set = false;
+    p->deferred_reason = VIDEO_REASON_NONE;
+    p->deferred_detail = 0;
+}
+
+void release_deferred(VideoPlayer *p)
+{
+    bool had;
+    VideoReason r;
+    int d;
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        had = p->deferred_set;
+        r = p->deferred_reason;
+        d = p->deferred_detail;
+        p->defer = false;
+        p->deferred_set = false;
+    }
+    if (had) set_reason(p, r, d);
 }
 
 int open_soft(VideoPlayer *p, const char *path, const VideoMediaInfo *mi, bool probed)
@@ -282,6 +337,8 @@ int open_locked(VideoPlayer *p, const char *path)
     }
     if (!p->hw) return fail(p, VIDEO_REASON_BACKEND_UNAVAILABLE, 0);
 
+    bool can_fall_back = soft_possible(p);
+    set_defer(p, can_fall_back);
     {
         std::lock_guard<std::mutex> g(p->st_mtx);
         p->active = p->hw.get();
@@ -293,9 +350,14 @@ int open_locked(VideoPlayer *p, const char *path)
             p->active = nullptr;
             p->active_kind = VIDEO_BACKEND_NONE;
         }
+        if (can_fall_back) {
+            set_defer(p, false);
+            return open_soft(p, path, &mi, probed);
+        }
         set_state(p, VIDEO_STATE_ERROR);
         return -1;
     }
+    set_defer(p, false);
     set_state(p, VIDEO_STATE_READY);
     return 0;
 }
@@ -373,6 +435,10 @@ VideoPlayer *video_player_create(const VideoPlayerConfig *cfg)
     p->frame_max_w = p->cfg.soft_limits.max_width;
     p->frame_max_h = p->cfg.soft_limits.max_height;
     p->audio_factory = video_alsa_create;
+    p->defer = false;
+    p->deferred_set = false;
+    p->deferred_reason = VIDEO_REASON_NONE;
+    p->deferred_detail = 0;
     return p;
 }
 
@@ -500,7 +566,25 @@ int video_player_play(VideoPlayer *p)
         return s == VIDEO_STATE_PLAYING ? 0 : -1;
     }
     if (!p->active) return -1;
-    if (!p->active->play()) {
+    bool hw_active = video_player_get_backend(p) == VIDEO_BACKEND_HW;
+    bool can_fall_back = hw_active && soft_possible(p);
+    set_defer(p, can_fall_back);
+    bool ok = p->active->play();
+    if (!ok && can_fall_back) {
+        p->active->stop();
+        {
+            std::lock_guard<std::mutex> g(p->st_mtx);
+            p->active = nullptr;
+            p->active_kind = VIDEO_BACKEND_NONE;
+        }
+        set_defer(p, false);
+        VideoMediaInfo mi = p->info;
+        if (open_soft(p, p->path.c_str(), &mi, true) != 0) return -1;
+        ok = p->active->play();
+    } else {
+        release_deferred(p);
+    }
+    if (!ok) {
         VideoReason r = video_player_get_reason(p);
         if (r == VIDEO_REASON_NONE) set_reason(p, VIDEO_REASON_DECODER_ERROR, 0);
         set_state(p, VIDEO_STATE_ERROR);
