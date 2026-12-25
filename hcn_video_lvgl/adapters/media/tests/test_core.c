@@ -1,0 +1,380 @@
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+
+#include "check.h"
+#include "fake_engine.h"
+#include "media_video_core.h"
+
+static const char *ROOT = "/tmp/mv_core_tree";
+
+static void touch(const char *path)
+{
+    int fd = open(path, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+    (void)!write(fd, "x", 1);
+    close(fd);
+}
+
+static void build_tree(void)
+{
+    char cmd[256];
+    char p[300];
+    snprintf(cmd, sizeof(cmd), "rm -rf %s && mkdir -p %s/a %s/b", ROOT, ROOT, ROOT);
+    (void)!system(cmd);
+    const char *names[] = {"a/v1.mp4", "a/v2.mp4", "a/v3.mkv", "b/w1.avi", "b/w2.webm"};
+    for (int i = 0; i < 5; i++) {
+        snprintf(p, sizeof(p), "%s/%s", ROOT, names[i]);
+        touch(p);
+    }
+}
+
+static mv_ctx_t *make_ctx(const media_video_platform_t *plat)
+{
+    media_video_engine_t e;
+    fake_engine_reset();
+    fake_engine_vtable(&e);
+    mv_ctx_t *c = mv_ctx_create(&e, plat);
+    CHECK(c != NULL);
+    return c;
+}
+
+static void load_list(mv_ctx_t *c)
+{
+    mv_ctx_set_scan_root(c, ROOT);
+    CHECK_EQ(mv_ctx_rescan(c), 0);
+    for (int i = 0; i < 200; i++) {
+        media_video_snapshot_t s;
+        mv_ctx_get_snapshot(c, &s);
+        if (!s.scanning && s.count > 0) return;
+        SLEEP_MS(10);
+    }
+    CHECK(0);
+}
+
+static uint32_t rev(mv_ctx_t *c)
+{
+    media_video_snapshot_t s;
+    mv_ctx_get_snapshot(c, &s);
+    return s.revision;
+}
+
+static void test_create_and_scan(void)
+{
+    build_tree();
+    media_video_engine_t e;
+    fake_engine_reset();
+    fake_engine()->make_create_fail = 1;
+    fake_engine_vtable(&e);
+    CHECK(mv_ctx_create(&e, NULL) == NULL);
+    CHECK_EQ(errno, ENOTSUP);
+
+    mv_ctx_t *c = make_ctx(NULL);
+    media_video_snapshot_t s;
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_IDLE);
+    CHECK_EQ(s.count, 0);
+    CHECK_EQ(mv_ctx_rescan(c), -ENOENT);
+    load_list(c);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.count, 5);
+    CHECK_EQ(s.revision, 1);
+    media_video_item_t items[8];
+    uint32_t r;
+    CHECK_EQ(mv_ctx_get_items(c, 0, items, 8, &r), 5);
+    CHECK_EQ(r, 1);
+    CHECK_STR(items[0].title, "v1");
+    CHECK_STR(items[2].title, "v3");
+    CHECK_STR(items[3].folder, "b");
+    CHECK_EQ(mv_ctx_get_items(c, 3, items, 8, &r), 2);
+    CHECK_EQ(mv_ctx_get_items(c, 9, items, 8, &r), 0);
+    CHECK_EQ(mv_ctx_get_items(c, -1, items, 8, &r), -EINVAL);
+    char names[4][MEDIA_VIDEO_NAME_MAX];
+    CHECK_EQ(mv_ctx_get_folders(c, 0, names, 4, &r), 2);
+    CHECK_STR(names[1], "b");
+    CHECK_EQ(mv_ctx_rescan(c), 0);
+    for (int i = 0; i < 200; i++) {
+        mv_ctx_get_snapshot(c, &s);
+        if (!s.scanning) break;
+        SLEEP_MS(10);
+    }
+    CHECK_EQ(rev(c), 2);
+    mv_ctx_destroy(c);
+    CHECK_EQ(fake_engine()->destroy_calls, 1);
+}
+
+static void test_play_index_and_snapshot(void)
+{
+    build_tree();
+    mv_ctx_t *c = make_ctx(NULL);
+    load_list(c);
+    uint32_t r = rev(c);
+    CHECK_EQ(mv_ctx_play_index(c, 1, r + 5), -EAGAIN);
+    CHECK_EQ(mv_ctx_play_index(c, 9, r), -ENOENT);
+    CHECK_EQ(mv_ctx_play_index(c, 1, r), 0);
+    CHECK(mv_ctx_wait_idle(c, 2000));
+    media_video_snapshot_t s;
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_PLAYING);
+    CHECK_EQ(s.index, 1);
+    CHECK_STR(s.title, "v2");
+    CHECK(strstr(s.path, "/a/v2.mp4") != NULL);
+    CHECK_EQ(s.duration_ms, 60000);
+    CHECK_EQ(s.backend, 1);
+    CHECK_EQ(s.single, 0);
+    CHECK(strstr(fake_engine_last_open(), "/a/v2.mp4") != NULL);
+    CHECK_EQ(fake_engine()->play_calls, 1);
+    mv_ctx_destroy(c);
+}
+
+static void test_transport(void)
+{
+    build_tree();
+    mv_ctx_t *c = make_ctx(NULL);
+    load_list(c);
+    mv_ctx_play_index(c, 0, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    media_video_snapshot_t s;
+    CHECK_EQ(mv_ctx_pause(c), 0);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_PAUSED);
+    CHECK_EQ(fake_engine()->pause_calls, 1);
+    CHECK_EQ(mv_ctx_play_pause(c), 0);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_PLAYING);
+    CHECK_EQ(fake_engine()->resume_calls, 1);
+    CHECK_EQ(mv_ctx_play_pause(c), 0);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_PAUSED);
+    CHECK_EQ(mv_ctx_play(c), 0);
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->resume_calls, 2);
+
+    CHECK_EQ(mv_ctx_seek(c, -5), -EINVAL);
+    CHECK_EQ(mv_ctx_seek(c, 60001), -EINVAL);
+    CHECK_EQ(mv_ctx_seek(c, 30000), 0);
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->last_seek, 30000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.position_ms, 30000);
+
+    CHECK_EQ(mv_ctx_next(c), 0);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.index, 1);
+    CHECK_EQ(mv_ctx_previous(c), 0);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.index, 0);
+    CHECK_EQ(mv_ctx_previous(c), 0);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.index, 4);
+
+    CHECK_EQ(mv_ctx_stop(c), 0);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_STOPPED);
+    CHECK(fake_engine()->stop_calls >= 1);
+    int opens = fake_engine()->open_calls;
+    CHECK_EQ(mv_ctx_play(c), 0);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_PLAYING);
+    CHECK_EQ(fake_engine()->open_calls, opens + 1);
+    CHECK_EQ(s.index, 4);
+    mv_ctx_destroy(c);
+}
+
+static void test_repeat_modes_on_end(void)
+{
+    build_tree();
+    mv_ctx_t *c = make_ctx(NULL);
+    load_list(c);
+    media_video_snapshot_t s;
+    mv_ctx_play_index(c, 3, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+
+    fake_engine_emit_state(MV_ENGINE_STATE_ENDED);
+    CHECK(mv_ctx_wait_idle(c, 2000));
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.index, 4);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_PLAYING);
+    fake_engine_emit_state(MV_ENGINE_STATE_ENDED);
+    CHECK(mv_ctx_wait_idle(c, 2000));
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.index, 0);
+
+    CHECK_EQ(mv_ctx_set_repeat(c, MEDIA_VIDEO_REPEAT_ONE), 0);
+    int opens = fake_engine()->open_calls;
+    fake_engine_emit_state(MV_ENGINE_STATE_ENDED);
+    CHECK(mv_ctx_wait_idle(c, 2000));
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.index, 0);
+    CHECK_EQ(s.repeat, MEDIA_VIDEO_REPEAT_ONE);
+    CHECK_EQ(fake_engine()->open_calls, opens + 1);
+    mv_ctx_next(c);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.index, 1);
+
+    CHECK_EQ(mv_ctx_set_repeat(c, MEDIA_VIDEO_REPEAT_RANDOM), 0);
+    int seen[5] = {0};
+    seen[1] = 1;
+    for (int i = 0; i < 4; i++) {
+        fake_engine_emit_state(MV_ENGINE_STATE_ENDED);
+        CHECK(mv_ctx_wait_idle(c, 2000));
+        mv_ctx_get_snapshot(c, &s);
+        CHECK(s.index >= 0 && s.index < 5);
+        CHECK_EQ(seen[s.index], 0);
+        seen[s.index] = 1;
+    }
+    CHECK_EQ(mv_ctx_set_repeat(c, (media_video_repeat_t)7), -EINVAL);
+    mv_ctx_destroy(c);
+}
+
+static void test_failure_skip(void)
+{
+    build_tree();
+    mv_ctx_t *c = make_ctx(NULL);
+    load_list(c);
+    media_video_snapshot_t s;
+    strcpy(fake_engine()->fail_substr, "/a/v2");
+    fake_engine()->fail_reason = 4;
+    mv_ctx_play_index(c, 1, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_PLAYING);
+    CHECK_EQ(s.index, 2);
+    CHECK_EQ(s.skipped, 1);
+    CHECK_EQ(s.reason, 0);
+
+    strcpy(fake_engine()->fail_substr, "/");
+    mv_ctx_play_index(c, 0, rev(c));
+    mv_ctx_wait_idle(c, 3000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_ERROR);
+    CHECK_EQ(s.reason, 4);
+    CHECK_EQ(s.skipped, 1 + 5);
+    CHECK_EQ(fake_engine()->open_calls, 2 + 5);
+
+    fake_engine()->fail_substr[0] = '\0';
+    CHECK_EQ(mv_ctx_set_repeat(c, MEDIA_VIDEO_REPEAT_ONE), 0);
+    strcpy(fake_engine()->fail_substr, "/a/v1");
+    int opens = fake_engine()->open_calls;
+    mv_ctx_play_index(c, 0, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->open_calls, opens + 1);
+    mv_ctx_destroy(c);
+}
+
+static void test_single_path(void)
+{
+    build_tree();
+    mv_ctx_t *c = make_ctx(NULL);
+    media_video_snapshot_t s;
+    char p[300];
+    snprintf(p, sizeof(p), "%s/outside.mp4", ROOT);
+    CHECK_EQ(mv_ctx_play_path(c, ""), -EINVAL);
+    CHECK_EQ(mv_ctx_play_path(c, p), 0);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_PLAYING);
+    CHECK_EQ(s.single, 1);
+    CHECK_EQ(s.index, -1);
+    CHECK_STR(s.title, "outside");
+    fake_engine_emit_state(MV_ENGINE_STATE_ENDED);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_STOPPED);
+    mv_ctx_set_repeat(c, MEDIA_VIDEO_REPEAT_ONE);
+    CHECK_EQ(mv_ctx_play(c), 0);
+    mv_ctx_wait_idle(c, 2000);
+    int opens = fake_engine()->open_calls;
+    fake_engine_emit_state(MV_ENGINE_STATE_ENDED);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_PLAYING);
+    CHECK_EQ(fake_engine()->open_calls, opens + 1);
+    CHECK_EQ(mv_ctx_next(c), 0);
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->open_calls, opens + 1);
+    mv_ctx_destroy(c);
+}
+
+static int g_acquire_rc;
+static int g_acquired;
+static int g_released;
+
+static int plat_acquire(void *u) { (void)u; g_acquired++; return g_acquire_rc; }
+static void plat_release(void *u) { (void)u; g_released++; }
+
+static void test_select_and_resume(void)
+{
+    build_tree();
+    media_video_platform_t plat;
+    memset(&plat, 0, sizeof(plat));
+    plat.audio_acquire = plat_acquire;
+    plat.audio_release = plat_release;
+    g_acquired = g_released = 0;
+    g_acquire_rc = -EBUSY;
+    mv_ctx_t *c = make_ctx(&plat);
+    load_list(c);
+    CHECK_EQ(mv_ctx_select(c, true), -EBUSY);
+    CHECK_EQ(g_acquired, 1);
+    g_acquire_rc = 0;
+    CHECK_EQ(mv_ctx_select(c, true), 0);
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->show_calls, 1);
+    mv_ctx_play_index(c, 2, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    fake_engine()->position_ms = 12000;
+    CHECK_EQ(mv_ctx_select(c, false), 0);
+    mv_ctx_wait_idle(c, 2000);
+    media_video_snapshot_t s;
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_STOPPED);
+    CHECK_EQ(g_released, 1);
+    CHECK_EQ(fake_engine()->hide_calls, 1);
+    CHECK(fake_engine()->stop_calls >= 1);
+    CHECK_EQ(mv_ctx_select(c, true), 0);
+    CHECK_EQ(mv_ctx_play(c), 0);
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->seek_calls, 1);
+    CHECK_EQ(fake_engine()->last_seek, 12000);
+    mv_ctx_play_index(c, 2, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->seek_calls, 1);
+    mv_ctx_destroy(c);
+    CHECK(g_released >= 2);
+}
+
+static void test_window_and_sinks(void)
+{
+    mv_ctx_t *c = make_ctx(NULL);
+    CHECK_EQ(mv_ctx_set_window(c, 0, 0, 0, 10), -EINVAL);
+    CHECK_EQ(mv_ctx_set_window(c, 10, 20, 640, 360), 0);
+    CHECK_EQ(mv_ctx_set_audio_device(c, "hs_in_p"), 0);
+    CHECK_EQ(mv_ctx_set_frame_sink(c, NULL, NULL, 1, 854, 480), 0);
+    CHECK(mv_ctx_wait_idle(c, 2000));
+    CHECK_EQ(fake_engine()->win[0], 10);
+    CHECK_EQ(fake_engine()->win[2], 640);
+    CHECK_EQ(fake_engine()->audio_calls, 1);
+    CHECK_EQ(fake_engine()->sink_calls, 1);
+    mv_ctx_destroy(c);
+}
+
+int main(void)
+{
+    test_create_and_scan();
+    test_play_index_and_snapshot();
+    test_transport();
+    test_repeat_modes_on_end();
+    test_failure_skip();
+    test_single_path();
+    test_select_and_resume();
+    test_window_and_sinks();
+    REPORT();
+}

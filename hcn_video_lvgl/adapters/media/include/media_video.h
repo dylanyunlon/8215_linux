@@ -46,6 +46,7 @@ typedef struct {
     bool single;
     int reason;
     int reason_detail;
+    int skipped;
     int backend;
     uint32_t revision;
     char path[MEDIA_VIDEO_PATH_MAX];
