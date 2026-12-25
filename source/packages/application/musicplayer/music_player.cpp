@@ -805,6 +805,7 @@ int music_player_stop(MusicPlayerContext *ctx)
     } else {
         std::lock_guard<std::mutex> ipc(ctx->hw_ipc_mtx);
         ctx->player->stop();
+        hw_reset(ctx->player, HwResetSupport());
     }
 
     std::lock_guard<std::recursive_mutex> lock(ctx->mtx);

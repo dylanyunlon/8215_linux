@@ -43,6 +43,8 @@ static struct {
 
 static pthread_mutex_t s_mutex = PTHREAD_MUTEX_INITIALIZER;
 
+static void cache_add(const char* devname, const char* mp);
+
 storage_type_t usb_monitor_classify_path(const char* mount_point) {
     if (mount_point == NULL) return STORAGE_TYPE_FLASH;
 
@@ -127,6 +129,9 @@ int usb_monitor_scan_existing(usb_monitor_callback_t cb, void* user_data) {
             info.event = STORAGE_EVENT_MOUNTED;
             snprintf(info.mount_point, sizeof(info.mount_point), "%s", mp);
             snprintf(info.dev_node, sizeof(info.dev_node), "%s", dev);
+            if (strncmp(dev, "/dev/", 5) == 0) {
+                cache_add(dev + 5, mp);
+            }
             cb(&info, user_data);
             count++;
         }
@@ -227,6 +232,20 @@ static void parse_uevent(const char* buf, int len, parsed_uevent_t* ev) {
     }
 }
 
+static void resolve_removed_mount(const char* devname, char* mp_buf, int mp_buf_len) {
+    mp_buf[0] = '\0';
+    if (cache_lookup(devname, mp_buf, mp_buf_len)) return;
+
+    char dev_path[128];
+    snprintf(dev_path, sizeof(dev_path), "/dev/%s", devname);
+    if (find_mount_point(dev_path, mp_buf, mp_buf_len)) return;
+
+    if (devname[0] == 's' && devname[1] == 'd') {
+        int drive_idx = devname[2] - 'a';
+        snprintf(mp_buf, mp_buf_len, "/mnt/usb%d", drive_idx);
+    }
+}
+
 static bool wait_for_mount(const char* devname, char* mp_buf, int mp_buf_len,
                            int max_retries) {
     char dev_path[128];
@@ -304,13 +323,7 @@ static void* monitor_thread_func(void* arg) {
             }
         } else if (strcmp(ev.action, "remove") == 0) {
             info.event = STORAGE_EVENT_UNMOUNTED;
-            if (!cache_lookup(ev.devname, info.mount_point, sizeof(info.mount_point))) {
-                if (ev.devname[0] == 's' && ev.devname[1] == 'd') {
-                    int drive_idx = ev.devname[2] - 'a';
-                    snprintf(info.mount_point, sizeof(info.mount_point),
-                             "/mnt/usb%d", drive_idx);
-                }
-            }
+            resolve_removed_mount(ev.devname, info.mount_point, sizeof(info.mount_point));
             cache_remove(ev.devname);
             info.type = usb_monitor_classify_path(info.mount_point);
 
