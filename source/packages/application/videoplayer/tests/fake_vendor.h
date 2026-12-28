@@ -18,6 +18,9 @@ typedef struct {
     int error_extra;
     int seek_delay_ms;
     int seek_unsupported_info;
+    int video_err_in_open;
+    int video_err_after_ms;
+    int video_err_extra;
     long long duration_us;
     int reset_calls;
     int open_calls;

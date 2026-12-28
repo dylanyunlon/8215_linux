@@ -588,6 +588,7 @@ int video_player_play(VideoPlayer *p)
         release_deferred(p);
     }
     if (!ok) {
+        if (p->active) p->active->stop();
         VideoReason r = video_player_get_reason(p);
         if (r == VIDEO_REASON_NONE) set_reason(p, VIDEO_REASON_DECODER_ERROR, 0);
         set_state(p, VIDEO_STATE_ERROR);

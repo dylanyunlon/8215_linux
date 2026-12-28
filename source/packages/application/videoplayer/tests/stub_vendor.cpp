@@ -54,6 +54,8 @@ extern "C" void fake_vendor_reset(void)
     g_fv.duration_us = 120000000LL;
     g_fv.error_info_type = 1;
     g_fv.error_extra = 4;
+    g_fv.video_err_after_ms = -1;
+    g_fv.video_err_extra = 65535;
 }
 
 __attribute__((constructor)) static void fake_vendor_autoinit(void) { fake_vendor_reset(); }
@@ -112,6 +114,10 @@ bool MediaPlayer::openUri(const char *uri)
     g_fv.open_calls++;
     snprintf(g_fv.last_uri, sizeof(g_fv.last_uri), "%s", uri);
     if (!g_fv.open_ok) return false;
+    if (g_fv.video_err_in_open) {
+        Priv *pv = (Priv *)m_priv;
+        if (pv->icb) pv->icb(1, g_fv.video_err_extra, pv->iud);
+    }
     if (g_fv.open_needs_scheme && strncmp(uri, "file://", 7) != 0) return false;
     return true;
 }
@@ -123,6 +129,10 @@ void MediaPlayer::play()
     int mode = g_fv.play_mode;
     int d = g_fv.play_delay_ms;
     int it = g_fv.error_info_type, ex = g_fv.error_extra;
+    if (g_fv.video_err_after_ms >= 0) {
+        int ve = g_fv.video_err_extra;
+        later(pv, g_fv.video_err_after_ms, [pv, ve] { if (pv->icb) pv->icb(1, ve, pv->iud); });
+    }
     if (mode == FAKE_PLAY_OK) {
         later(pv, d, [pv] { if (pv->scb) pv->scb(PlayingState, pv->sud); });
     } else if (mode == FAKE_PLAY_ERROR_INFO) {

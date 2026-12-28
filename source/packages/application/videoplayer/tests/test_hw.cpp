@@ -258,6 +258,51 @@ void test_play_errors()
     video_player_destroy(p);
 }
 
+void test_video_error_during_start()
+{
+    fresh();
+    Rec rec;
+    VideoPlayer *p = make(&rec, nullptr);
+    video_player_open(p, "/m/a.mp4");
+    fake_vendor()->video_err_after_ms = 40;
+    CHECK_EQ(video_player_play(p), -1);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_ERROR);
+    CHECK_EQ(video_player_get_reason(p), VIDEO_REASON_VIDEO_DATA);
+    CHECK_EQ(rec.last_reason, VIDEO_REASON_VIDEO_DATA);
+    CHECK_EQ(rec.last_detail, 65535);
+    CHECK(fake_vendor()->stop_calls >= 1);
+    video_player_destroy(p);
+
+    fresh();
+    p = make(&rec, nullptr);
+    fake_vendor()->video_err_in_open = 1;
+    CHECK_EQ(video_player_open(p, "/m/a.mp4"), 0);
+    CHECK_EQ(video_player_play(p), -1);
+    CHECK_EQ(video_player_get_reason(p), VIDEO_REASON_VIDEO_DATA);
+    CHECK(fake_vendor()->stop_calls >= 1);
+    video_player_destroy(p);
+
+    fresh();
+    p = make(&rec, nullptr);
+    video_player_open(p, "/m/a.mp4");
+    fake_vendor()->video_err_after_ms = 900;
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_PLAYING);
+    SLEEP_MS(1100);
+    CHECK_EQ(rec.last_reason, VIDEO_REASON_VIDEO_DATA);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_PLAYING);
+    video_player_destroy(p);
+
+    fresh();
+    p = make(&rec, nullptr);
+    video_player_open(p, "/m/a.mp4");
+    fake_vendor()->play_mode = FAKE_PLAY_OK;
+    fake_vendor_emit_info(2, 65535);
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_PLAYING);
+    video_player_destroy(p);
+}
+
 void test_server_died()
 {
     fresh();
@@ -293,6 +338,7 @@ int main()
     test_end_of_stream();
     test_open_failures();
     test_play_errors();
+    test_video_error_during_start();
     test_server_died();
     test_stop_ignored_during_switch();
     REPORT();

@@ -25,7 +25,8 @@ public:
         : sink_(sink), start_timeout_ms_(start_timeout_ms), settle_ms_(settle_ms),
           player_(nullptr), cur_(VIDEO_STATE_IDLE), base_ms_(0), anchor_ms_(0), dur_ms_(0),
           seek_until_(0), ignore_stopped_until_(0), playing_seen_(false), error_seen_(false),
-          seek_unsupported_(false), user_stopping_(false)
+          seek_unsupported_(false), user_stopping_(false), starting_(false), video_fail_(false),
+          video_fail_reason_(VIDEO_REASON_NONE), video_fail_detail_(0)
     {
     }
 
@@ -66,6 +67,10 @@ public:
             user_stopping_ = false;
             playing_seen_ = false;
             error_seen_ = false;
+            starting_ = false;
+            video_fail_ = false;
+            video_fail_reason_ = VIDEO_REASON_NONE;
+            video_fail_detail_ = 0;
         }
         int surface_failed = 0;
         bool ok = open_uri(path, surface, &surface_failed);
@@ -89,19 +94,25 @@ public:
             user_stopping_ = false;
             ignore_stopped_until_ = mono_ms() + kSwitchGraceMs;
             clock_reset();
+            starting_ = true;
         }
         player_->play();
         std::unique_lock<std::mutex> lk(mtx_);
         cv_.wait_for(lk, std::chrono::milliseconds(start_timeout_ms_),
                      [this] { return playing_seen_ || error_seen_; });
-        if (error_seen_) return false;
+        if (error_seen_) {
+            starting_ = false;
+            return fail_start(lk);
+        }
         if (!playing_seen_) {
+            starting_ = false;
             lk.unlock();
             emit_reason(VIDEO_REASON_BACKEND_UNAVAILABLE, 0);
             return false;
         }
         cv_.wait_for(lk, std::chrono::milliseconds(settle_ms_), [this] { return error_seen_; });
-        if (error_seen_) return false;
+        starting_ = false;
+        if (error_seen_ || video_fail_) return fail_start(lk);
         bool need_dur = dur_ms_ == 0;
         lk.unlock();
         if (need_dur) {
@@ -110,6 +121,16 @@ public:
             if (us > 0) dur_ms_ = us / 1000;
         }
         return true;
+    }
+
+    bool fail_start(std::unique_lock<std::mutex> &lk)
+    {
+        VideoReason r = video_fail_reason_;
+        int d = video_fail_detail_;
+        bool had = video_fail_;
+        lk.unlock();
+        if (had) sink_.on_reason(sink_.user, r, d);
+        return false;
     }
 
     bool pause() override
@@ -304,6 +325,19 @@ private:
             std::lock_guard<std::mutex> g(mtx_);
             seek_unsupported_ = true;
         }
+        if (is_video_reason(r)) {
+            {
+                std::lock_guard<std::mutex> g(mtx_);
+                if (!video_fail_) {
+                    video_fail_ = true;
+                    video_fail_reason_ = r;
+                    video_fail_detail_ = detail;
+                }
+                if (starting_) error_seen_ = true;
+            }
+            cv_.notify_all();
+            if (starting_for_report()) return;
+        }
         sink_.on_reason(sink_.user, r, detail);
     }
 
@@ -317,6 +351,18 @@ private:
         }
         cv_.notify_all();
         sink_.on_reason(sink_.user, r, detail);
+    }
+
+    static bool is_video_reason(VideoReason r)
+    {
+        return (r >= VIDEO_REASON_VIDEO_RESOLUTION && r <= VIDEO_REASON_VIDEO_PARSER) ||
+               r == VIDEO_REASON_VIDEO_DATA;
+    }
+
+    bool starting_for_report()
+    {
+        std::lock_guard<std::mutex> g(mtx_);
+        return starting_;
     }
 
     static void state_tramp(int s, void *u) { static_cast<HwBackend *>(u)->on_state(s); }
@@ -340,6 +386,10 @@ private:
     bool error_seen_;
     bool seek_unsupported_;
     bool user_stopping_;
+    bool starting_;
+    bool video_fail_;
+    VideoReason video_fail_reason_;
+    int video_fail_detail_;
 };
 
 }
