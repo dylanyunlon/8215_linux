@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include <ctype.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,6 +29,14 @@ static long long now_ms(void)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static void on_alarm(int sig)
+{
+    static const char msg[] = "WATCHDOG fired, exiting\n";
+    (void)sig;
+    (void)!write(1, msg, sizeof(msg) - 1);
+    _exit(3);
 }
 
 static void on_state(VideoState s, void *u)
@@ -197,6 +206,9 @@ int main(int argc, char **argv)
         return 2;
     }
     file = argv[optind];
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    signal(SIGALRM, on_alarm);
+    alarm((unsigned)(timeout_ms / 1000 + 60));
 
     VideoMediaInfo mi;
     int probed = video_player_probe(file, &mi) == 0;
