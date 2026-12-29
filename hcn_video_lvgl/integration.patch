@@ -1,0 +1,129 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 41c9e81..e4fbe6b 100755
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -42,6 +42,8 @@ endif()
+ 
+ set(HCN_APP_MUSIC "${HCN_APP_CFG_MUSIC}" CACHE BOOL "Enable local music" FORCE)
+ set(HCN_APP_MUSIC_USE_SDK "${HCN_APP_CFG_MUSIC_USE_SDK}" CACHE BOOL "Music SDK backend" FORCE)
++set(HCN_APP_VIDEO "${HCN_APP_CFG_VIDEO}" CACHE BOOL "Enable local video" FORCE)
++set(HCN_APP_VIDEO_USE_SDK "${HCN_APP_CFG_VIDEO_USE_SDK}" CACHE BOOL "Video engine backend (dlopen libvideoplayer.so)" FORCE)
+ 
+ option(HCN_APP_BT "Enable bluetooth adapter (adapters/bt + ui_Bluetooth + focus bridge)" "${HCN_APP_CFG_BT}")
+ option(HCN_APP_BT_USE_SDK "Bluetooth adapter vendor SDK backend (else pure C stub)" "${HCN_APP_CFG_BT_USE_SDK}")
+@@ -113,6 +115,9 @@ message(STATUS "HCN_APPLICATION_LV_CONF=${HCN_APPLICATION_LV_CONF}")
+ if(HCN_APP_MUSIC)
+     add_subdirectory(adapters/media)
+ endif()
++if(HCN_APP_VIDEO)
++    add_subdirectory(adapters/media/video)
++endif()
+ 
+ add_subdirectory(lvgl/lvgl_app)
+ 
+@@ -212,6 +217,11 @@ if(TARGET hcn_media)
+     target_compile_definitions(hcn_application PRIVATE HCN_APP_HAVE_MUSIC)
+     target_include_directories(hcn_application PRIVATE "${PROJECT_SOURCE_DIR}/adapters/media/include")
+ endif()
++if(TARGET hcn_media_video)
++    list(APPEND _hcn_ui_link_libs hcn_media_video)
++    target_compile_definitions(hcn_application PRIVATE HCN_APP_HAVE_VIDEO)
++    target_include_directories(hcn_application PRIVATE "${PROJECT_SOURCE_DIR}/adapters/media/include")
++endif()
+ if(TARGET lvgl_ui_template)
+     list(APPEND _hcn_ui_link_libs lvgl_ui_template)
+ endif()
+diff --git a/hcn_app_config.cmake b/hcn_app_config.cmake
+index d8ad778..027ca51 100755
+--- a/hcn_app_config.cmake
++++ b/hcn_app_config.cmake
+@@ -37,6 +37,12 @@ set(HCN_APP_CFG_CARPLAY OFF)
+ set(HCN_APP_CFG_MUSIC ON)
+ set(HCN_APP_CFG_MUSIC_USE_SDK ON)
+ 
++# ---- 本地视频（adapters/media/video + ui_Video + video_app） ----
++# ON : 编入本地视频；USE_SDK 打开则运行时 dlopen libvideoplayer.so，关闭则为桩
++# OFF: 全部剔除
++set(HCN_APP_CFG_VIDEO OFF)
++set(HCN_APP_CFG_VIDEO_USE_SDK ON)
++
+ # ---- 投屏默认方案与工作方式；运行时可由同名去 CFG 环境变量覆盖 ----
+ # PROVIDER: easyconn / carplay / zhijian
+ # MODE: demo（效果图演示）/ sdk（真实 SDK，缺实现返回不支持）
+diff --git a/lvgl/lvgl_app/CMakeLists.txt b/lvgl/lvgl_app/CMakeLists.txt
+index c7944bb..cbe13fa 100755
+--- a/lvgl/lvgl_app/CMakeLists.txt
++++ b/lvgl/lvgl_app/CMakeLists.txt
+@@ -40,7 +40,7 @@ endif()
+ if(HCN_APP_CARPLAY)
+     list(APPEND HCN_UI_INCLUDES "${PROJECT_SOURCE_DIR}/adapters/carplay/include")
+ endif()
+-if(HCN_APP_MUSIC)
++if(HCN_APP_MUSIC OR HCN_APP_VIDEO)
+     list(APPEND HCN_UI_INCLUDES "${PROJECT_SOURCE_DIR}/adapters/media/include")
+ endif()
+ function(hcn_device_ui_configure target)
+@@ -54,6 +54,9 @@ function(hcn_device_ui_configure target)
+     if(HCN_APP_MUSIC)
+         target_compile_definitions(${target} PUBLIC HCN_APP_HAVE_MUSIC)
+     endif()
++    if(HCN_APP_VIDEO)
++        target_compile_definitions(${target} PUBLIC HCN_APP_HAVE_VIDEO)
++    endif()
+     if(HCN_APP_BT)
+         target_compile_definitions(${target} PUBLIC HCN_APP_HAVE_BT)
+     endif()
+@@ -66,6 +69,9 @@ function(hcn_device_ui_configure target)
+     target_link_libraries(${target} PUBLIC lvgl m pthread)
+ endfunction()
+ file(GLOB_RECURSE HCN_APP_SOURCES "${HCN_UI_DIR}/*.c")
++if(NOT HCN_APP_VIDEO)
++    list(FILTER HCN_APP_SOURCES EXCLUDE REGEX "/screens/(ui_Video|video_app)[.]c$|/fonts/video_font_(20|32)[.]c$")
++endif()
+ list(FILTER HCN_APP_SOURCES EXCLUDE REGEX "/ui_template/")
+ list(FILTER HCN_APP_SOURCES EXCLUDE REGEX "/frameworks/(bt_focus_adapter|music_focus|music_logic|music_post)[.]c$")
+ list(FILTER HCN_APP_SOURCES EXCLUDE REGEX "/screens/(music_art|music_pinyin|music_pinyin_table|music_search|ui_Music|ui_Music_cf)[.]c$")
+diff --git a/lvgl/lvgl_app/ui_template/ui_template.c b/lvgl/lvgl_app/ui_template/ui_template.c
+index 9488a05..f19af6e 100755
+--- a/lvgl/lvgl_app/ui_template/ui_template.c
++++ b/lvgl/lvgl_app/ui_template/ui_template.c
+@@ -14,6 +14,12 @@
+ #include "ui_layout_dvr.h"
+ #include "ui_layout_music.h"
+ #include "ui_layout_bt_music.h"
++#ifdef HCN_APP_HAVE_VIDEO
++#include "screens/video_app.h"
++#endif
++#ifdef HCN_APP_HAVE_MUSIC
++#include "media_music.h"
++#endif
+ #include "ui_init.h"
+ #include "displayfocusmanager.h"
+ #include "frameworks/ui_shared_apps.h"
+@@ -119,6 +125,15 @@ static void template_radio_create(lv_obj_t **screen)
+     }
+ }
+ 
++#ifdef HCN_APP_HAVE_VIDEO
++static void template_video_release_music(void)
++{
++#ifdef HCN_APP_HAVE_MUSIC
++    media_music_select(false);
++#endif
++}
++#endif
++
+ static void template_bt_music_create(lv_obj_t **screen)
+ {
+     *screen = ui_layout_page_module_open("bt_music");
+@@ -234,6 +249,10 @@ int hcn_ui_template_init(void)
+     if (displayfocusmanager_register_app(&music_desc) != APP_OK)
+         return -1;
+ #endif
++#ifdef HCN_APP_HAVE_VIDEO
++    if (hcn_video_app_register(template_video_release_music) != APP_OK)
++        return -1;
++#endif
+ #ifdef HCN_APP_HAVE_BT
+     const app_desc_t bt_music_desc = {
+         .app_id = APP_BT_MUSIC,

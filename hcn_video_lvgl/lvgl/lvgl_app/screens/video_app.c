@@ -3,12 +3,13 @@
 #include <audio/vs_audio.h>
 #include <audio/vs_audio_focus.h>
 #include <stdbool.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "app_common.h"
 #include "audiofocusmanager.h"
 #include "displayfocusmanager.h"
-#include "lvgl/lvgl.h"
+#include "lvgl.h"
 #include "media_video.h"
 #include "ui_Video.h"
 #include "vehicle_services.h"
@@ -105,6 +106,12 @@ static void on_back(void)
     displayfocusmanager_close_current_app();
 }
 
+static void autostart_cb(lv_timer_t *timer)
+{
+    (void)timer;
+    displayfocusmanager_open_app(APP_VIDEO);
+}
+
 int hcn_video_app_register(void (*release_other_sources)(void))
 {
     static const media_video_platform_t platform = {audio_acquire, audio_release, is_parked, NULL, NULL};
@@ -113,6 +120,13 @@ int hcn_video_app_register(void (*release_other_sources)(void))
     media_video_set_platform(&platform);
     ui_Video_set_back_callback(on_back);
     lv_timer_create(storage_tick, STORAGE_POLL_MS, NULL);
+    {
+        const char *autostart = getenv("HCN_VIDEO_AUTOSTART");
+        if (autostart && autostart[0] == '1') {
+            lv_timer_t *t = lv_timer_create(autostart_cb, 5000, NULL);
+            lv_timer_set_repeat_count(t, 1);
+        }
+    }
     memset(&desc, 0, sizeof(desc));
     desc.app_id = APP_VIDEO;
     desc.priority = APP_PRIORITY_MEDIUM;

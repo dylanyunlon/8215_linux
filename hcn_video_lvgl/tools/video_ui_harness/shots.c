@@ -4,7 +4,7 @@
 #include <unistd.h>
 
 #include "fake_video_app.h"
-#include "lvgl/lvgl.h"
+#include "lvgl.h"
 #include "lvgl/src/misc/lv_text_private.h"
 #include "ui_Video.h"
 #include "ui_Video_style.h"
@@ -115,21 +115,8 @@ static void test_glyphs(void)
 {
     int n = 0;
     const char *const *s = ui_Video_strings(&n);
-    int bad = 0;
-    for (int i = 0; i < n; i++) {
-        uint32_t pos = 0;
-        uint32_t len = (uint32_t)strlen(s[i]);
-        while (pos < len) {
-            uint32_t cp = lv_text_encoded_next(s[i], &pos);
-            lv_font_glyph_dsc_t g;
-            if (cp == ' ' || cp == '%' || cp == 'd' || cp < 32) continue;
-            if (!lv_font_get_glyph_dsc(VF_BODY, &g, cp, 0) || !lv_font_get_glyph_dsc(VF_TITLE, &g, cp, 0)) {
-                printf("missing glyph U+%04X in \"%s\"\n", cp, s[i]);
-                bad++;
-            }
-        }
-    }
-    CHECK(bad == 0);
+    for (int i = 0; i < n; i++) CHECK(ui_Video_missing_glyphs(s[i]) == 0);
+    CHECK(ui_Video_missing_glyphs("电影 第一季 Season 2") == 0);
 }
 
 int main(void)
@@ -151,13 +138,12 @@ int main(void)
         lv_indev_set_display(ptr, d);
     }
 
-    test_glyphs();
-
     fake_video_reset();
     ui_Video_set_back_callback(back_cb);
     ui_Video_set_scan_root("/media/ext_sdcard2");
     ui_Video_screen_init(&scr);
     lv_screen_load(scr);
+    test_glyphs();
     fake_video_snap()->scanning = true;
     ui_Video_on_enter();
     run(300);

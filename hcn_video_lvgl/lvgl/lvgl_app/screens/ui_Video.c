@@ -57,6 +57,12 @@ static const struct {
     {1, "无法打开该视频"}
 };
 
+static lv_font_t s_body_font;
+static lv_font_t s_title_font;
+
+#define VF_BODY (&s_body_font)
+#define VF_TITLE (&s_title_font)
+
 typedef struct {
     char scan_root[MEDIA_VIDEO_PATH_MAX];
     void (*back_cb)(void);
@@ -115,6 +121,25 @@ typedef struct {
 static ui_t S;
 
 lv_obj_t *ui_Video;
+
+int ui_Video_missing_glyphs(const char *text)
+{
+    int missing = 0;
+    const char *p = text;
+    while (p && *p) {
+        uint32_t cp;
+        lv_font_glyph_dsc_t g;
+        unsigned char c = (unsigned char)*p;
+        int n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : 4;
+        cp = c < 0x80 ? c : (n == 2 ? c & 31 : n == 3 ? c & 15 : c & 7);
+        for (int i = 1; i < n && p[i]; i++) cp = (cp << 6) | ((unsigned char)p[i] & 63);
+        p += n;
+        if (cp < 32) continue;
+        if (!lv_font_get_glyph_dsc(&s_body_font, &g, cp, 0) || !lv_font_get_glyph_dsc(&s_title_font, &g, cp, 0))
+            missing++;
+    }
+    return missing;
+}
 
 const char *const *ui_Video_strings(int *count)
 {
@@ -555,6 +580,10 @@ void ui_Video_set_back_callback(void (*cb)(void))
 void ui_Video_screen_init(lv_obj_t **screen)
 {
     lv_obj_t *p;
+    s_body_font = video_font_20;
+    s_body_font.fallback = VIDEO_FALLBACK_GET();
+    s_title_font = video_font_32;
+    s_title_font.fallback = VIDEO_FALLBACK_GET();
     memset(&S.scr, 0, sizeof(S) - offsetof(ui_t, scr));
     pthread_mutex_init(&S.fm, NULL);
     for (int i = 0; i < FRAME_BUFFERS; i++) S.fbuf[i] = (uint8_t *)calloc((size_t)FRAME_MAX_W * FRAME_MAX_H, 2);
