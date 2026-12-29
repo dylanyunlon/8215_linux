@@ -82,6 +82,11 @@ void test_check_table()
     CHECK_EQ(video_player_check(&cfg, &mi, &b, &r), -1);
     CHECK_EQ(r, VIDEO_REASON_VIDEO_CODEC);
 
+    strcpy(mi.video_codec, "hevc");
+    CHECK_EQ(video_player_check(&cfg, &mi, &b, &r), -1);
+    CHECK_EQ(r, VIDEO_REASON_VIDEO_CODEC);
+    strcpy(mi.video_codec, "vp9");
+
     mi.has_video = 0;
     CHECK_EQ(video_player_check(&cfg, &mi, &b, &r), -1);
     CHECK_EQ(r, VIDEO_REASON_NO_VIDEO_STREAM);
@@ -177,6 +182,21 @@ void test_engine_selection()
 
     CHECK_EQ(video_player_open(p, sample("mpeg4_mp3.avi").c_str()), 0);
     CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_HW);
+    CHECK_EQ(fake_surface_stats()->x, 112);
+    CHECK_EQ(fake_surface_stats()->y, 0);
+    CHECK_EQ(fake_surface_stats()->w, 800);
+    CHECK_EQ(fake_surface_stats()->h, 600);
+    CHECK_EQ(video_player_open(p, sample("h264_1080p.mp4").c_str()), 0);
+    CHECK_EQ(fake_surface_stats()->x, 0);
+    CHECK_EQ(fake_surface_stats()->y, 12);
+    CHECK_EQ(fake_surface_stats()->w, 1024);
+    CHECK_EQ(fake_surface_stats()->h, 576);
+    CHECK_EQ(video_player_set_window(p, 0, 0, 800, 600), 0);
+    CHECK_EQ(fake_surface_stats()->x, 0);
+    CHECK_EQ(fake_surface_stats()->y, 75);
+    CHECK_EQ(fake_surface_stats()->w, 800);
+    CHECK_EQ(fake_surface_stats()->h, 450);
+    CHECK_EQ(video_player_set_window(p, 0, 0, 1024, 600), 0);
 
     CHECK_EQ(video_player_open(p, "/nonexistent/x.mp4"), 0);
     CHECK_EQ(video_player_get_info(p, &mi), -1);

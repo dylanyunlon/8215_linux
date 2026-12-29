@@ -131,11 +131,42 @@ void sink_reason(void *u, VideoReason r, int detail)
     set_reason(c->player, r, detail);
 }
 
+void fitted_rect(VideoPlayer *p, int *x, int *y, int *w, int *h)
+{
+    int iw = 0;
+    int ih = 0;
+    *x = p->win_x;
+    *y = p->win_y;
+    *w = p->win_w;
+    *h = p->win_h;
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        if (p->info_valid) {
+            iw = p->info.width;
+            ih = p->info.height;
+        }
+    }
+    if (!p->cfg.window_fit || iw <= 0 || ih <= 0) return;
+    if ((long long)p->win_w * ih <= (long long)p->win_h * iw) {
+        *w = p->win_w;
+        *h = (int)((long long)p->win_w * ih / iw) & ~1;
+    } else {
+        *h = p->win_h;
+        *w = (int)((long long)p->win_h * iw / ih) & ~1;
+    }
+    if (*w < 2) *w = 2;
+    if (*h < 2) *h = 2;
+    *x = p->win_x + (p->win_w - *w) / 2;
+    *y = p->win_y + (p->win_h - *h) / 2;
+}
+
 void apply_surface_props(VideoPlayer *p)
 {
+    int x, y, w, h;
     if (!p->surface) return;
+    fitted_rect(p, &x, &y, &w, &h);
     IAtcSurface_setLayerZOrder(p->surface, (u_int32_t)p->zorder);
-    IAtcSurface_setWindow(p->surface, p->win_x, p->win_y, p->win_w, p->win_h);
+    IAtcSurface_setWindow(p->surface, x, y, w, h);
     if (p->visible) IAtcSurface_show(p->surface);
     else IAtcSurface_hide(p->surface);
 }
@@ -329,6 +360,7 @@ int open_locked(VideoPlayer *p, const char *path)
     int sh = probed && mi.height > 0 ? mi.height : p->cfg.surface_height;
     if (!ensure_surface(p, ATC_PIX_FMT_NV12M_PRIVATE1, sw, sh))
         return fail(p, VIDEO_REASON_SURFACE, 0);
+    apply_surface_props(p);
 
     if (!p->hw) {
         BackendSink sink;
@@ -378,6 +410,7 @@ void video_player_config_default(VideoPlayerConfig *cfg)
     cfg->window_w = kDefaultWidth;
     cfg->window_h = kDefaultHeight;
     cfg->zorder = kDefaultZOrder;
+    cfg->window_fit = 1;
     cfg->soft_pix_fmt = ATC_PIX_FMT_NV12;
     cfg->hw_start_timeout_ms = 3000;
     cfg->hw_settle_ms = 500;
@@ -391,7 +424,7 @@ void video_player_config_default(VideoPlayerConfig *cfg)
     cfg->soft_limits.max_height = 480;
     cfg->soft_limits.max_fps = 30;
     cfg->soft_limits.max_bitrate_kbps = 2500;
-    cfg->hw_video_codecs = "h264,hevc,mpeg1video,mpeg2video,mpeg4,msmpeg4v3,h263,mjpeg,vc1,wmv3,wmv1,wmv2,vp6,vp6f,vp8,rv30,rv40";
+    cfg->hw_video_codecs = "h264,mpeg1video,mpeg2video,mpeg4,msmpeg4v3,h263,mjpeg,vc1,wmv3,wmv1,wmv2,vp6,vp6f,vp8,rv30,rv40";
     cfg->soft_video_codecs = "h264,mpeg4,msmpeg4v3,mpeg1video,mpeg2video,h263,mjpeg,vp8,wmv1,wmv2";
     cfg->soft_audio_codecs = "mp3,mp2,aac,ac3,flac,vorbis,wmav1,wmav2,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le";
     cfg->audio_device = "plughw:0,0";
@@ -509,7 +542,11 @@ int video_player_set_window(VideoPlayer *p, int x, int y, int w, int h)
     p->win_y = y;
     p->win_w = w;
     p->win_h = h;
-    if (p->surface) IAtcSurface_setWindow(p->surface, x, y, w, h);
+    if (p->surface) {
+        int fx, fy, fw, fh;
+        fitted_rect(p, &fx, &fy, &fw, &fh);
+        IAtcSurface_setWindow(p->surface, fx, fy, fw, fh);
+    }
     return 0;
 }
 

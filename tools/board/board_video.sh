@@ -80,7 +80,15 @@ do_play() {
     grep -E "^(INFO|CHECK|OPEN|EVENT|STATUS|RESULT|CMD|WATCHDOG|ERROR)" $LOG
     P1=$(daemon_pid)
     C1=$(crash_count)
-    grep -q "reason=video_" $LOG && echo "VERDICT: video decode failed, the daemon may have played audio only"
+    if grep -q "open=fail" $LOG; then
+        echo "VERDICT: refused before playing, $(grep -o 'reason=[a-z_]*' $LOG | tail -1)"
+    elif grep -q "reason=video_" $LOG; then
+        echo "VERDICT: video decode failed, $(grep -o 'reason=[a-z_]*' $LOG | tail -1)"
+    elif grep -q "state=error" $LOG; then
+        echo "VERDICT: playback error"
+    else
+        echo "VERDICT: played"
+    fi
     echo "== daemon before=$P0 after=$P1 crashes_before=$C0 crashes_after=$C1"
     [ "$P0" = "$P1" ] && [ "$C0" = "$C1" ] && echo "daemon stable" || echo "DAEMON CHANGED"
     echo "== kernel log (video related)"

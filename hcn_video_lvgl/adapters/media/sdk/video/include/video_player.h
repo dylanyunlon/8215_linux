@@ -110,6 +110,7 @@ typedef struct {
     int window_w;
     int window_h;
     int zorder;
+    int window_fit;
     int soft_pix_fmt;
     VideoSoftSink soft_sink;
     int hw_start_timeout_ms;
