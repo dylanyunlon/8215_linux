@@ -112,7 +112,7 @@ do_snap() {
 }
 
 do_matrix() {
-    DIR=${2:?usage: board_video.sh matrix <dir> [auto|hw|soft] [seconds]}
+    DIR=${2:?usage: board_video.sh matrix <dir> [auto|hw|soft] [seconds] [glob]}
     MODE=${3:-hw}
     SECS=${4:-4}
     OUTDIR=/data
@@ -121,10 +121,14 @@ do_matrix() {
     PLAY_MS=$((SECS * 1000))
     MIN_POS=$((PLAY_MS * 60 / 100))
     printf 'file\tcodec\twidth\theight\tfps\tkbps\tbackend\tverdict\treason\tpos_ms\tframes\tdaemon\n' > "$OUT"
-    for f in "$DIR"/*; do
-        case "$f" in *manifest.tsv) continue ;; esac
+    GLOB=${5:-*}
+    for f in "$DIR"/$GLOB; do
         [ -f "$f" ] || continue
         name=$(basename "$f")
+        case "$name" in
+            *.mp4|*.m4v|*.mov|*.3gp|*.avi|*.mkv|*.webm|*.flv|*.ts|*.mpg|*.mpeg|*.vob|*.wmv|*.asf|*.rm|*.rmvb) ;;
+            *) continue ;;
+        esac
         info=$($CLI -i "$f" 2>&1)
         vcodec=$(echo "$info" | sed -n 's/.* video=\([^ ]*\) \([0-9]*\)x\([0-9]*\) fps=\([0-9.]*\) vbr=\([0-9]*\)kbps.*/\1/p')
         w=$(echo "$info" | sed -n 's/.* video=\([^ ]*\) \([0-9]*\)x\([0-9]*\) fps=\([0-9.]*\) vbr=\([0-9]*\)kbps.*/\2/p')
@@ -184,5 +188,5 @@ case "$STEP" in
     vlog) vlog 80 ;;
     crash) crash 45 ;;
     matrix) do_matrix "$@" ;;
-    *) echo "usage: board_video.sh [check|volume|play <file> [mode] [secs]|snap|dstate|vlog|crash|matrix <dir> [mode] [secs]]"; exit 2 ;;
+    *) echo "usage: board_video.sh [check|volume|play <file> [mode] [secs]|snap|dstate|vlog|crash|matrix <dir> [mode] [secs] [glob]]"; exit 2 ;;
 esac
