@@ -43,6 +43,7 @@ const size_t kVideoQueueBytes = 4u * 1024 * 1024;
 const size_t kAudioQueueBytes = 1u * 1024 * 1024;
 const int kLateDropMs = 90;
 const int kSkipNonRefMs = 250;
+const int kMaxStallMs = 250;
 const int kMaxDecodeErrors = 40;
 const int kAudioMaxRate = 48000;
 
@@ -604,6 +605,7 @@ private:
                 return;
             }
             *errors = 0;
+            if (opts_.decode_delay_ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(opts_.decode_delay_ms));
             int64_t ts = frame->best_effort_timestamp;
             long long pts_ms = ts == AV_NOPTS_VALUE ? 0
                 : (long long)(ts * av_q2d(st->time_base) * 1000.0) - start_ms_;
@@ -636,13 +638,15 @@ private:
             ctl_cv_.wait_for(lk, std::chrono::milliseconds(ahead > 10 ? 10 : ahead));
         }
         long long late = clock_ms() - pts_ms;
-        if (late > kLateDropMs && !first_after_seek && first_frame_) {
+        if (late > kLateDropMs && !first_after_seek && first_frame_ &&
+            mono_ms() - last_render_ms_ < kMaxStallMs) {
             dropped_++;
             vctx_->skip_frame = late > kSkipNonRefMs ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
             return;
         }
         vctx_->skip_frame = AVDISCARD_DEFAULT;
         if (!render(frame, pts_ms)) return;
+        last_render_ms_ = mono_ms();
         *rendered_serial = serial;
         if (!first_frame_) {
             std::lock_guard<std::mutex> lk(ev_m_);
@@ -830,6 +834,7 @@ private:
     long long seek_target_;
     int serial_;
     long long drop_until_;
+    long long last_render_ms_ = 0;
     int pkt_serial_ = 0;
     int apkt_serial_ = 0;
     long long audio_drop_until_ = -1;

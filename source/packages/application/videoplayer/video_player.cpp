@@ -46,6 +46,7 @@ struct VideoPlayer {
     int frame_max_w;
     int frame_max_h;
     AudioSinkFactory audio_factory;
+    int test_decode_delay_ms;
     bool defer;
     bool deferred_set;
     VideoReason deferred_reason;
@@ -289,6 +290,7 @@ int open_soft(VideoPlayer *p, const char *path, const VideoMediaInfo *mi, bool p
     o.audio_factory = p->audio_factory;
     o.audio_device = p->audio_device;
     o.start_timeout_ms = p->cfg.soft_start_timeout_ms;
+    o.decode_delay_ms = p->test_decode_delay_ms;
     if (o.sink == VIDEO_SOFT_SINK_SURFACE) {
         o.pix_fmt = p->cfg.soft_pix_fmt;
         o.out_max_w = p->cfg.soft_limits.max_width;
@@ -475,6 +477,7 @@ VideoPlayer *video_player_create(const VideoPlayerConfig *cfg)
     p->frame_max_w = p->cfg.soft_limits.max_width;
     p->frame_max_h = p->cfg.soft_limits.max_height;
     p->audio_factory = video_alsa_create;
+    p->test_decode_delay_ms = 0;
     p->defer = false;
     p->deferred_set = false;
     p->deferred_reason = VIDEO_REASON_NONE;
@@ -536,6 +539,13 @@ void video_player_test_set_audio_factory(VideoPlayer *p, AudioSinkFactory factor
     if (!p) return;
     std::lock_guard<std::mutex> g(p->api_mtx);
     p->audio_factory = factory;
+}
+
+void video_player_test_set_decode_delay(VideoPlayer *p, int delay_ms)
+{
+    if (!p) return;
+    std::lock_guard<std::mutex> g(p->api_mtx);
+    p->test_decode_delay_ms = delay_ms;
 }
 
 int video_player_set_window(VideoPlayer *p, int x, int y, int w, int h)

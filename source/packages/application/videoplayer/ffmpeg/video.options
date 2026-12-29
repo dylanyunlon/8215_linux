@@ -24,7 +24,6 @@
 --enable-pic
 --enable-static
 --disable-shared
---enable-small
 --enable-optimizations
 --enable-pthreads
 --enable-protocol=file

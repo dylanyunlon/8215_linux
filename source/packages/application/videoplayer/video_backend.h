@@ -50,6 +50,7 @@ struct SoftOptions {
     AudioSinkFactory audio_factory;
     std::string audio_device;
     int start_timeout_ms;
+    int decode_delay_ms;
 };
 
 PlayBackend *video_hw_create(const BackendSink &sink, int start_timeout_ms, int settle_ms);
@@ -57,5 +58,6 @@ PlayBackend *video_soft_create(const BackendSink &sink, const SoftOptions &opts)
 int video_soft_available(void);
 
 void video_player_test_set_audio_factory(VideoPlayer *p, AudioSinkFactory factory);
+void video_player_test_set_decode_delay(VideoPlayer *p, int delay_ms);
 
 #endif

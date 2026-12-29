@@ -349,6 +349,32 @@ void test_slow_consumer_drops()
     CHECK(took <= 5200);
     CHECK(frame_count() < 60);
     CHECK(last_pts() >= 2500);
+    {
+        std::lock_guard<std::mutex> g(sh.m);
+        long long max_gap = 0;
+        for (size_t i = 1; i < sh.pts.size(); i++) max_gap = std::max(max_gap, sh.pts[i] - sh.pts[i - 1]);
+        CHECK(max_gap <= 700);
+    }
+    video_player_destroy(p);
+}
+
+void test_decode_slower_than_realtime_keeps_showing_frames()
+{
+    Shared sh;
+    VideoPlayer *p = make(&sh, nullptr);
+    video_player_test_set_decode_delay(p, 80);
+    CHECK_EQ(video_player_open(p, sample("long_h264_aac.mp4").c_str()), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    SLEEP_MS(3500);
+    size_t shown = frame_count();
+    long long max_gap = 0;
+    {
+        std::lock_guard<std::mutex> g(sh.m);
+        for (size_t i = 1; i < sh.pts.size(); i++) max_gap = std::max(max_gap, sh.pts[i] - sh.pts[i - 1]);
+    }
+    CHECK(shown >= 8);
+    CHECK(max_gap <= 700);
+    CHECK(last_pts() >= 2000);
     video_player_destroy(p);
 }
 
@@ -575,6 +601,7 @@ int main(int argc, char **argv)
     test_no_audio_track();
     test_scaling_and_formats();
     test_slow_consumer_drops();
+    test_decode_slower_than_realtime_keeps_showing_frames();
     test_surface_sink();
     test_failures();
     test_destroy_during_play_and_replay();
