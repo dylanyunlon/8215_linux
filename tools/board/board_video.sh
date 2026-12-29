@@ -123,6 +123,54 @@ do_real() {
     done
 }
 
+cpu_sample() {
+    for t in /proc/$1/task/*; do
+        tid=$(basename $t)
+        name=$(cat $t/comm 2> /dev/null)
+        ticks=$(awk '{print $14 + $15}' $t/stat 2> /dev/null)
+        echo "$tid $name $ticks"
+    done
+}
+
+sys_busy() {
+    awk '/^cpu /{idle=$5+$6; total=0; for (i=2;i<=NF;i++) total+=$i; print idle, total}' /proc/stat
+}
+
+do_cpu() {
+    FILE=${2:?usage: board_video.sh cpu <file> [soft|hw] [seconds]}
+    MODE=${3:-soft}
+    SECS=${4:-10}
+    LOG=/tmp/video_cpu.out
+    $CLI -p "$MODE" $CLIOPTS -t $((SECS * 1000 + 15000)) -c "play;sleep $((SECS * 1000));status;stop" "$FILE" > $LOG 2>&1 &
+    PID=$!
+    sleep 3
+    cpu_sample $PID > /tmp/cpu1.txt
+    set -- $(sys_busy)
+    I1=$1
+    T1=$2
+    U1=$(cut -d' ' -f1 /proc/uptime)
+    sleep 3
+    cpu_sample $PID > /tmp/cpu2.txt
+    set -- $(sys_busy)
+    I2=$1
+    T2=$2
+    U2=$(cut -d' ' -f1 /proc/uptime)
+    echo "== $MODE $FILE"
+    echo "== per thread cpu over $(awk -v a=$U1 -v b=$U2 'BEGIN{printf "%.1f", b-a}')s, 100 percent is one core"
+    awk -v u1=$U1 -v u2=$U2 'NR==FNR{t1[$1]=$3; n[$1]=$2; next} {d=($3-t1[$1]); printf "%5.1f%%  tid=%s %s\n", d/(100*(u2-u1))*100, $1, $2}' /tmp/cpu1.txt /tmp/cpu2.txt | sort -rn | head -12
+    awk -v i1=$I1 -v i2=$I2 -v t1=$T1 -v t2=$T2 'BEGIN{printf "system busy: %.1f%% of both cores\n", 100*(1-(i2-i1)/(t2-t1))}'
+    echo "cores: $(grep -c '^processor' /proc/cpuinfo)  features: $(grep -m1 Features /proc/cpuinfo | grep -o 'neon\|vfpv4\|vfpv3' | tr '\n' ' ')"
+    wait $PID
+    grep -E "^(INFO|STATUS|RESULT|VERDICT|CHECK)" $LOG | cut -c1-200
+}
+
+do_ffinfo() {
+    echo "neon configure flag: $(grep -a -c -e '--enable-neon' $LIB)"
+    echo "asm disabled flag: $(grep -a -c -e '--disable-asm' $LIB)"
+    echo "cpu flag: $(grep -a -o -e '--cpu=[a-z0-9-]*' $LIB | head -1)"
+    echo "small flag: $(grep -a -c -e '--enable-small' $LIB)"
+}
+
 do_snap() {
     echo "== cpu"
     top -bn1 | head -12
@@ -212,10 +260,12 @@ case "$STEP" in
     play) do_play "$@" ;;
     snap) do_snap ;;
     batch) do_batch "$@" ;;
+    cpu) do_cpu "$@" ;;
+    ffinfo) do_ffinfo ;;
     real) do_real "$@" ;;
     dstate) dstate ;;
     vlog) vlog 80 ;;
     crash) crash 45 ;;
     matrix) do_matrix "$@" ;;
-    *) echo "usage: board_video.sh [check|volume|play <file> [mode] [secs]|snap|dstate|vlog|crash|batch <dir> [mode] [secs] [glob]|real <dir> <ext> [mode] [secs]|matrix <dir> [mode] [secs] [glob]]"; exit 2 ;;
+    *) echo "usage: board_video.sh [check|volume|play <file> [mode] [secs]|snap|dstate|vlog|crash|batch <dir> [mode] [secs] [glob]|real <dir> <ext> [mode] [secs]|cpu <file> [mode] [secs]|ffinfo|matrix <dir> [mode] [secs] [glob]]"; exit 2 ;;
 esac
