@@ -1,5 +1,6 @@
 #define __STDC_CONSTANT_MACROS
 #include <math.h>
+#include <stdio.h>
 #include <vector>
 
 extern "C" {
@@ -124,12 +125,118 @@ void test_matches_swscale()
     CHECK(mean_diff(false, true) < 6.0);
 }
 
+void test_extreme_values_clamp()
+{
+    const int ys[] = {0, 1, 15, 16, 17, 128, 235, 240, 254, 255};
+    const int cs[] = {0, 1, 5, 127, 128, 129, 250, 254, 255};
+    for (int force = 0; force < 2; force++) {
+        for (int mode = 0; mode < 4; mode++) {
+            bool full = mode & 1;
+            bool bt709 = mode & 2;
+            double kr = bt709 ? 1.5748 : 1.402;
+            double kgu = bt709 ? 0.1873 : 0.34414;
+            double kgv = bt709 ? 0.4681 : 0.71414;
+            double kb = bt709 ? 1.8556 : 1.772;
+            for (int yv : ys) {
+                for (int uv : cs) {
+                    for (int vv : cs) {
+                        uint8_t y[32], u[16], v[16];
+                        for (int i = 0; i < 32; i++) y[i] = (uint8_t)yv;
+                        for (int i = 0; i < 16; i++) { u[i] = (uint8_t)uv; v[i] = (uint8_t)vv; }
+                        uint32_t out[16];
+                        YuvConverter conv;
+                        conv.set_force_scalar(force == 1);
+                        CHECK(conv.convert(y, 16, u, 8, v, 8, 16, 2, full, bt709, (uint8_t *)out, 64, 16, 1, VCONV_BGRA));
+                        double yy = full ? yv : (yv - 16) * 1.16438;
+                        double sc = full ? 1.0 : 1.13839;
+                        double rr = yy + sc * kr * (vv - 128);
+                        double gg = yy - sc * kgu * (uv - 128) - sc * kgv * (vv - 128);
+                        double bb = yy + sc * kb * (uv - 128);
+                        auto cl = [](double x) { return x < 0 ? 0.0 : (x > 255 ? 255.0 : x); };
+                        int er = (int)(cl(rr) + 0.5), eg = (int)(cl(gg) + 0.5), eb = (int)(cl(bb) + 0.5);
+                        int ar = (out[0] >> 16) & 255, ag = (out[0] >> 8) & 255, ab = out[0] & 255;
+                        if (abs(ar - er) > 4 || abs(ag - eg) > 4 || abs(ab - eb) > 4)
+                            fprintf(stderr, "clamp: force=%d full=%d bt709=%d y=%d u=%d v=%d got %d,%d,%d want %d,%d,%d\n",
+                                    force, full, bt709, yv, uv, vv, ar, ag, ab, er, eg, eb);
+                        CHECK(abs(ar - er) <= 4);
+                        CHECK(abs(ag - eg) <= 4);
+                        CHECK(abs(ab - eb) <= 4);
+                    }
+                }
+            }
+        }
+    }
+}
+
+void test_neon_matches_scalar()
+{
+    if (!YuvConverter::has_neon()) return;
+    struct Case { int sw, sh, dw, dh; };
+    const Case cases[] = {{640, 360, 640, 360}, {1280, 720, 1024, 576}, {854, 480, 854, 480},
+                          {100, 60, 100, 60},   {98, 50, 130, 70},      {640, 360, 320, 180},
+                          {34, 20, 17, 10},     {16, 4, 16, 4},         {18, 6, 18, 6}};
+    unsigned seed = 12345;
+    auto rnd = [&seed]() { seed = seed * 1103515245u + 12345u; return (uint8_t)(seed >> 16); };
+    for (const Case &c : cases) {
+        std::vector<uint8_t> yp((size_t)c.sw * c.sh), up((size_t)c.sw * c.sh / 4 + c.sw), vp(up.size());
+        for (auto &b : yp) b = rnd();
+        for (auto &b : up) b = rnd();
+        for (auto &b : vp) b = rnd();
+        for (int fmt = 0; fmt < 2; fmt++) {
+            for (int mode = 0; mode < 4; mode++) {
+                bool full = mode & 1;
+                bool bt709 = mode & 2;
+                int format = fmt == 0 ? VCONV_RGB565 : VCONV_BGRA;
+                int bpp = fmt == 0 ? 2 : 4;
+                std::vector<uint8_t> a((size_t)c.dw * c.dh * bpp), b(a.size());
+                YuvConverter fast, slow;
+                slow.set_force_scalar(true);
+                CHECK(fast.convert(yp.data(), c.sw, up.data(), c.sw / 2, vp.data(), c.sw / 2, c.sw, c.sh,
+                                   full, bt709, a.data(), c.dw * bpp, c.dw, c.dh, format));
+                CHECK(slow.convert(yp.data(), c.sw, up.data(), c.sw / 2, vp.data(), c.sw / 2, c.sw, c.sh,
+                                   full, bt709, b.data(), c.dw * bpp, c.dw, c.dh, format));
+                int worst = 0;
+                size_t big = 0;
+                size_t px = (size_t)c.dw * c.dh;
+                for (size_t i = 0; i < px; i++) {
+                    int d;
+                    if (fmt == 0) {
+                        uint16_t p = ((uint16_t *)a.data())[i], q = ((uint16_t *)b.data())[i];
+                        int dr = abs(((p >> 11) & 31) - ((q >> 11) & 31));
+                        int dg = abs(((p >> 5) & 63) - ((q >> 5) & 63));
+                        int db = abs((p & 31) - (q & 31));
+                        d = dr > dg ? dr : dg;
+                        d = d > db ? d : db;
+                        if (d > 1) big++;
+                    } else {
+                        uint32_t p = ((uint32_t *)a.data())[i], q = ((uint32_t *)b.data())[i];
+                        int dr = abs((int)((p >> 16) & 255) - (int)((q >> 16) & 255));
+                        int dg = abs((int)((p >> 8) & 255) - (int)((q >> 8) & 255));
+                        int db = abs((int)(p & 255) - (int)(q & 255));
+                        d = dr > dg ? dr : dg;
+                        d = d > db ? d : db;
+                        if (d > 3) big++;
+                        CHECK_EQ(p >> 24, 255);
+                    }
+                    if (d > worst) worst = d;
+                }
+                if (worst > (fmt == 0 ? 2 : 5) || big * 100 > px)
+                    fprintf(stderr, "neon diff: %dx%d->%dx%d fmt=%d full=%d bt709=%d worst=%d big=%zu of %zu\n", c.sw, c.sh, c.dw, c.dh, fmt, full, bt709, worst, big, px);
+                CHECK(worst <= (fmt == 0 ? 2 : 5));
+                CHECK(big * 100 <= px);
+            }
+        }
+    }
+}
+
 }
 
 int main()
 {
     test_colors();
     test_bgra_and_scaling();
+    test_extreme_values_clamp();
     test_matches_swscale();
+    test_neon_matches_scalar();
     REPORT();
 }

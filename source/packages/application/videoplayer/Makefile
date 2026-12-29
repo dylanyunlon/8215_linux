@@ -49,7 +49,9 @@ LDFLAGS    += -Wl,--start-group $(FF_A) -Wl,--end-group -lz
 endif
 LDFLAGS    += -lasound -lpthread -lm -ldl -latomic
 
-all: $(TARGET) $(CLI)
+BENCH       = video_convert_bench
+
+all: $(TARGET) $(CLI) $(BENCH)
 
 $(FF_PREFIX)/lib/libavcodec.a:
 	FFMPEG_TARBALL=$(FFMPEG_TARBALL) FFMPEG_OUT=$(FF_PREFIX) FFMPEG_WORK=$(CURDIR)/ffmpeg/work \
@@ -67,6 +69,13 @@ $(TARGET): $(OBJS) libvideoplayer.map
 $(CLI): video_app_cli.c $(TARGET)
 	$(CC_C) $(CFLAGS) -std=gnu11 video_app_cli.c -o $@ -L. -lvideoplayer -lpthread -Wl,-rpath,/usr/lib -Wl,-rpath,'$$ORIGIN' $(if $(filter 0,$(HOST_CHECK)),--sysroot=$(SYSROOT_DIR),)
 
+ifeq ($(HOST_CHECK),0)
+video_convert.o: CXXFLAGS += -mfpu=neon
+endif
+
+$(BENCH): convert_bench.cpp video_convert.cpp video_convert.h
+	$(CC) $(CXXFLAGS) $(if $(filter 0,$(HOST_CHECK)),-mfpu=neon,) convert_bench.cpp video_convert.cpp -o $@ $(if $(filter 0,$(HOST_CHECK)),--sysroot=$(SYSROOT_DIR),) -lm
+
 %.o: %.cpp
 	$(CC) $(CXXFLAGS) -c $< -o $@
 
@@ -74,7 +83,7 @@ $(CLI): video_app_cli.c $(TARGET)
 	$(CC_C) $(CFLAGS) -std=c11 -c $< -o $@
 
 clean:
-	rm -f $(OBJS) $(TARGET) $(CLI)
+	rm -f $(OBJS) $(TARGET) $(CLI) $(BENCH)
 
 install: $(TARGET) $(CLI)
 	install -m 0755 -D $(TARGET) $(STAGING_DIR)/usr/lib/$(TARGET)

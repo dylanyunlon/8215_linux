@@ -98,3 +98,8 @@ sh /data/board_video_matrix.sh /media/ext_sdcard2/matrix soft 4
 现在 YUV420 到 RGB565 或 BGRA 走自己的转换器（最近邻缩放，按内容选 BT.601 或 BT.709，支持全范围），其它像素格式才回落到 swscale。
 
 软解的内存上限：板子总共 154 MB，1080p 软解会被低内存杀进程，所以 1080p 只走硬解。
+
+## 软解的颜色转换
+
+`video_convert.cpp`：YUV420 到 RGB565 或 BGRA，最近邻缩放，按内容选 BT.601 或 BT.709 和是否全范围。ARM 构建（`-mfpu=neon`）走 NEON 路径：先按源分辨率顺序转换一行，再做水平最近邻缩放；没有缩放时直接写目标缓冲区。主机没有 NEON，测试用 Intel 的 NEON_2_SSE.h 把同一份代码在 x86 上跑起来，与标量实现和双精度参考值对照：`NEON_SSE=/path/to/dir sh tests/run_tests.sh`。
+板上用 `video_convert_bench` 量标量和 NEON 的耗时和最大差值。
