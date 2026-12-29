@@ -1,0 +1,180 @@
+#!/bin/sh
+CLI=${CLI:-/usr/bin/video_app_cli}
+LIB=${LIB:-/usr/lib/libvideoplayer.so}
+STEP=${1:-check}
+
+daemon_pid() { pidof mediaplayerserver 2>/dev/null | cut -d' ' -f1; }
+crash_count() { dmesg 2>/dev/null | grep -c 'process: /usr/bin/mediaplayerserver'; }
+
+dstate() {
+    for p in /proc/[0-9]*; do
+        for t in $p/task/*; do
+            st=$(sed -n 's/^State:[[:space:]]*\(.\).*/\1/p' $t/status 2> /dev/null)
+            [ "$st" = D ] && echo "D $(basename $p)/$(basename $t) $(cat $t/comm 2> /dev/null) wchan=$(cat $t/wchan 2> /dev/null)"
+        done
+    done
+}
+
+vlog() {
+    dmesg | tail -n 1500 | grep -E 'VDEC|vdec|HEVC|H265|H264|\[Er\]|VOUT|MM\]\[(VDEC|VOUT)' | grep -v aee_dumper | tail -${1:-40}
+}
+
+crash() {
+    dmesg | sed -n '/aee_dumper/,+30p' | head -${1:-45}
+}
+
+do_volume() {
+    amixer -c 0 sset 'card Volum' 5 2>&1 | tail -2
+}
+
+do_check() {
+    echo "== libs and tools"
+    ls -l $LIB $CLI 2>&1
+    [ -f $LIB ] && md5sum $LIB
+    echo "== dependencies"
+    for l in libmsdkclient libasound libz; do
+        [ -e /usr/lib/$l.so ] || ls /usr/lib/$l.so* > /dev/null 2>&1 && echo "ok   $l" || echo "MISS $l"
+    done
+    echo "== daemon"
+    echo "mediaplayerserver pid=$(daemon_pid) crashes=$(crash_count)"
+    echo "== audio"
+    amixer -c 0 sget 'card Volum' 2>&1 | tail -3
+    echo "== memory"
+    free
+    echo "== hcn_application"
+    echo "pid=$(pidof hcn_application)"
+}
+
+do_play() {
+    FILE=${2:?usage: board_video.sh play <file> [auto|hw|soft] [seconds]}
+    MODE=${3:-auto}
+    SECS=${4:-6}
+    MID=$((SECS * 1000 / 2))
+    HALF=$((SECS * 500))
+    LOG=/tmp/video_play.out
+    LIMIT=$((SECS + 25))
+    P0=$(daemon_pid)
+    C0=$(crash_count)
+    echo "== probe"
+    $CLI -i "$FILE"
+    echo "== play mode=$MODE secs=$SECS limit=${LIMIT}s log=$LOG"
+    $CLI -p "$MODE" -t $((SECS * 1000 + 15000)) -c "play;sleep $HALF;status;pause;sleep 500;status;resume;sleep 500;seek $MID;sleep $HALF;status;stop" "$FILE" > $LOG 2>&1 &
+    PID=$!
+    i=0
+    while kill -0 $PID 2> /dev/null; do
+        [ $i -ge $LIMIT ] && break
+        sleep 1
+        i=$((i + 1))
+    done
+    if kill -0 $PID 2> /dev/null; then
+        echo "WATCHDOG: still running after ${i}s, threads:"
+        for t in /proc/$PID/task/*; do
+            echo "  $(basename $t) $(cat $t/comm 2> /dev/null) state=$(sed -n 's/^State:[[:space:]]*//p' $t/status 2> /dev/null) wchan=$(cat $t/wchan 2> /dev/null)"
+        done
+        for t in /proc/$PID/task/*; do cat $t/stack 2> /dev/null | head -5; done
+        echo "uninterruptible tasks:"
+        dstate | head -30
+        kill -9 $PID
+        sleep 1
+    fi
+    grep -E "^(INFO|CHECK|OPEN|EVENT|STATUS|RESULT|CMD|WATCHDOG|ERROR)" $LOG
+    P1=$(daemon_pid)
+    C1=$(crash_count)
+    grep -q "reason=video_" $LOG && echo "VERDICT: video decode failed, the daemon may have played audio only"
+    echo "== daemon before=$P0 after=$P1 crashes_before=$C0 crashes_after=$C1"
+    [ "$P0" = "$P1" ] && [ "$C0" = "$C1" ] && echo "daemon stable" || echo "DAEMON CHANGED"
+    echo "== kernel log (video related)"
+    vlog 40
+    echo "== load: $(cat /proc/loadavg)"
+}
+
+do_snap() {
+    echo "== cpu"
+    top -bn1 | head -12
+    echo "== fds of daemon"
+    P=$(daemon_pid)
+    [ -n "$P" ] && ls -l /proc/$P/fd 2>/dev/null | grep -E 'adec|stcdev|mp4|mkv|avi|sdcard' 
+    echo "== fds of app"
+    A=$(pidof hcn_application)
+    [ -n "$A" ] && ls -l /proc/$A/fd 2>/dev/null | grep -E 'snd|mp4|mkv|avi|sdcard'
+    echo "== dmesg"
+    dmesg | grep -iE 'MM\]|aee:|vdec|VDEC|overlay|surface' | tail -25
+    echo "== memory"
+    free
+}
+
+do_matrix() {
+    DIR=${2:?usage: board_video.sh matrix <dir> [auto|hw|soft] [seconds]}
+    MODE=${3:-hw}
+    SECS=${4:-4}
+    OUTDIR=/data
+    [ -w /data ] || OUTDIR=/tmp
+    OUT=${OUT:-$OUTDIR/video_matrix_$MODE.tsv}
+    PLAY_MS=$((SECS * 1000))
+    MIN_POS=$((PLAY_MS * 60 / 100))
+    printf 'file\tcodec\twidth\theight\tfps\tkbps\tbackend\tverdict\treason\tpos_ms\tframes\tdaemon\n' > "$OUT"
+    for f in "$DIR"/*; do
+        case "$f" in *manifest.tsv) continue ;; esac
+        [ -f "$f" ] || continue
+        name=$(basename "$f")
+        info=$($CLI -i "$f" 2>&1)
+        vcodec=$(echo "$info" | sed -n 's/.* video=\([^ ]*\) \([0-9]*\)x\([0-9]*\) fps=\([0-9.]*\) vbr=\([0-9]*\)kbps.*/\1/p')
+        w=$(echo "$info" | sed -n 's/.* video=\([^ ]*\) \([0-9]*\)x\([0-9]*\) fps=\([0-9.]*\) vbr=\([0-9]*\)kbps.*/\2/p')
+        h=$(echo "$info" | sed -n 's/.* video=\([^ ]*\) \([0-9]*\)x\([0-9]*\) fps=\([0-9.]*\) vbr=\([0-9]*\)kbps.*/\3/p')
+        fps=$(echo "$info" | sed -n 's/.* video=\([^ ]*\) \([0-9]*\)x\([0-9]*\) fps=\([0-9.]*\) vbr=\([0-9]*\)kbps.*/\4/p')
+        kbps=$(echo "$info" | sed -n 's/.* video=\([^ ]*\) \([0-9]*\)x\([0-9]*\) fps=\([0-9.]*\) vbr=\([0-9]*\)kbps.*/\5/p')
+        before=$(daemon_pid)
+        res=$($CLI -q -p "$MODE" -t $((PLAY_MS + 8000)) -c "play;sleep $PLAY_MS;status;stop" "$f" 2>&1)
+        rc=$?
+        after=$(daemon_pid)
+        daemon=same
+        [ "$before" = "$after" ] || daemon=restarted
+        status=$(echo "$res" | grep '^STATUS' | tail -1)
+        result=$(echo "$res" | grep '^RESULT' | tail -1)
+        backend=$(echo "$result" | sed -n 's/.*backend=\([0-9]*\).*/\1/p')
+        reason=$(echo "$res" | grep '^EVENT.*reason=' | tail -1 | sed -n 's/.*reason=\([a-z_]*\).*/\1/p')
+        [ -n "$reason" ] || reason=$(echo "$result" | sed -n 's/.*reason=\([a-z_]*\).*/\1/p')
+        pos=$(echo "$status" | sed -n 's/.* pos=\([0-9]*\).*/\1/p')
+        frames=$(echo "$status" | sed -n 's/.* frames=\([0-9]*\).*/\1/p')
+        state=$(echo "$status" | sed -n 's/.* state=\([a-z]*\).*/\1/p')
+        verdict=fail
+        played=0
+        [ "$state" = playing ] && played=1
+        [ "$state" = ended ] && played=1
+        case "$reason" in video_*) played=0 ;; esac
+        if [ "$rc" = 0 ] && [ "$played" = 1 ] && [ "${pos:-0}" -ge "$MIN_POS" ] && [ "$daemon" = same ]; then
+            verdict=pass
+        fi
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "${vcodec:-?}" "${w:-0}" "${h:-0}" "${fps:-0}" "${kbps:-0}" \
+            "${backend:-0}" "$verdict" "${reason:-none}" "${pos:-0}" "${frames:-0}" "$daemon" >> "$OUT"
+        echo "$verdict $name backend=${backend:-0} reason=${reason:-none} pos=${pos:-0} daemon=$daemon"
+        sleep 1
+    done
+
+    echo "== results: $OUT"
+    awk -F'\t' 'NR>1 && $8=="pass" {
+        c=$2; px=$3*$4
+        if (px>mp[c]) { mp[c]=px; mw[c]=$3; mh[c]=$4 }
+        if ($5+0>mf[c]) mf[c]=$5+0
+        if ($6+0>mk[c]) mk[c]=$6+0
+        n[c]++
+    }
+    NR>1 && $8!="pass" { f[$2]++ }
+    END {
+        for (c in n) printf "SUMMARY codec=%s max_res=%dx%d max_fps=%.2f max_kbps=%d pass=%d fail=%d\n", c, mw[c], mh[c], mf[c], mk[c], n[c], f[c]+0
+        for (c in f) if (!(c in n)) printf "SUMMARY codec=%s none_passed fail=%d\n", c, f[c]
+    }' "$OUT"
+
+}
+
+case "$STEP" in
+    check) do_check ;;
+    volume) do_volume ;;
+    play) do_play "$@" ;;
+    snap) do_snap ;;
+    dstate) dstate ;;
+    vlog) vlog 80 ;;
+    crash) crash 45 ;;
+    matrix) do_matrix "$@" ;;
+    *) echo "usage: board_video.sh [check|volume|play <file> [mode] [secs]|snap|dstate|vlog|crash|matrix <dir> [mode] [secs]]"; exit 2 ;;
+esac
