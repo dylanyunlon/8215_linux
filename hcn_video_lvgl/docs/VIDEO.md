@@ -76,3 +76,18 @@ sh /data/board_video_matrix.sh /media/ext_sdcard2/matrix soft 4
 ```
 
 用 `SUMMARY` 行的结果改 `video_player_config_default` 里的 `hw_limits`、`soft_limits`。
+
+## 板上验证结果（镜像库 md5 6c4f9e5a，守护进程全程稳定）
+
+| 容器 | 编码 | 硬解 | 软解 |
+|---|---|---|---|
+| mp4、mov、3gp、flv、mkv、ts | H.264 到 1080p | 通 | 480p 以内约 30 fps |
+| avi | MPEG-4 480p | 通 | 通 |
+| mpg（PS） | MPEG-2 480p | 通 | 探测不完整，不放行 |
+| webm | VP8 480p | 通，硬解不支持 seek | 通，约 29 fps |
+| asf | WMV2 480p | 硬解的 WMA 音频报错，自动回退软解 | 通 |
+| mp4 | HEVC 720p | 守护进程拒绝，已移出硬解名单 | 无 |
+
+没有样片验证的扩展名：rm、rmvb（厂商库里有 RealVideo 解码器，无法生成样片）、vob、m4v、mpeg、wmv（容器与上表相同）。
+
+软解上限定在 854x480@30：720p 的 H.264 只有 3 到 4 fps，seek 后要从上一个关键帧重新解码，480p 以上走硬解。

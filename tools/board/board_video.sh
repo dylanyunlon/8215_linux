@@ -108,6 +108,21 @@ do_batch() {
     done
 }
 
+do_real() {
+    DIR=${2:?usage: board_video.sh real <dir> <ext> [auto|hw|soft] [seconds]}
+    EXT=${3:?usage: board_video.sh real <dir> <ext> [auto|hw|soft] [seconds]}
+    MODE=${4:-hw}
+    SECS=${5:-8}
+    for f in "$DIR"/*.$EXT; do
+        [ -f "$f" ] || continue
+        case "$f" in *_30fps.*) continue ;; esac
+        echo "### $f"
+        ls -l "$f" | awk '{print "size", $5}'
+        sh "$0" play "$f" "$MODE" "$SECS" 2>&1 | grep -E "^(INFO|STATUS|RESULT|VERDICT|daemon|DAEMON)"
+        break
+    done
+}
+
 do_snap() {
     echo "== cpu"
     top -bn1 | head -12
@@ -197,9 +212,10 @@ case "$STEP" in
     play) do_play "$@" ;;
     snap) do_snap ;;
     batch) do_batch "$@" ;;
+    real) do_real "$@" ;;
     dstate) dstate ;;
     vlog) vlog 80 ;;
     crash) crash 45 ;;
     matrix) do_matrix "$@" ;;
-    *) echo "usage: board_video.sh [check|volume|play <file> [mode] [secs]|snap|dstate|vlog|crash|batch <dir> [mode] [secs] [glob]|matrix <dir> [mode] [secs] [glob]]"; exit 2 ;;
+    *) echo "usage: board_video.sh [check|volume|play <file> [mode] [secs]|snap|dstate|vlog|crash|batch <dir> [mode] [secs] [glob]|real <dir> <ext> [mode] [secs]|matrix <dir> [mode] [secs] [glob]]"; exit 2 ;;
 esac
