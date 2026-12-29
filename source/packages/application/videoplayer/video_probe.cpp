@@ -37,6 +37,7 @@ int video_player_probe(const char *path, VideoMediaInfo *info)
 {
     if (!path || !info) return -1;
     memset(info, 0, sizeof(*info));
+    av_log_set_level(AV_LOG_QUIET);
 
 #if LIBAVFORMAT_VERSION_INT < AV_VERSION_INT(58, 9, 100)
     av_register_all();

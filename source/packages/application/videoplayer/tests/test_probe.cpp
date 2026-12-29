@@ -215,6 +215,10 @@ void test_engine_selection()
     CHECK_EQ(fake_surface_stats()->y, 0);
     CHECK_EQ(fake_surface_stats()->w, 800);
     CHECK_EQ(fake_surface_stats()->h, 600);
+    fake_vendor()->duration_us = 500000;
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
+    CHECK(video_player_get_duration_ms(p) >= 900);
+    fake_vendor()->duration_us = 120000000LL;
     CHECK_EQ(video_player_open(p, sample("h264_1080p.mp4").c_str()), 0);
     CHECK_EQ(fake_surface_stats()->x, 0);
     CHECK_EQ(fake_surface_stats()->y, 12);

@@ -25,6 +25,7 @@ public:
     virtual int position_ms() = 0;
     virtual int duration_ms() = 0;
     virtual void set_audio_device(const std::string &device) { (void)device; }
+    virtual void set_duration_hint(int duration_ms) { (void)duration_ms; }
 };
 
 static inline void video_fit_size(int vw, int vh, int mw, int mh, int *ow, int *oh)

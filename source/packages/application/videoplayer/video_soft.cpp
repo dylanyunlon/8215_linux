@@ -203,6 +203,7 @@ public:
     bool open(const std::string &path, IAtcSurface *surface) override
     {
         shutdown();
+        av_log_set_level(AV_LOG_QUIET);
         surface_ = surface;
 #if LIBAVFORMAT_VERSION_INT < AV_VERSION_INT(58, 9, 100)
         av_register_all();

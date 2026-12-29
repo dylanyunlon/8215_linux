@@ -399,6 +399,7 @@ int open_locked(VideoPlayer *p, const char *path)
         return -1;
     }
     set_defer(p, false);
+    if (probed && mi.duration_ms > 0) p->hw->set_duration_hint((int)mi.duration_ms);
     set_state(p, VIDEO_STATE_READY);
     return 0;
 }

@@ -196,6 +196,12 @@ public:
         return (int)dur_ms_;
     }
 
+    void set_duration_hint(int duration_ms) override
+    {
+        std::lock_guard<std::mutex> g(mtx_);
+        if (duration_ms > 0 && duration_ms > dur_ms_ + 250) dur_ms_ = duration_ms;
+    }
+
 private:
     bool open_uri(const std::string &path, IAtcSurface *surface, int *surface_failed)
     {
