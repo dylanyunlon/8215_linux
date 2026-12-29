@@ -96,6 +96,18 @@ do_play() {
     echo "== load: $(cat /proc/loadavg)"
 }
 
+do_batch() {
+    DIR=${2:?usage: board_video.sh batch <dir> [auto|hw|soft] [seconds] [glob]}
+    MODE=${3:-hw}
+    SECS=${4:-4}
+    GLOB=${5:-*_30fps.*}
+    for f in "$DIR"/$GLOB; do
+        [ -f "$f" ] || continue
+        echo "### $f"
+        sh "$0" play "$f" "$MODE" "$SECS" 2>&1 | grep -E "^(INFO|STATUS|RESULT|VERDICT|daemon|DAEMON)"
+    done
+}
+
 do_snap() {
     echo "== cpu"
     top -bn1 | head -12
@@ -184,9 +196,10 @@ case "$STEP" in
     volume) do_volume ;;
     play) do_play "$@" ;;
     snap) do_snap ;;
+    batch) do_batch "$@" ;;
     dstate) dstate ;;
     vlog) vlog 80 ;;
     crash) crash 45 ;;
     matrix) do_matrix "$@" ;;
-    *) echo "usage: board_video.sh [check|volume|play <file> [mode] [secs]|snap|dstate|vlog|crash|matrix <dir> [mode] [secs] [glob]]"; exit 2 ;;
+    *) echo "usage: board_video.sh [check|volume|play <file> [mode] [secs]|snap|dstate|vlog|crash|batch <dir> [mode] [secs] [glob]|matrix <dir> [mode] [secs] [glob]]"; exit 2 ;;
 esac
