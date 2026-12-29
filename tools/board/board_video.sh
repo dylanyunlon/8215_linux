@@ -58,7 +58,7 @@ do_play() {
     echo "== probe"
     $CLI -i "$FILE"
     echo "== play mode=$MODE secs=$SECS limit=${LIMIT}s log=$LOG"
-    $CLI -p "$MODE" -t $((SECS * 1000 + 15000)) -c "play;sleep $HALF;status;pause;sleep 500;status;resume;sleep 500;seek $MID;sleep $HALF;status;stop" "$FILE" > $LOG 2>&1 &
+    $CLI -p "$MODE" $CLIOPTS -t $((SECS * 1000 + 15000)) -c "play;sleep $HALF;status;pause;sleep 500;status;resume;sleep 500;seek $MID;sleep $HALF;status;stop" "$FILE" > $LOG 2>&1 &
     PID=$!
     i=0
     while kill -0 $PID 2> /dev/null; do

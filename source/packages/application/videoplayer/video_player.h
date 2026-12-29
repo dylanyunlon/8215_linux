@@ -91,6 +91,7 @@ typedef struct {
     char audio_codec[32];
     int has_video;
     int has_audio;
+    int probe_incomplete;
     int width;
     int height;
     int fps_x100;

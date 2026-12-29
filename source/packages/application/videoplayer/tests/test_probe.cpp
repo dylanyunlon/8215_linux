@@ -39,7 +39,12 @@ void test_probe_fields()
     CHECK(strstr(mi.container, "matroska") != nullptr);
     CHECK_EQ(strcmp(mi.audio_codec, "ac3"), 0);
 
+    CHECK_EQ(video_player_probe(sample("mpeg2_ps.mpg").c_str(), &mi), 0);
+    CHECK(mi.has_video == 1 || mi.probe_incomplete == 1);
+    if (mi.has_video) CHECK_EQ(strcmp(mi.video_codec, "mpeg2video"), 0);
+
     CHECK_EQ(video_player_probe(sample("audio_only.mp3").c_str(), &mi), 0);
+    CHECK_EQ(mi.probe_incomplete, 0);
     CHECK_EQ(mi.has_video, 0);
     CHECK_EQ(mi.has_audio, 1);
 
@@ -102,6 +107,27 @@ void test_check_table()
     CHECK(!video_codec_listed("a,b,c", ""));
     CHECK(video_codec_listed("", "anything"));
     CHECK(video_codec_listed(nullptr, "anything"));
+}
+
+void test_incomplete_probe_policy()
+{
+    VideoPlayerConfig cfg;
+    video_player_config_default(&cfg);
+    VideoMediaInfo mi;
+    memset(&mi, 0, sizeof(mi));
+    strcpy(mi.container, "mpeg");
+    mi.has_audio = 1;
+    mi.probe_incomplete = 1;
+    VideoBackend b;
+    VideoReason r;
+    CHECK_EQ(video_player_check(&cfg, &mi, &b, &r), -1 + 1);
+    CHECK_EQ(b, VIDEO_BACKEND_HW);
+    cfg.prefer = VIDEO_PREFER_SOFT;
+    CHECK_EQ(video_player_check(&cfg, &mi, &b, &r), -1);
+    mi.probe_incomplete = 0;
+    cfg.prefer = VIDEO_PREFER_AUTO;
+    CHECK_EQ(video_player_check(&cfg, &mi, &b, &r), -1);
+    CHECK_EQ(r, VIDEO_REASON_NO_VIDEO_STREAM);
 }
 
 void test_reason_map()
@@ -180,6 +206,9 @@ void test_engine_selection()
     CHECK_EQ(video_player_open(p, sample("audio_only.mp3").c_str()), -1);
     CHECK_EQ(video_player_get_reason(p), VIDEO_REASON_NO_VIDEO_STREAM);
 
+    CHECK_EQ(video_player_open(p, sample("mpeg2_ps.mpg").c_str()), 0);
+    CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_HW);
+
     CHECK_EQ(video_player_open(p, sample("mpeg4_mp3.avi").c_str()), 0);
     CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_HW);
     CHECK_EQ(fake_surface_stats()->x, 112);
@@ -223,6 +252,7 @@ int main(int argc, char **argv)
     g_dir = argv[1];
     test_probe_fields();
     test_check_table();
+    test_incomplete_probe_policy();
     test_reason_map();
     test_engine_selection();
     REPORT();

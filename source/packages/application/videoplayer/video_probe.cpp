@@ -66,6 +66,10 @@ int video_player_probe(const char *path, VideoMediaInfo *info)
             audio_index = (int)i;
     }
 
+    if (video_index < 0 && info->container[0] &&
+        (strncmp(info->container, "mpeg", 4) == 0 || strncmp(info->container, "mpegts", 6) == 0))
+        info->probe_incomplete = 1;
+
     long long audio_bps = 0;
     if (audio_index >= 0) {
         AVCodecParameters *cp = fc->streams[audio_index]->codecpar;

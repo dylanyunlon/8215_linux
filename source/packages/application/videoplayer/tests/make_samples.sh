@@ -13,5 +13,6 @@ $F -f lavfi -i testsrc=size=320x240:rate=120 -t 0.2 -c:v libx264 -preset ultrafa
 $F -f lavfi -i testsrc=size=320x240:rate=25 -f lavfi -i sine=frequency=330:sample_rate=22050 -t 1 -c:v mpeg4 -c:a mp3 mpeg4_mp3.avi
 $F -f lavfi -i testsrc=size=320x240:rate=25 -t 0.5 -c:v libvpx-vp9 -b:v 200k vp9.webm
 $F -f lavfi -i sine=frequency=440:sample_rate=44100 -t 1 -c:a libmp3lame audio_only.mp3
+$F -f lavfi -i testsrc=size=640x360:rate=25 -f lavfi -i sine=frequency=330:sample_rate=44100 -t 2 -c:v mpeg2video -b:v 1500k -c:a mp2 -ac 2 mpeg2_ps.mpg
 $F -f lavfi -i testsrc=size=320x240:rate=25 -f lavfi -i sine=frequency=330:sample_rate=48000 -t 1 -c:v libx264 -c:a ac3 h264_ac3.mkv
 echo "$D"

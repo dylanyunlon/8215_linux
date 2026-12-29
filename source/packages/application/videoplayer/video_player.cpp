@@ -221,6 +221,10 @@ int choose_backend(const VideoPlayerConfig *cfg, const VideoMediaInfo *info, int
                                                        cfg->soft_audio_codecs,
                                                        &cfg->soft_limits, &soft_detail)
                                     : VIDEO_REASON_BACKEND_UNAVAILABLE;
+    if (info->probe_incomplete) {
+        if (hw_avail) hw_r = VIDEO_REASON_NONE;
+        if (soft_avail) soft_r = VIDEO_REASON_VIDEO_CODEC;
+    }
     *kind = VIDEO_BACKEND_NONE;
     *why = VIDEO_REASON_NONE;
     *detail = 0;
