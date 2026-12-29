@@ -442,7 +442,7 @@ void test_slow_decode_degrades_and_recovers()
     video_player_destroy(p);
 }
 
-void test_surface_sink()
+void test_surface_sink_is_refused()
 {
     Shared sh;
     VideoPlayerConfig cfg;
@@ -451,14 +451,9 @@ void test_surface_sink()
     cfg.soft_sink = VIDEO_SOFT_SINK_SURFACE;
     cfg.soft_pix_fmt = ATC_PIX_FMT_NV12;
     VideoPlayer *p = make(&sh, &cfg);
-    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
-    CHECK_EQ(fake_surface_stats()->last_fmt, ATC_PIX_FMT_NV12);
-    CHECK_EQ(fake_surface_stats()->last_w, 640);
-    CHECK_EQ(fake_surface_stats()->last_h, 360);
-    CHECK_EQ(video_player_play(p), 0);
-    CHECK(wait_state(p, VIDEO_STATE_ENDED, 4000));
-    CHECK(fake_surface_stats()->queued >= 20);
-    CHECK_EQ((long long)frame_count(), 0);
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), -1);
+    CHECK_EQ(video_player_get_reason(p), VIDEO_REASON_SURFACE);
+    CHECK_EQ(fake_surface_stats()->queued, 0);
     video_player_destroy(p);
 }
 
@@ -670,7 +665,7 @@ int main(int argc, char **argv)
     if (want("test_clock_starts_with_the_first_frame")) test_clock_starts_with_the_first_frame();
     if (want("test_stats_report_the_pipeline")) test_stats_report_the_pipeline();
     if (want("test_slow_decode_degrades_and_recovers")) test_slow_decode_degrades_and_recovers();
-    if (want("test_surface_sink")) test_surface_sink();
+    if (want("test_surface_sink")) test_surface_sink_is_refused();
     if (want("test_failures")) test_failures();
     if (want("test_destroy_during_play_and_replay")) test_destroy_during_play_and_replay();
     if (want("test_fallback_on_play_error")) test_fallback_on_play_error();

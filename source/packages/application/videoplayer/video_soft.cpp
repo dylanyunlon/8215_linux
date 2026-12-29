@@ -35,6 +35,7 @@ extern "C" {
 #include <libswscale/swscale.h>
 }
 
+#include "video_convert.h"
 #include "video_ffcompat.h"
 
 namespace {
@@ -157,35 +158,6 @@ AVPixelFormat frame_pix_to_av(int fmt)
     if (fmt == VIDEO_PIX_RGB565) return AV_PIX_FMT_RGB565LE;
     if (fmt == VIDEO_PIX_BGRA) return AV_PIX_FMT_BGRA;
     return AV_PIX_FMT_NONE;
-}
-
-AVPixelFormat atc_pix_to_av(int fmt)
-{
-    switch (fmt) {
-    case ATC_PIX_FMT_NV12: return AV_PIX_FMT_NV12;
-    case ATC_PIX_FMT_YUV420: return AV_PIX_FMT_YUV420P;
-    case ATC_PIX_FMT_RGB565: return AV_PIX_FMT_RGB565LE;
-    case ATC_PIX_FMT_RGB8888:
-    case ATC_PIX_FMT_ARGB8888: return AV_PIX_FMT_BGRA;
-    default: return AV_PIX_FMT_NONE;
-    }
-}
-
-void plane_pointers(AVPixelFormat fmt, uint8_t *bits, int stride, int height, uint8_t *data[4], int linesize[4])
-{
-    memset(data, 0, sizeof(uint8_t *) * 4);
-    memset(linesize, 0, sizeof(int) * 4);
-    data[0] = bits;
-    linesize[0] = stride;
-    if (fmt == AV_PIX_FMT_NV12) {
-        data[1] = bits + (size_t)stride * (size_t)height;
-        linesize[1] = stride;
-    } else if (fmt == AV_PIX_FMT_YUV420P) {
-        data[1] = bits + (size_t)stride * (size_t)height;
-        linesize[1] = stride / 2;
-        data[2] = data[1] + (size_t)(stride / 2) * (size_t)(height / 2);
-        linesize[2] = stride / 2;
-    }
 }
 
 class SoftBackend : public PlayBackend {
@@ -442,14 +414,7 @@ private:
         if (vw <= 0 || vh <= 0) return fail(VIDEO_REASON_VIDEO_RESOLUTION);
         video_fit_size(vw, vh, opts_.out_max_w, opts_.out_max_h, &out_w_, &out_h_);
 
-        if (opts_.sink == VIDEO_SOFT_SINK_SURFACE) {
-            out_fmt_ = atc_pix_to_av(opts_.pix_fmt);
-            if (!surface_ || out_fmt_ == AV_PIX_FMT_NONE) return fail(VIDEO_REASON_SURFACE);
-            IAtcSurface_setBuffersFormat(surface_, opts_.pix_fmt, 0);
-            IAtcSurface_setBuffersSize(surface_, out_w_, out_h_);
-            IAtcSurface_setBufferCount(surface_, 3);
-            return true;
-        }
+        if (opts_.sink == VIDEO_SOFT_SINK_SURFACE) return fail(VIDEO_REASON_SURFACE);
         out_fmt_ = frame_pix_to_av(opts_.pix_fmt);
         if (!opts_.frame_cb || out_fmt_ == AV_PIX_FMT_NONE) return fail(VIDEO_REASON_SURFACE);
         int need = av_image_alloc(out_data_, out_linesize_, out_w_, out_h_, out_fmt_, 16);
@@ -749,38 +714,38 @@ private:
     {
         uint8_t *data[4];
         int linesize[4];
-        atc_buffer_t buf;
-        bool surface_buf = false;
-        if (opts_.sink == VIDEO_SOFT_SINK_SURFACE) {
-            memset(&buf, 0, sizeof(buf));
-            if (IAtcSurface_dequeueBuffer(surface_, &buf) != 0 || !buf.bits) return false;
-            plane_pointers(out_fmt_, (uint8_t *)buf.bits, buf.stride, out_h_, data, linesize);
-            surface_buf = true;
-        } else {
-            memcpy(data, out_data_, sizeof(data));
-            memcpy(linesize, out_linesize_, sizeof(linesize));
-        }
-        int sws_flags = (frame->width != out_w_ || frame->height != out_h_) ? SWS_POINT : SWS_FAST_BILINEAR;
+        memcpy(data, out_data_, sizeof(data));
+        memcpy(linesize, out_linesize_, sizeof(linesize));
         long long t0 = mono_us();
-        sws_ = sws_getCachedContext(sws_, frame->width, frame->height, (AVPixelFormat)frame->format,
-                                    out_w_, out_h_, out_fmt_, sws_flags, nullptr, nullptr, nullptr);
-        if (!sws_) return false;
-        sws_scale(sws_, frame->data, frame->linesize, 0, frame->height, data, linesize);
+        bool fast = (frame->format == AV_PIX_FMT_YUV420P || frame->format == AV_PIX_FMT_YUVJ420P) &&
+                    (out_fmt_ == AV_PIX_FMT_RGB565LE || out_fmt_ == AV_PIX_FMT_BGRA);
+        if (fast) {
+            bool full = frame->format == AV_PIX_FMT_YUVJ420P || frame->color_range == AVCOL_RANGE_JPEG;
+            bool bt709 = frame->colorspace == AVCOL_SPC_BT709 ||
+                         (frame->colorspace == AVCOL_SPC_UNSPECIFIED && frame->height >= 720);
+            if (!conv_.convert(frame->data[0], frame->linesize[0], frame->data[1], frame->linesize[1],
+                               frame->data[2], frame->linesize[2], frame->width, frame->height, full, bt709,
+                               data[0], linesize[0], out_w_, out_h_,
+                               out_fmt_ == AV_PIX_FMT_RGB565LE ? VCONV_RGB565 : VCONV_BGRA))
+                return false;
+        } else {
+            int sws_flags = (frame->width != out_w_ || frame->height != out_h_) ? SWS_POINT : SWS_FAST_BILINEAR;
+            sws_ = sws_getCachedContext(sws_, frame->width, frame->height, (AVPixelFormat)frame->format,
+                                        out_w_, out_h_, out_fmt_, sws_flags, nullptr, nullptr, nullptr);
+            if (!sws_) return false;
+            sws_scale(sws_, frame->data, frame->linesize, 0, frame->height, data, linesize);
+        }
         long long t1 = mono_us();
         sws_us_ += t1 - t0;
-        if (surface_buf) {
-            IAtcSurface_queueBuffer(surface_, &buf);
-        } else {
-            VideoFrame vf;
-            vf.data = data[0];
-            vf.width = out_w_;
-            vf.height = out_h_;
-            vf.stride = linesize[0];
-            vf.pix_fmt = opts_.pix_fmt;
-            vf.pts_ms = pts_ms;
-            opts_.frame_cb(&vf, opts_.frame_user);
-            cb_us_ += mono_us() - t1;
-        }
+        VideoFrame vf;
+        vf.data = data[0];
+        vf.width = out_w_;
+        vf.height = out_h_;
+        vf.stride = linesize[0];
+        vf.pix_fmt = opts_.pix_fmt;
+        vf.pts_ms = pts_ms;
+        opts_.frame_cb(&vf, opts_.frame_user);
+        cb_us_ += mono_us() - t1;
         return true;
     }
 
@@ -908,6 +873,7 @@ private:
     IAtcSurface *surface_;
     AudioSink *audio_;
     SwsContext *sws_;
+    YuvConverter conv_;
     SwrContext *swr_;
     int out_w_;
     int out_h_;

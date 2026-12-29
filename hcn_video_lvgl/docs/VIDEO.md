@@ -21,7 +21,7 @@
 ## 软解画面
 
 默认 `VIDEO_SOFT_SINK_FRAME`：引擎把 RGB565 帧交给 `media_video_set_frame_sink` 的回调，页面用画布显示。
-`VIDEO_SOFT_SINK_SURFACE` 直接写厂商 surface，缓冲区是否可由 CPU 写入未在板上验证，验证通过前不要切换。
+软解不再有写 surface 的路径：板上验证过，厂商 overlay 的缓冲区每个只有 4096 字节，是参数描述块，不是帧内存，写入会越界崩溃。`VIDEO_SOFT_SINK_SURFACE` 现在直接返回 `surface` 错误。
 
 ## 视频层与 LVGL
 
@@ -91,3 +91,10 @@ sh /data/board_video_matrix.sh /media/ext_sdcard2/matrix soft 4
 没有样片验证的扩展名：rm、rmvb（厂商库里有 RealVideo 解码器，无法生成样片）、vob、m4v、mpeg、wmv（容器与上表相同）。
 
 软解上限定在 854x480@30：720p 的 H.264 只有 3 到 4 fps，seek 后要从上一个关键帧重新解码，480p 以上走硬解。
+
+## 软解的时间花在哪里（板上，720p H.264，旧版）
+
+统计 `STATS` 显示一帧转换缩放平均 48 ms，是通用 swscale 路径（日志：no accelerated colorspace conversion from yuv420p to rgb565le），解码线程反而只占约 52%。
+现在 YUV420 到 RGB565 或 BGRA 走自己的转换器（最近邻缩放，按内容选 BT.601 或 BT.709，支持全范围），其它像素格式才回落到 swscale。
+
+软解的内存上限：板子总共 154 MB，1080p 软解会被低内存杀进程，所以 1080p 只走硬解。

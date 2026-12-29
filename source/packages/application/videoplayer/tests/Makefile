@@ -16,9 +16,9 @@ endif
 CFLAGS   := -std=c11 -g -O1 -Wall -Wextra $(INC) $(SAN)
 CXXFLAGS := -std=c++14 -g -O1 -Wall -Wextra -Wno-unused-parameter -pthread $(INC) $(SAN)
 COMMON_C := $(OUT)/reason.o $(OUT)/caps.o $(OUT)/fsurf.o
-CORE     := $(V)/video_player.cpp $(V)/video_hw.cpp $(V)/video_probe.cpp $(V)/video_soft.cpp $(V)/video_alsa.cpp $(V)/tests/stub_vendor.cpp
+CORE     := $(V)/video_player.cpp $(V)/video_hw.cpp $(V)/video_probe.cpp $(V)/video_soft.cpp $(V)/video_alsa.cpp $(V)/video_convert.cpp $(V)/tests/stub_vendor.cpp
 
-all: $(OUT)/test_hw $(OUT)/test_probe $(OUT)/test_soft
+all: $(OUT)/test_hw $(OUT)/test_probe $(OUT)/test_soft $(OUT)/test_convert
 
 $(OUT):
 	mkdir -p $(OUT)
@@ -40,6 +40,9 @@ $(OUT)/test_probe: $(CORE) $(V)/tests/test_probe.cpp $(COMMON_C)
 
 $(OUT)/test_soft: $(CORE) $(V)/tests/test_soft.cpp $(COMMON_C)
 	$(CXX) $(CXXFLAGS) -DHCN_VIDEO_FFMPEG -DHCN_VIDEO_SOFT -DHCN_VIDEO_ALSA $^ $(FF) -lasound -o $@
+
+$(OUT)/test_convert: $(V)/tests/test_convert.cpp $(V)/video_convert.cpp
+	$(CXX) $(CXXFLAGS) $^ $(FF) -o $@
 
 samples:
 	sh $(V)/tests/make_samples.sh $(SAMPLES)

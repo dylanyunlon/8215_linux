@@ -10,7 +10,7 @@ FFMPEG_TARBALL ?= $(TOPDIR)/buildroot/dl/ffmpeg/ffmpeg-3.4.5.tar.xz
 
 TARGET      = libvideoplayer.so
 CLI         = video_app_cli
-CPP_SRCS    = video_player.cpp video_hw.cpp video_probe.cpp video_soft.cpp video_alsa.cpp
+CPP_SRCS    = video_player.cpp video_hw.cpp video_probe.cpp video_soft.cpp video_alsa.cpp video_convert.cpp
 C_SRCS      = video_reason.c video_caps.c
 OBJS        = $(CPP_SRCS:.cpp=.o) $(C_SRCS:.c=.o)
 
