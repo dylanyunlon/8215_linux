@@ -17,6 +17,9 @@
 namespace {
 
 std::string g_dir;
+std::string g_filter;
+
+bool want(const char *name) { return g_filter.empty() || strstr(name, g_filter.c_str()) != nullptr; }
 
 std::string sample(const char *name) { return g_dir + "/" + name; }
 
@@ -36,6 +39,7 @@ struct Shared {
     int fmt = 0;
     int nonzero = 0;
     int slow_ms = 0;
+    int first_pos = -1;
     std::vector<int> states;
     std::vector<int> reasons;
     std::atomic<int> ended{0};
@@ -46,6 +50,7 @@ struct Shared {
 };
 
 Shared *g_sh = nullptr;
+VideoPlayer *g_probe = nullptr;
 
 class PacedAudio : public AudioSink {
 public:
@@ -62,6 +67,7 @@ public:
     int write(const int16_t *s, int frames) override
     {
         (void)s;
+        if (written_ == 0) start_ = mono_ms();
         written_ += frames;
         g_sh->audio_frames += frames;
         for (;;) {
@@ -112,6 +118,7 @@ void on_frame(const VideoFrame *f, void *)
     Shared *sh = g_sh;
     if (sh->slow_ms) std::this_thread::sleep_for(std::chrono::milliseconds(sh->slow_ms));
     std::lock_guard<std::mutex> g(sh->m);
+    if (sh->pts.empty() && g_probe) sh->first_pos = video_player_get_position_ms(g_probe);
     sh->pts.push_back(f->pts_ms);
     sh->width = f->width;
     sh->height = f->height;
@@ -378,6 +385,63 @@ void test_decode_slower_than_realtime_keeps_showing_frames()
     video_player_destroy(p);
 }
 
+void test_clock_starts_with_the_first_frame()
+{
+    Shared sh;
+    VideoPlayer *p = make(&sh, nullptr);
+    g_probe = p;
+    video_player_test_set_startup_delay(p, 600);
+    CHECK_EQ(video_player_open(p, sample("long_h264_aac.mp4").c_str()), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    SLEEP_MS(1300);
+    CHECK(sh.first_pos >= 0 && sh.first_pos < 150);
+    CHECK(frame_count() >= 28);
+    long long max_gap = 0;
+    {
+        std::lock_guard<std::mutex> g(sh.m);
+        for (size_t i = 1; i < sh.pts.size(); i++) max_gap = std::max(max_gap, sh.pts[i] - sh.pts[i - 1]);
+    }
+    CHECK(max_gap <= 120);
+    g_probe = nullptr;
+    video_player_destroy(p);
+}
+
+void test_stats_report_the_pipeline()
+{
+    Shared sh;
+    VideoPlayer *p = make(&sh, nullptr);
+    VideoStats st;
+    CHECK_EQ(video_player_get_stats(p, &st), -1);
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK(wait_state(p, VIDEO_STATE_ENDED, 4000));
+    CHECK_EQ(video_player_get_stats(p, &st), 0);
+    CHECK(st.decoded >= 20);
+    CHECK(st.rendered >= 20);
+    CHECK(st.rendered <= st.decoded);
+    CHECK(st.dropped <= 4);
+    CHECK_EQ(st.degrade_level, 0);
+    CHECK(st.sws_us_avg > 0);
+    CHECK(st.late_max_ms < 200);
+    video_player_destroy(p);
+}
+
+void test_slow_decode_degrades_and_recovers()
+{
+    Shared sh;
+    VideoPlayer *p = make(&sh, nullptr);
+    video_player_test_set_decode_delay(p, 70);
+    CHECK_EQ(video_player_open(p, sample("long_h264_aac.mp4").c_str()), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    SLEEP_MS(2500);
+    VideoStats st;
+    CHECK_EQ(video_player_get_stats(p, &st), 0);
+    CHECK(st.degrade_level >= 1);
+    CHECK(st.dropped > 0);
+    CHECK(st.rendered >= 8);
+    video_player_destroy(p);
+}
+
 void test_surface_sink()
 {
     Shared sh;
@@ -594,24 +658,28 @@ int main(int argc, char **argv)
         return 2;
     }
     g_dir = argv[1];
-    test_play_to_end();
-    test_pause_resume();
-    test_seek();
-    test_seek_while_paused();
-    test_no_audio_track();
-    test_scaling_and_formats();
-    test_slow_consumer_drops();
-    test_decode_slower_than_realtime_keeps_showing_frames();
-    test_surface_sink();
-    test_failures();
-    test_destroy_during_play_and_replay();
-    test_fallback_on_play_error();
-    test_fallback_on_open_failure();
-    test_no_fallback_when_soft_cannot_play();
-    test_prefer_hw_never_falls_back();
-    test_hw_success_reports_later_errors();
-    test_unprobeable_file_has_no_fallback();
-    test_fallback_on_video_error_during_start();
-    test_fallback_when_hw_unavailable();
+    g_filter = argc > 2 ? argv[2] : "";
+    if (want("test_play_to_end")) test_play_to_end();
+    if (want("test_pause_resume")) test_pause_resume();
+    if (want("test_seek")) test_seek();
+    if (want("test_seek_while_paused")) test_seek_while_paused();
+    if (want("test_no_audio_track")) test_no_audio_track();
+    if (want("test_scaling_and_formats")) test_scaling_and_formats();
+    if (want("test_slow_consumer_drops")) test_slow_consumer_drops();
+    if (want("test_decode_slower_than_realtime_keeps_showing_frames")) test_decode_slower_than_realtime_keeps_showing_frames();
+    if (want("test_clock_starts_with_the_first_frame")) test_clock_starts_with_the_first_frame();
+    if (want("test_stats_report_the_pipeline")) test_stats_report_the_pipeline();
+    if (want("test_slow_decode_degrades_and_recovers")) test_slow_decode_degrades_and_recovers();
+    if (want("test_surface_sink")) test_surface_sink();
+    if (want("test_failures")) test_failures();
+    if (want("test_destroy_during_play_and_replay")) test_destroy_during_play_and_replay();
+    if (want("test_fallback_on_play_error")) test_fallback_on_play_error();
+    if (want("test_fallback_on_open_failure")) test_fallback_on_open_failure();
+    if (want("test_no_fallback_when_soft_cannot_play")) test_no_fallback_when_soft_cannot_play();
+    if (want("test_prefer_hw_never_falls_back")) test_prefer_hw_never_falls_back();
+    if (want("test_hw_success_reports_later_errors")) test_hw_success_reports_later_errors();
+    if (want("test_unprobeable_file_has_no_fallback")) test_unprobeable_file_has_no_fallback();
+    if (want("test_fallback_on_video_error_during_start")) test_fallback_on_video_error_during_start();
+    if (want("test_fallback_when_hw_unavailable")) test_fallback_when_hw_unavailable();
     REPORT();
 }

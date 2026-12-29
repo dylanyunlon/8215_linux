@@ -77,7 +77,7 @@ do_play() {
         kill -9 $PID
         sleep 1
     fi
-    grep -E "^(INFO|CHECK|OPEN|EVENT|STATUS|RESULT|CMD|WATCHDOG|ERROR)" $LOG
+    grep -E "^(INFO|CHECK|OPEN|EVENT|STATUS|STATS|RESULT|CMD|WATCHDOG|ERROR)" $LOG
     P1=$(daemon_pid)
     C1=$(crash_count)
     if grep -q "open=fail" $LOG; then
@@ -104,7 +104,7 @@ do_batch() {
     for f in "$DIR"/$GLOB; do
         [ -f "$f" ] || continue
         echo "### $f"
-        sh "$0" play "$f" "$MODE" "$SECS" 2>&1 | grep -E "^(INFO|STATUS|RESULT|VERDICT|daemon|DAEMON)"
+        sh "$0" play "$f" "$MODE" "$SECS" 2>&1 | grep -E "^(INFO|STATUS|STATS|RESULT|VERDICT|daemon|DAEMON)"
     done
 }
 
@@ -118,7 +118,7 @@ do_real() {
         case "$f" in *_30fps.*) continue ;; esac
         echo "### $f"
         ls -l "$f" | awk '{print "size", $5}'
-        sh "$0" play "$f" "$MODE" "$SECS" 2>&1 | grep -E "^(INFO|STATUS|RESULT|VERDICT|daemon|DAEMON)"
+        sh "$0" play "$f" "$MODE" "$SECS" 2>&1 | grep -E "^(INFO|STATUS|STATS|RESULT|VERDICT|daemon|DAEMON)"
         break
     done
 }
@@ -161,7 +161,14 @@ do_cpu() {
     awk -v i1=$I1 -v i2=$I2 -v t1=$T1 -v t2=$T2 'BEGIN{printf "system busy: %.1f%% of both cores\n", 100*(1-(i2-i1)/(t2-t1))}'
     echo "cores: $(grep -c '^processor' /proc/cpuinfo)  features: $(grep -m1 Features /proc/cpuinfo | grep -o 'neon\|vfpv4\|vfpv3' | tr '\n' ' ')"
     wait $PID
-    grep -E "^(INFO|STATUS|RESULT|VERDICT|CHECK)" $LOG | cut -c1-200
+    grep -E "^(INFO|STATUS|STATS|RESULT|VERDICT|CHECK)" $LOG | cut -c1-200
+    if ! grep -q "^RESULT" $LOG; then
+        echo "NO RESULT: the player ended without finishing, last lines of its log:"
+        tail -n 5 $LOG | cut -c1-200
+        echo "kernel hints:"
+        dmesg | tail -n 300 | grep -iE "out of memory|oom|killed process|SIG\[|aee: process|segfault" | tail -n 6
+    fi
+    echo "memory: $(free | sed -n 2p)"
 }
 
 do_ffinfo() {

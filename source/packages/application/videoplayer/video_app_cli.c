@@ -106,6 +106,13 @@ static void print_status(VideoPlayer *p, Cli *c)
     printf("STATUS state=%s backend=%d pos=%d dur=%d frames=%ld last_pts=%lld\n",
            video_state_name(video_player_get_state(p)), (int)video_player_get_backend(p),
            video_player_get_position_ms(p), video_player_get_duration_ms(p), frames, pts);
+    {
+        VideoStats st;
+        if (video_player_get_stats(p, &st) == 0)
+            printf("STATS decoded=%d rendered=%d dropped=%d level=%d late_avg=%dms late_max=%dms sws=%dus cb=%dus\n",
+                   st.decoded, st.rendered, st.dropped, st.degrade_level, st.late_avg_ms, st.late_max_ms,
+                   st.sws_us_avg, st.cb_us_avg);
+    }
 }
 
 static int run_command(VideoPlayer *p, Cli *c, char *cmd, int timeout_ms, int *quit)

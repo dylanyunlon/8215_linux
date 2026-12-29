@@ -79,6 +79,17 @@ typedef struct {
 } VideoFrame;
 
 typedef struct {
+    int decoded;
+    int rendered;
+    int dropped;
+    int degrade_level;
+    int late_avg_ms;
+    int late_max_ms;
+    int sws_us_avg;
+    int cb_us_avg;
+} VideoStats;
+
+typedef struct {
     int max_width;
     int max_height;
     int max_fps;
@@ -163,6 +174,7 @@ VideoState video_player_get_state(VideoPlayer *p);
 VideoBackend video_player_get_backend(VideoPlayer *p);
 VideoReason video_player_get_reason(VideoPlayer *p);
 int video_player_get_info(VideoPlayer *p, VideoMediaInfo *info);
+int video_player_get_stats(VideoPlayer *p, VideoStats *stats);
 
 const char *video_reason_name(VideoReason reason);
 const char *video_state_name(VideoState state);

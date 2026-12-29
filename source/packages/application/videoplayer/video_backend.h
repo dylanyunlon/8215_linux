@@ -26,6 +26,7 @@ public:
     virtual int duration_ms() = 0;
     virtual void set_audio_device(const std::string &device) { (void)device; }
     virtual void set_duration_hint(int duration_ms) { (void)duration_ms; }
+    virtual int stats(VideoStats *s) { (void)s; return -1; }
 };
 
 static inline void video_fit_size(int vw, int vh, int mw, int mh, int *ow, int *oh)
@@ -52,6 +53,7 @@ struct SoftOptions {
     std::string audio_device;
     int start_timeout_ms;
     int decode_delay_ms;
+    int startup_delay_ms;
 };
 
 PlayBackend *video_hw_create(const BackendSink &sink, int start_timeout_ms, int settle_ms);
@@ -60,5 +62,6 @@ int video_soft_available(void);
 
 void video_player_test_set_audio_factory(VideoPlayer *p, AudioSinkFactory factory);
 void video_player_test_set_decode_delay(VideoPlayer *p, int delay_ms);
+void video_player_test_set_startup_delay(VideoPlayer *p, int delay_ms);
 
 #endif

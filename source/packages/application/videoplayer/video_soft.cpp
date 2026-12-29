@@ -42,7 +42,6 @@ namespace {
 const size_t kVideoQueueBytes = 4u * 1024 * 1024;
 const size_t kAudioQueueBytes = 1u * 1024 * 1024;
 const int kLateDropMs = 90;
-const int kSkipNonRefMs = 250;
 const int kMaxStallMs = 250;
 const int kMaxDecodeErrors = 40;
 const int kAudioMaxRate = 48000;
@@ -52,6 +51,13 @@ long long mono_ms()
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+long long mono_us()
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
 }
 
 struct Item {
@@ -246,8 +252,10 @@ public:
             std::lock_guard<std::mutex> g(cm_);
             ref_pos_ = 0;
             ref_time_ = mono_ms();
-            running_ = true;
+            running_ = false;
         }
+        clock_started_ = false;
+        level_ = 0;
         v_done_ = false;
         a_done_ = aidx_ < 0;
         if (aidx_ >= 0) {
@@ -567,6 +575,7 @@ private:
         AVStream *st = fc_->streams[vidx_];
         int errors = 0;
         int rendered_serial = -1;
+        if (opts_.startup_delay_ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(opts_.startup_delay_ms));
         while (!abort_) {
             Item it;
             if (!vq_.pop(&it, 50)) continue;
@@ -574,7 +583,8 @@ private:
             if (it.flush) {
                 avcodec_flush_buffers(vctx_);
                 drop_until_ = it.target_ms;
-                vctx_->skip_frame = AVDISCARD_DEFAULT;
+                level_ = 0;
+                apply_level();
                 rendered_serial = -1;
                 continue;
             }
@@ -619,11 +629,13 @@ private:
     {
         int serial = pkt_serial_;
         if (serial != current_serial()) return;
+        decoded_++;
         if (drop_until_ >= 0) {
             if (pts_ms < drop_until_) return;
             drop_until_ = -1;
         }
         bool first_after_seek = *rendered_serial != serial;
+        if (!clock_started_) start_clock(pts_ms);
         for (;;) {
             if (abort_) return;
             if (current_serial() != serial) return;
@@ -639,21 +651,98 @@ private:
             ctl_cv_.wait_for(lk, std::chrono::milliseconds(ahead > 10 ? 10 : ahead));
         }
         long long late = clock_ms() - pts_ms;
+        adapt(late);
         if (late > kLateDropMs && !first_after_seek && first_frame_ &&
             mono_ms() - last_render_ms_ < kMaxStallMs) {
             dropped_++;
-            vctx_->skip_frame = late > kSkipNonRefMs ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
             return;
         }
-        vctx_->skip_frame = AVDISCARD_DEFAULT;
         if (!render(frame, pts_ms)) return;
         last_render_ms_ = mono_ms();
+        {
+            long long l = late < 0 ? 0 : late;
+            late_sum_ += l;
+            if (l > late_max_) late_max_ = (int)l;
+            rendered_++;
+        }
         *rendered_serial = serial;
         if (!first_frame_) {
             std::lock_guard<std::mutex> lk(ev_m_);
             first_frame_ = true;
             ev_cv_.notify_all();
         }
+    }
+
+    void start_clock(long long pts_ms)
+    {
+        {
+            std::lock_guard<std::mutex> g(cm_);
+            ref_pos_ = pts_ms;
+            ref_time_ = mono_ms();
+            running_ = true;
+        }
+        {
+            std::lock_guard<std::mutex> lk(ev_m_);
+            clock_started_ = true;
+        }
+        ev_cv_.notify_all();
+    }
+
+    bool wait_clock()
+    {
+        if (clock_started_) return !abort_;
+        std::unique_lock<std::mutex> lk(ev_m_);
+        ev_cv_.wait_for(lk, std::chrono::milliseconds(3000),
+                        [this] { return clock_started_.load() || abort_.load() || error_.load(); });
+        return !abort_;
+    }
+
+    void apply_level()
+    {
+        vctx_->skip_frame = level_ >= 1 ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
+        vctx_->skip_loop_filter = level_ >= 2 ? AVDISCARD_ALL : AVDISCARD_DEFAULT;
+        if (level_ >= 2) vctx_->flags2 |= AV_CODEC_FLAG2_FAST;
+        else vctx_->flags2 &= ~AV_CODEC_FLAG2_FAST;
+    }
+
+    void adapt(long long late)
+    {
+        int want = late > 400 ? 2 : (late > 150 ? 1 : 0);
+        int cur = level_;
+        int next = cur;
+        long long now = mono_ms();
+        if (want > cur) {
+            next = want;
+            good_since_ = 0;
+        } else if (want < cur) {
+            if (late < 40) {
+                if (!good_since_) good_since_ = now;
+                else if (now - good_since_ > 1500) {
+                    next = cur - 1;
+                    good_since_ = 0;
+                }
+            } else {
+                good_since_ = 0;
+            }
+        }
+        if (next != cur) {
+            level_ = next;
+            apply_level();
+        }
+    }
+
+    int stats(VideoStats *s) override
+    {
+        int r = rendered_;
+        s->decoded = decoded_;
+        s->rendered = r;
+        s->dropped = dropped_;
+        s->degrade_level = level_;
+        s->late_avg_ms = r ? (int)(late_sum_ / r) : 0;
+        s->late_max_ms = late_max_;
+        s->sws_us_avg = r ? (int)(sws_us_ / r) : 0;
+        s->cb_us_avg = r ? (int)(cb_us_ / r) : 0;
+        return 0;
     }
 
     bool render(AVFrame *frame, long long pts_ms)
@@ -671,10 +760,14 @@ private:
             memcpy(data, out_data_, sizeof(data));
             memcpy(linesize, out_linesize_, sizeof(linesize));
         }
+        int sws_flags = (frame->width != out_w_ || frame->height != out_h_) ? SWS_POINT : SWS_FAST_BILINEAR;
+        long long t0 = mono_us();
         sws_ = sws_getCachedContext(sws_, frame->width, frame->height, (AVPixelFormat)frame->format,
-                                    out_w_, out_h_, out_fmt_, SWS_FAST_BILINEAR, nullptr, nullptr, nullptr);
+                                    out_w_, out_h_, out_fmt_, sws_flags, nullptr, nullptr, nullptr);
         if (!sws_) return false;
         sws_scale(sws_, frame->data, frame->linesize, 0, frame->height, data, linesize);
+        long long t1 = mono_us();
+        sws_us_ += t1 - t0;
         if (surface_buf) {
             IAtcSurface_queueBuffer(surface_, &buf);
         } else {
@@ -686,6 +779,7 @@ private:
             vf.pix_fmt = opts_.pix_fmt;
             vf.pts_ms = pts_ms;
             opts_.frame_cb(&vf, opts_.frame_user);
+            cb_us_ += mono_us() - t1;
         }
         return true;
     }
@@ -742,6 +836,7 @@ private:
                 }
                 audio_drop_until_ = -1;
             }
+            if (!wait_clock()) return;
             if (!wait_if_paused()) return;
             if (apkt_serial_ != current_serial()) {
                 av_frame_unref(frame);
@@ -836,6 +931,15 @@ private:
     int serial_;
     long long drop_until_;
     long long last_render_ms_ = 0;
+    std::atomic<bool> clock_started_{false};
+    std::atomic<int> level_{0};
+    long long good_since_ = 0;
+    std::atomic<int> decoded_{0};
+    std::atomic<int> rendered_{0};
+    std::atomic<long long> late_sum_{0};
+    std::atomic<int> late_max_{0};
+    std::atomic<long long> sws_us_{0};
+    std::atomic<long long> cb_us_{0};
     int pkt_serial_ = 0;
     int apkt_serial_ = 0;
     long long audio_drop_until_ = -1;
