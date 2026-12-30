@@ -431,10 +431,10 @@ void video_player_config_default(VideoPlayerConfig *cfg)
     cfg->hw_limits.max_height = 1088;
     cfg->hw_limits.max_fps = 60;
     cfg->hw_limits.max_bitrate_kbps = 0;
-    cfg->soft_limits.max_width = 854;
-    cfg->soft_limits.max_height = 480;
+    cfg->soft_limits.max_width = 1280;
+    cfg->soft_limits.max_height = 720;
     cfg->soft_limits.max_fps = 30;
-    cfg->soft_limits.max_bitrate_kbps = 2500;
+    cfg->soft_limits.max_bitrate_kbps = 6000;
     cfg->hw_video_codecs = "h264,mpeg1video,mpeg2video,mpeg4,msmpeg4v3,h263,mjpeg,vc1,wmv3,wmv1,wmv2,vp6,vp6f,vp8,rv30,rv40";
     cfg->soft_video_codecs = "h264,mpeg4,msmpeg4v3,mpeg1video,mpeg2video,h263,mjpeg,vp8,wmv1,wmv2";
     cfg->soft_audio_codecs = "mp3,mp2,aac,ac3,flac,vorbis,wmav1,wmav2,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le";

@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <atomic>
 #include <condition_variable>
 #include <deque>
@@ -36,6 +37,10 @@ extern "C" {
 }
 
 #include "video_convert.h"
+
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include "video_ffcompat.h"
 
 namespace {
@@ -158,6 +163,40 @@ AVPixelFormat frame_pix_to_av(int fmt)
     if (fmt == VIDEO_PIX_RGB565) return AV_PIX_FMT_RGB565LE;
     if (fmt == VIDEO_PIX_BGRA) return AV_PIX_FMT_BGRA;
     return AV_PIX_FMT_NONE;
+}
+
+namespace {
+
+const int kDecodeNice = 5;
+const int kVideoThreadNice = 3;
+
+class NiceGuard {
+public:
+    explicit NiceGuard(int add) : tid_((pid_t)syscall(SYS_gettid)), old_(0), on_(false)
+    {
+        errno = 0;
+        old_ = getpriority(PRIO_PROCESS, (id_t)tid_);
+        if (errno == 0) on_ = setpriority(PRIO_PROCESS, (id_t)tid_, old_ + add) == 0;
+    }
+    ~NiceGuard()
+    {
+        if (on_) setpriority(PRIO_PROCESS, (id_t)tid_, old_);
+    }
+
+private:
+    pid_t tid_;
+    int old_;
+    bool on_;
+};
+
+void lower_this_thread(int add)
+{
+    pid_t tid = (pid_t)syscall(SYS_gettid);
+    errno = 0;
+    int old = getpriority(PRIO_PROCESS, (id_t)tid);
+    if (errno == 0) setpriority(PRIO_PROCESS, (id_t)tid, old + add);
+}
+
 }
 
 class SoftBackend : public PlayBackend {
@@ -356,7 +395,12 @@ private:
         avcodec_parameters_to_context(vctx_, st->codecpar);
         vctx_->thread_count = 2;
         vctx_->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
-        if (avcodec_open2(vctx_, codec, nullptr) < 0) return fail(VIDEO_REASON_VIDEO_CODEC);
+        int open_rc;
+        {
+            NiceGuard guard(kDecodeNice);
+            open_rc = avcodec_open2(vctx_, codec, nullptr);
+        }
+        if (open_rc < 0) return fail(VIDEO_REASON_VIDEO_CODEC);
         return true;
     }
 
@@ -538,6 +582,7 @@ private:
 
     void video_loop()
     {
+        lower_this_thread(kVideoThreadNice);
         AVFrame *frame = av_frame_alloc();
         AVStream *st = fc_->streams[vidx_];
         int errors = 0;

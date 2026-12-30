@@ -1,4 +1,7 @@
 #include <algorithm>
+#include <dirent.h>
+#include <stdio.h>
+#include <unistd.h>
 #include <atomic>
 #include <chrono>
 #include <mutex>
@@ -476,6 +479,51 @@ void test_large_video_starts_in_fast_mode()
     video_player_destroy(p);
 }
 
+int thread_nice(const char *stat_path)
+{
+    FILE *f = fopen(stat_path, "r");
+    char buf[1024];
+    int nice = 0;
+    if (!f) return 0;
+    if (fgets(buf, sizeof(buf), f)) {
+        char *rp = strrchr(buf, ')');
+        int skip = 0;
+        if (rp) {
+            char *q = rp + 2;
+            while (*q && skip < 16) {
+                while (*q && *q != ' ') q++;
+                while (*q == ' ') q++;
+                skip++;
+            }
+            sscanf(q, "%d", &nice);
+        }
+    }
+    fclose(f);
+    return nice;
+}
+
+void test_decoder_threads_run_at_lower_priority()
+{
+    Shared sh;
+    VideoPlayer *p = make(&sh, nullptr);
+    int before = thread_nice("/proc/thread-self/stat");
+    CHECK_EQ(video_player_open(p, sample("long_h264_aac.mp4").c_str()), 0);
+    int low = 0;
+    DIR *d = opendir("/proc/self/task");
+    while (d) {
+        struct dirent *e = readdir(d);
+        if (!e) break;
+        if (e->d_name[0] == '.') continue;
+        char path[64];
+        snprintf(path, sizeof(path), "/proc/self/task/%s/stat", e->d_name);
+        if (thread_nice(path) >= before + 5) low++;
+    }
+    if (d) closedir(d);
+    CHECK(low >= 2);
+    if (geteuid() == 0) CHECK_EQ(thread_nice("/proc/thread-self/stat"), before);
+    video_player_destroy(p);
+}
+
 void test_surface_sink_is_refused()
 {
     Shared sh;
@@ -700,6 +748,7 @@ int main(int argc, char **argv)
     if (want("test_stats_report_the_pipeline")) test_stats_report_the_pipeline();
     if (want("test_slow_decode_degrades_and_recovers")) test_slow_decode_degrades_and_recovers();
     if (want("test_large_video")) test_large_video_starts_in_fast_mode();
+    if (want("test_decoder_threads")) test_decoder_threads_run_at_lower_priority();
     if (want("test_surface_sink")) test_surface_sink_is_refused();
     if (want("test_failures")) test_failures();
     if (want("test_destroy_during_play_and_replay")) test_destroy_during_play_and_replay();
