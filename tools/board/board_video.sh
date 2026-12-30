@@ -82,7 +82,12 @@ do_play() {
     grep -E "^(INFO|CHECK|OPEN|EVENT|STATUS|STATS|RESULT|CMD|WATCHDOG|ERROR|HW)" $LOG
     P1=$(daemon_pid)
     C1=$(crash_count)
-    if grep -q "open=fail" $LOG; then
+    if ! grep -q "^RESULT" $LOG; then
+        echo "VERDICT: the player process ended without a result, it was killed or crashed"
+        tail -n 3 $LOG | cut -c1-160
+        echo "kernel hints:"
+        dmesg | tail -n 300 | grep -iE "out of memory|oom|killed process|SIG\[|aee: process|lowmemory|below limit" | tail -n 4
+    elif grep -q "open=fail" $LOG; then
         echo "VERDICT: refused before playing, $(grep -o 'reason=[a-z_]*' $LOG | tail -1)"
     elif grep -q "reason=video_" $LOG; then
         echo "VERDICT: video decode failed, $(grep -o 'reason=[a-z_]*' $LOG | tail -1)"
@@ -182,6 +187,20 @@ do_ffinfo() {
     echo "small flag: $(grep -a -c -e '--enable-small' $LIB)"
 }
 
+irq_snap() {
+    awk '{ id=$1; sum=0; name=""; for (i = 2; i <= NF; i++) { if ($i ~ /^[0-9]+$/) sum += $i; else name = name " " $i } print id "|" sum "|" name }' /proc/interrupts
+}
+
+do_irq() {
+    shift
+    irq_snap > /tmp/irq1.txt
+    do_play play "$@" > /tmp/irq_play.out 2>&1
+    irq_snap > /tmp/irq2.txt
+    grep -E "^(INFO|RESULT|VERDICT|HW|daemon|DAEMON)" /tmp/irq_play.out | cut -c1-170
+    echo "== interrupt counters that grew during the run"
+    awk -F'|' 'NR==FNR { a[$1] = $2; next } { d = $2 - a[$1]; if (d > 0) printf "%8d  irq %s %s\n", d, $1, $3 }' /tmp/irq1.txt /tmp/irq2.txt | sort -rn | head -14
+}
+
 do_snap() {
     echo "== cpu"
     top -bn1 | head -12
@@ -270,6 +289,7 @@ case "$STEP" in
     volume) do_volume ;;
     play) do_play "$@" ;;
     snap) do_snap ;;
+    irq) do_irq "$@" ;;
     batch) do_batch "$@" ;;
     cpu) do_cpu "$@" ;;
     ffinfo) do_ffinfo ;;
@@ -278,5 +298,5 @@ case "$STEP" in
     vlog) vlog 80 ;;
     crash) crash 45 ;;
     matrix) do_matrix "$@" ;;
-    *) echo "usage: board_video.sh [check|volume|play <file> [mode] [secs]|snap|dstate|vlog|crash|batch <dir> [mode] [secs] [glob]|real <dir> <ext> [mode] [secs]|cpu <file> [mode] [secs]|ffinfo|matrix <dir> [mode] [secs] [glob]]"; exit 2 ;;
+    *) echo "usage: board_video.sh [check|volume|play <file> [mode] [secs]|snap|irq <file> [mode] [secs]|dstate|vlog|crash|batch <dir> [mode] [secs] [glob]|real <dir> <ext> [mode] [secs]|cpu <file> [mode] [secs]|ffinfo|matrix <dir> [mode] [secs] [glob]]"; exit 2 ;;
 esac

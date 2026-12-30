@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include <string.h>
 
 #include "video_player.h"
@@ -50,7 +51,35 @@ int video_player_probe(const char *path, VideoMediaInfo *info)
     int rc = avformat_open_input(&fc, path, nullptr, &opts);
     av_dict_free(&opts);
     if (rc < 0) return -1;
-    avformat_find_stream_info(fc, nullptr);
+    bool header_complete = fc->nb_streams > 0 && fc->duration > 0;
+    for (unsigned i = 0; i < fc->nb_streams && header_complete; i++) {
+        AVCodecParameters *cp = fc->streams[i]->codecpar;
+        if (cp->codec_type == AVMEDIA_TYPE_VIDEO) {
+            if (cp->codec_id == AV_CODEC_ID_NONE || cp->width <= 0 || cp->height <= 0) header_complete = false;
+        } else if (cp->codec_type == AVMEDIA_TYPE_AUDIO) {
+            if (cp->codec_id == AV_CODEC_ID_NONE || cp->sample_rate <= 0 || channel_count(cp) <= 0)
+                header_complete = false;
+        }
+    }
+    if (!header_complete) {
+        AVDictionary **sopts = (AVDictionary **)calloc(fc->nb_streams ? fc->nb_streams : 1, sizeof(AVDictionary *));
+        if (sopts) {
+            for (unsigned i = 0; i < fc->nb_streams; i++) {
+                av_dict_set(&sopts[i], "threads", "1", 0);
+                av_dict_set(&sopts[i], "skip_frame", "nonkey", 0);
+            }
+        }
+        avformat_find_stream_info(fc, sopts);
+        if (sopts) {
+            for (unsigned i = 0; i < fc->nb_streams; i++) av_dict_free(&sopts[i]);
+            free(sopts);
+        }
+    }
+    long long container_bps = fc->bit_rate;
+    if (container_bps <= 0 && fc->duration > 0 && fc->pb) {
+        int64_t size = avio_size(fc->pb);
+        if (size > 0) container_bps = (long long)((double)size * 8.0 * AV_TIME_BASE / (double)fc->duration);
+    }
 
     copy_name(info->container, sizeof(info->container), fc->iformat ? fc->iformat->name : "");
     if (fc->duration > 0) info->duration_ms = fc->duration / (AV_TIME_BASE / 1000);
@@ -92,7 +121,7 @@ int video_player_probe(const char *path, VideoMediaInfo *info)
         AVRational fr = av_guess_frame_rate(fc, st, nullptr);
         if (fr.num > 0 && fr.den > 0) info->fps_x100 = (int)((long long)fr.num * 100 / fr.den);
         long long bps = cp->bit_rate;
-        if (bps <= 0 && fc->bit_rate > 0) bps = fc->bit_rate - audio_bps;
+        if (bps <= 0 && container_bps > 0) bps = container_bps - audio_bps;
         if (bps > 0) info->video_bitrate_kbps = (int)(bps / 1000);
     }
 

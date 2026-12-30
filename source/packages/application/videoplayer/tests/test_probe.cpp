@@ -1,5 +1,8 @@
 #include <atomic>
 #include <string>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include "atcsurface.h"
 #include "check.h"
@@ -107,6 +110,32 @@ void test_check_table()
     CHECK(!video_codec_listed("a,b,c", ""));
     CHECK(video_codec_listed("", "anything"));
     CHECK(video_codec_listed(nullptr, "anything"));
+}
+
+void test_probe_of_a_huge_picture_stays_small()
+{
+    const char *names[] = {"h264_4k.mp4", "h264_1080p.mp4"};
+    for (const char *name : names) {
+        std::string path = sample(name);
+        pid_t pid = fork();
+        if (pid == 0) {
+            struct rusage a, b;
+            VideoMediaInfo mi;
+            getrusage(RUSAGE_SELF, &a);
+            int rc = video_player_probe(path.c_str(), &mi);
+            getrusage(RUSAGE_SELF, &b);
+            long delta_mb = (b.ru_maxrss - a.ru_maxrss) / 1024;
+            if (rc != 0 || mi.width < 1920) _exit(250);
+            _exit(delta_mb > 240 ? 240 : (int)delta_mb);
+        }
+        int st = 0;
+        waitpid(pid, &st, 0);
+        CHECK(WIFEXITED(st));
+        int delta = WIFEXITED(st) ? WEXITSTATUS(st) : 255;
+        fprintf(stderr, "probe peak memory growth for %s: %d MB\n", name, delta);
+        CHECK(delta < 250);
+        CHECK(delta <= 12);
+    }
 }
 
 void test_incomplete_probe_policy()
@@ -257,6 +286,7 @@ int main(int argc, char **argv)
     test_probe_fields();
     test_check_table();
     test_incomplete_probe_policy();
+    test_probe_of_a_huge_picture_stays_small();
     test_reason_map();
     test_engine_selection();
     REPORT();
