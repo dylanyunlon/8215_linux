@@ -442,6 +442,40 @@ void test_slow_decode_degrades_and_recovers()
     video_player_destroy(p);
 }
 
+void test_large_video_starts_in_fast_mode()
+{
+    Shared sh;
+    VideoPlayerConfig cfg;
+    video_player_config_default(&cfg);
+    cfg.prefer = VIDEO_PREFER_SOFT;
+    cfg.soft_limits.max_width = 1920;
+    cfg.soft_limits.max_height = 1088;
+    cfg.soft_limits.max_bitrate_kbps = 0;
+    VideoPlayer *p = make(&sh, &cfg);
+    CHECK_EQ(video_player_open(p, sample("h264_1080p.mp4").c_str()), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    VideoStats st;
+    CHECK_EQ(video_player_get_stats(p, &st), 0);
+    CHECK(st.degrade_level >= 1);
+    video_player_destroy(p);
+
+    sh.pts.clear();
+    p = make(&sh, nullptr);
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK_EQ(video_player_get_stats(p, &st), 0);
+    CHECK_EQ(st.degrade_level, 0);
+    video_player_destroy(p);
+
+    cfg.soft_fast_pixels = 0;
+    p = make(&sh, &cfg);
+    CHECK_EQ(video_player_open(p, sample("h264_1080p.mp4").c_str()), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK_EQ(video_player_get_stats(p, &st), 0);
+    CHECK_EQ(st.degrade_level, 0);
+    video_player_destroy(p);
+}
+
 void test_surface_sink_is_refused()
 {
     Shared sh;
@@ -665,6 +699,7 @@ int main(int argc, char **argv)
     if (want("test_clock_starts_with_the_first_frame")) test_clock_starts_with_the_first_frame();
     if (want("test_stats_report_the_pipeline")) test_stats_report_the_pipeline();
     if (want("test_slow_decode_degrades_and_recovers")) test_slow_decode_degrades_and_recovers();
+    if (want("test_large_video")) test_large_video_starts_in_fast_mode();
     if (want("test_surface_sink")) test_surface_sink_is_refused();
     if (want("test_failures")) test_failures();
     if (want("test_destroy_during_play_and_replay")) test_destroy_during_play_and_replay();

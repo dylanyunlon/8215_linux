@@ -54,6 +54,7 @@ struct SoftOptions {
     int start_timeout_ms;
     int decode_delay_ms;
     int startup_delay_ms;
+    int fast_pixels;
 };
 
 PlayBackend *video_hw_create(const BackendSink &sink, int start_timeout_ms, int settle_ms);

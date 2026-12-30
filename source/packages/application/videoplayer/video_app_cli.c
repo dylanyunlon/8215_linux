@@ -147,7 +147,7 @@ static int run_command(VideoPlayer *p, Cli *c, char *cmd, int timeout_ms, int *q
 static void usage(void)
 {
     printf("usage: video_app_cli [-p auto|hw|soft] [-s frame|surface] [-F surface_format] [-w x,y,w,h]\n"
-           "                     [-z zorder] [-a audio_device] [-S w,h,fps,kbps] [-H w,h,fps,kbps] [-c \"cmd;cmd\"] [-t timeout_ms] [-i] [-q] file\n"
+           "                     [-z zorder] [-a audio_device] [-S w,h,fps,kbps] [-H w,h,fps,kbps] [-L fast_pixels] [-c \"cmd;cmd\"] [-t timeout_ms] [-i] [-q] file\n"
            "commands: play pause resume stop seek <ms> sleep <ms> status show hide wait-end [ms] quit\n");
 }
 
@@ -175,7 +175,7 @@ int main(int argc, char **argv)
     pthread_mutex_init(&cli.m, NULL);
     pthread_cond_init(&cli.cv, NULL);
 
-    while ((opt = getopt(argc, argv, "p:s:F:w:z:a:c:t:S:H:iqh")) != -1) {
+    while ((opt = getopt(argc, argv, "p:s:F:w:z:a:c:t:S:H:L:iqh")) != -1) {
         switch (opt) {
         case 'p':
             cfg.prefer = !strcmp(optarg, "hw") ? VIDEO_PREFER_HW
@@ -199,6 +199,7 @@ int main(int argc, char **argv)
             break;
         case 'z': cfg.zorder = atoi(optarg); break;
         case 'a': cfg.audio_device = optarg; break;
+        case 'L': cfg.soft_fast_pixels = atoi(optarg); break;
         case 'S':
             if (sscanf(optarg, "%d,%d,%d,%d", &cfg.soft_limits.max_width, &cfg.soft_limits.max_height,
                        &cfg.soft_limits.max_fps, &cfg.soft_limits.max_bitrate_kbps) != 4) {

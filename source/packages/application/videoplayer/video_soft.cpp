@@ -227,7 +227,9 @@ public:
             running_ = false;
         }
         clock_started_ = false;
-        level_ = 0;
+        base_level_ = (opts_.fast_pixels > 0 && vctx_ && (long long)vctx_->width * vctx_->height > opts_.fast_pixels) ? 1 : 0;
+        level_ = base_level_;
+        if (vctx_) apply_level();
         v_done_ = false;
         a_done_ = aidx_ < 0;
         if (aidx_ >= 0) {
@@ -548,7 +550,7 @@ private:
             if (it.flush) {
                 avcodec_flush_buffers(vctx_);
                 drop_until_ = it.target_ms;
-                level_ = 0;
+                level_ = base_level_;
                 apply_level();
                 rendered_serial = -1;
                 continue;
@@ -664,15 +666,16 @@ private:
 
     void apply_level()
     {
-        vctx_->skip_frame = level_ >= 1 ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
-        vctx_->skip_loop_filter = level_ >= 2 ? AVDISCARD_ALL : AVDISCARD_DEFAULT;
-        if (level_ >= 2) vctx_->flags2 |= AV_CODEC_FLAG2_FAST;
+        vctx_->skip_frame = level_ >= 2 ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
+        vctx_->skip_loop_filter = level_ >= 1 ? AVDISCARD_ALL : AVDISCARD_DEFAULT;
+        if (level_ >= 1) vctx_->flags2 |= AV_CODEC_FLAG2_FAST;
         else vctx_->flags2 &= ~AV_CODEC_FLAG2_FAST;
     }
 
     void adapt(long long late)
     {
         int want = late > 400 ? 2 : (late > 150 ? 1 : 0);
+        if (want < base_level_) want = base_level_;
         int cur = level_;
         int next = cur;
         long long now = mono_ms();
@@ -899,6 +902,7 @@ private:
     long long last_render_ms_ = 0;
     std::atomic<bool> clock_started_{false};
     std::atomic<int> level_{0};
+    int base_level_ = 0;
     long long good_since_ = 0;
     std::atomic<int> decoded_{0};
     std::atomic<int> rendered_{0};

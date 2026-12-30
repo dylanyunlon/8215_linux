@@ -291,6 +291,7 @@ int open_soft(VideoPlayer *p, const char *path, const VideoMediaInfo *mi, bool p
     o.audio_factory = p->audio_factory;
     o.audio_device = p->audio_device;
     o.start_timeout_ms = p->cfg.soft_start_timeout_ms;
+    o.fast_pixels = p->cfg.soft_fast_pixels;
     o.decode_delay_ms = p->test_decode_delay_ms;
     o.startup_delay_ms = p->test_startup_delay_ms;
     if (o.sink == VIDEO_SOFT_SINK_SURFACE) {
@@ -424,6 +425,7 @@ void video_player_config_default(VideoPlayerConfig *cfg)
     cfg->hw_start_timeout_ms = 3000;
     cfg->hw_settle_ms = 500;
     cfg->soft_start_timeout_ms = 4000;
+    cfg->soft_fast_pixels = 500000;
     cfg->soft_sink = VIDEO_SOFT_SINK_FRAME;
     cfg->hw_limits.max_width = 1920;
     cfg->hw_limits.max_height = 1088;

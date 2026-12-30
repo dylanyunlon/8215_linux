@@ -134,6 +134,7 @@ typedef struct {
     const char *soft_video_codecs;
     const char *soft_audio_codecs;
     const char *audio_device;
+    int soft_fast_pixels;
 } VideoPlayerConfig;
 
 typedef void (*VideoStateCb)(VideoState state, void *user);

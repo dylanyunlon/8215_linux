@@ -70,12 +70,20 @@ bool run(const char *path, const Config &cfg, int max_frames)
     AVPacket *pkt = av_packet_alloc();
     AVFrame *frame = av_frame_alloc();
     int frames = 0;
+    double first_pts = -1;
+    double last_pts = 0;
+    const double tb = av_q2d(fc->streams[vs]->time_base);
     double w0 = wall_ms();
     double c0 = cpu_ms();
     while (frames < max_frames && av_read_frame(fc, pkt) >= 0) {
         if (pkt->stream_index == vs && avcodec_send_packet(ctx, pkt) >= 0) {
             while (avcodec_receive_frame(ctx, frame) >= 0) {
                 frames++;
+                if (frame->best_effort_timestamp != AV_NOPTS_VALUE) {
+                    double t = frame->best_effort_timestamp * tb;
+                    if (first_pts < 0) first_pts = t;
+                    last_pts = t;
+                }
                 av_frame_unref(frame);
             }
         }
@@ -84,12 +92,18 @@ bool run(const char *path, const Config &cfg, int max_frames)
     avcodec_send_packet(ctx, nullptr);
     while (avcodec_receive_frame(ctx, frame) >= 0) {
         frames++;
+        if (frame->best_effort_timestamp != AV_NOPTS_VALUE) {
+            double t = frame->best_effort_timestamp * tb;
+            if (first_pts < 0) first_pts = t;
+            last_pts = t;
+        }
         av_frame_unref(frame);
     }
     double w = wall_ms() - w0;
     double c = cpu_ms() - c0;
-    printf("%-34s frames=%3d  %5.1f fps  cpu=%3.0f%% of one core\n", cfg.name, frames, frames * 1000.0 / w,
-           c * 100.0 / w);
+    double span = first_pts < 0 ? 0 : last_pts - first_pts;
+    printf("%-34s frames=%3d  %5.1f fps  %.2fx realtime  cpu=%3.0f%% of one core\n", cfg.name, frames,
+           frames * 1000.0 / w, span * 1000.0 / w, c * 100.0 / w);
     av_frame_free(&frame);
     av_packet_free(&pkt);
     avcodec_free_context(&ctx);
@@ -115,6 +129,8 @@ int main(int argc, char **argv)
         {"1 thread", 1, AVDISCARD_DEFAULT, AVDISCARD_DEFAULT, 0},
         {"2 threads", 2, AVDISCARD_DEFAULT, AVDISCARD_DEFAULT, 0},
         {"2 threads, skip non-ref frames", 2, AVDISCARD_DEFAULT, AVDISCARD_NONREF, 0},
+        {"2 threads, only fast mode", 2, AVDISCARD_DEFAULT, AVDISCARD_DEFAULT, 1},
+        {"2 threads, only no loop filter", 2, AVDISCARD_ALL, AVDISCARD_DEFAULT, 0},
         {"2 threads, no loop filter + fast", 2, AVDISCARD_ALL, AVDISCARD_DEFAULT, 1},
         {"2 threads, both", 2, AVDISCARD_ALL, AVDISCARD_NONREF, 1},
     };

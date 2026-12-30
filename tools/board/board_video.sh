@@ -161,6 +161,8 @@ do_cpu() {
     echo "== per thread cpu over $(awk -v a=$U1 -v b=$U2 'BEGIN{printf "%.1f", b-a}')s, 100 percent is one core"
     awk -v u1=$U1 -v u2=$U2 'NR==FNR{t1[$1]=$3; n[$1]=$2; next} {d=($3-t1[$1]); printf "%5.1f%%  tid=%s %s\n", d/(100*(u2-u1))*100, $1, $2}' /tmp/cpu1.txt /tmp/cpu2.txt | sort -rn | head -12
     awk -v i1=$I1 -v i2=$I2 -v t1=$T1 -v t2=$T2 'BEGIN{printf "system busy: %.1f%% of both cores\n", 100*(1-(i2-i1)/(t2-t1))}'
+    echo "== top, all processes while playing"
+    top -bn1 | sed -n 1,16p | cut -c1-110
     echo "cores: $(grep -c '^processor' /proc/cpuinfo)  features: $(grep -m1 Features /proc/cpuinfo | grep -o 'neon\|vfpv4\|vfpv3' | tr '\n' ' ')"
     wait $PID
     grep -E "^(INFO|STATUS|STATS|RESULT|VERDICT|CHECK)" $LOG | cut -c1-200
