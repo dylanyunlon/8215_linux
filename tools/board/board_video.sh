@@ -60,7 +60,7 @@ do_play() {
     echo "== probe"
     $CLI -i "$FILE"
     echo "== play mode=$MODE secs=$SECS limit=${LIMIT}s log=$LOG"
-    $CLI -p "$MODE" $CLIOPTS -t $((SECS * 1000 + 15000)) -c "play;sleep $HALF;status;pause;sleep 500;status;resume;sleep 500;seek $MID;sleep $HALF;status;stop" "$FILE" > $LOG 2>&1 &
+    HCN_VIDEO_TRACE=1 $CLI -p "$MODE" $CLIOPTS -t $((SECS * 1000 + 15000)) -c "play;sleep $HALF;status;pause;sleep 500;status;resume;sleep 500;seek $MID;sleep $HALF;status;stop" "$FILE" > $LOG 2>&1 &
     PID=$!
     i=0
     while kill -0 $PID 2> /dev/null; do
@@ -79,7 +79,7 @@ do_play() {
         kill -9 $PID
         sleep 1
     fi
-    grep -E "^(INFO|CHECK|OPEN|EVENT|STATUS|STATS|RESULT|CMD|WATCHDOG|ERROR)" $LOG
+    grep -E "^(INFO|CHECK|OPEN|EVENT|STATUS|STATS|RESULT|CMD|WATCHDOG|ERROR|HW)" $LOG
     P1=$(daemon_pid)
     C1=$(crash_count)
     if grep -q "open=fail" $LOG; then

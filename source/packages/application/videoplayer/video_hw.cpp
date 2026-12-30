@@ -1,3 +1,5 @@
+#include <stdio.h>
+#include <stdlib.h>
 #include <condition_variable>
 #include <mutex>
 #include <new>
@@ -272,8 +274,15 @@ private:
         sink_.on_reason(sink_.user, r, detail);
     }
 
+    void trace(const char *what, int a, int b)
+    {
+        if (!trace_) return;
+        fprintf(stderr, "HW t=%lld %s %d %d\n", mono_ms() - trace_t0_, what, a, b);
+    }
+
     void on_state(int s)
     {
+        trace("state", s, 0);
         VideoState ev = VIDEO_STATE_IDLE;
         {
             std::lock_guard<std::mutex> g(mtx_);
@@ -316,6 +325,7 @@ private:
 
     void on_info(int type, int extra)
     {
+        trace("info", type, extra);
         if (type == VENDOR_INFO_SEEK_COMPLETE) {
             std::lock_guard<std::mutex> g(mtx_);
             if (seek_until_) {
@@ -393,6 +403,8 @@ private:
     bool seek_unsupported_;
     bool user_stopping_;
     bool starting_;
+    bool trace_ = getenv("HCN_VIDEO_TRACE") != nullptr;
+    long long trace_t0_ = mono_ms();
     bool video_fail_;
     VideoReason video_fail_reason_;
     int video_fail_detail_;
