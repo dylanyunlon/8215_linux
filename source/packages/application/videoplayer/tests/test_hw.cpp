@@ -1,4 +1,9 @@
+#include <string>
 #include <atomic>
+#include <stdio.h>
+#include <stdlib.h>
+#include <thread>
+#include <unistd.h>
 
 #include "atcsurface.h"
 #include "check.h"
@@ -303,6 +308,63 @@ void test_video_error_during_start()
     video_player_destroy(p);
 }
 
+void write_irq_file(const char *path, long long vdec, bool with_vdec)
+{
+    std::string tmp = std::string(path) + ".tmp";
+    FILE *f = fopen(tmp.c_str(), "w");
+    fprintf(f, "           CPU0       CPU1\n  30:    1000       2000     GIC  arch_timer\n");
+    if (with_vdec) fprintf(f, " 155:  %lld  0     GIC  vdec\n", vdec);
+    fclose(f);
+    rename(tmp.c_str(), path);
+}
+
+void test_decoder_activity_watch()
+{
+    const char *path = "/tmp/hcn_irq_test.txt";
+    setenv("HCN_VIDEO_IRQ_FILE", path, 1);
+    setenv("HCN_VIDEO_IRQ_WAIT_MS", "300", 1);
+
+    fresh();
+    write_irq_file(path, 10, true);
+    Rec rec;
+    VideoPlayer *p = make(&rec, nullptr);
+    CHECK_EQ(video_player_open(p, "/m/a.mp4"), 0);
+    CHECK_EQ(video_player_play(p), -1);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_ERROR);
+    CHECK_EQ(video_player_get_reason(p), VIDEO_REASON_DECODER_ERROR);
+    CHECK(fake_vendor()->stop_calls >= 1);
+    video_player_destroy(p);
+
+    fresh();
+    write_irq_file(path, 10, true);
+    p = make(&rec, nullptr);
+    CHECK_EQ(video_player_open(p, "/m/a.mp4"), 0);
+    std::atomic<bool> stop(false);
+    std::thread bump([&] {
+        long long v = 10;
+        while (!stop) {
+            write_irq_file(path, ++v, true);
+            usleep(30000);
+        }
+    });
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_PLAYING);
+    stop = true;
+    bump.join();
+    video_player_destroy(p);
+
+    fresh();
+    write_irq_file(path, 0, false);
+    p = make(&rec, nullptr);
+    CHECK_EQ(video_player_open(p, "/m/a.mp4"), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    video_player_destroy(p);
+
+    unsetenv("HCN_VIDEO_IRQ_FILE");
+    unsetenv("HCN_VIDEO_IRQ_WAIT_MS");
+    unlink(path);
+}
+
 void test_server_died()
 {
     fresh();
@@ -339,6 +401,7 @@ int main()
     test_open_failures();
     test_play_errors();
     test_video_error_during_start();
+    test_decoder_activity_watch();
     test_server_died();
     test_stop_ignored_during_switch();
     REPORT();

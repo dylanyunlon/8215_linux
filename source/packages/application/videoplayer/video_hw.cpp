@@ -4,6 +4,8 @@
 #include <mutex>
 #include <new>
 #include <string>
+#include <string.h>
+#include <thread>
 #include <time.h>
 
 #include "atcmediaplayer.h"
@@ -98,6 +100,7 @@ public:
             clock_reset();
             starting_ = true;
         }
+        long long irq_before = vdec_irq_count();
         player_->play();
         std::unique_lock<std::mutex> lk(mtx_);
         cv_.wait_for(lk, std::chrono::milliseconds(start_timeout_ms_),
@@ -115,6 +118,17 @@ public:
         cv_.wait_for(lk, std::chrono::milliseconds(settle_ms_), [this] { return error_seen_; });
         starting_ = false;
         if (error_seen_ || video_fail_) return fail_start(lk);
+        if (irq_before >= 0) {
+            lk.unlock();
+            bool working = decoder_is_working(irq_before);
+            lk.lock();
+            if (!working && !error_seen_ && !video_fail_) {
+                video_fail_ = true;
+                video_fail_reason_ = VIDEO_REASON_DECODER_ERROR;
+                video_fail_detail_ = 0;
+            }
+            if (error_seen_ || video_fail_) return fail_start(lk);
+        }
         bool need_dur = dur_ms_ == 0;
         lk.unlock();
         if (need_dur) {
@@ -274,6 +288,43 @@ private:
         sink_.on_reason(sink_.user, r, detail);
     }
 
+    long long vdec_irq_count() const
+    {
+        FILE *f = fopen(irq_path_.c_str(), "r");
+        char line[512];
+        long long total = -1;
+        if (!f) return -1;
+        while (fgets(line, sizeof(line), f)) {
+            if (!strstr(line, "vdec")) continue;
+            char *p = strchr(line, ':');
+            long long sum = 0;
+            if (!p) continue;
+            p++;
+            for (;;) {
+                while (*p == ' ' || *p == '\t') p++;
+                if (*p < '0' || *p > '9') break;
+                sum += strtoll(p, &p, 10);
+            }
+            total = (total < 0 ? 0 : total) + sum;
+        }
+        fclose(f);
+        return total;
+    }
+
+    bool decoder_is_working(long long before)
+    {
+        long long end = mono_ms() + irq_wait_ms_;
+        for (;;) {
+            if (vdec_irq_count() > before) return true;
+            {
+                std::lock_guard<std::mutex> g(mtx_);
+                if (error_seen_ || video_fail_) return true;
+            }
+            if (mono_ms() >= end) return false;
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
+    }
+
     void trace(const char *what, int a, int b)
     {
         if (!trace_) return;
@@ -404,6 +455,8 @@ private:
     bool user_stopping_;
     bool starting_;
     bool trace_ = getenv("HCN_VIDEO_TRACE") != nullptr;
+    std::string irq_path_ = getenv("HCN_VIDEO_IRQ_FILE") ? getenv("HCN_VIDEO_IRQ_FILE") : "/proc/interrupts";
+    int irq_wait_ms_ = getenv("HCN_VIDEO_IRQ_WAIT_MS") ? atoi(getenv("HCN_VIDEO_IRQ_WAIT_MS")) : 2000;
     long long trace_t0_ = mono_ms();
     bool video_fail_;
     VideoReason video_fail_reason_;

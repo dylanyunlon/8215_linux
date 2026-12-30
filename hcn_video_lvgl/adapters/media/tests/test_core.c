@@ -235,6 +235,32 @@ static void test_repeat_modes_on_end(void)
     mv_ctx_destroy(c);
 }
 
+static void test_failed_start_hides_the_layer(void)
+{
+    build_tree();
+    mv_ctx_t *c = make_ctx(NULL);
+    load_list(c);
+    CHECK_EQ(mv_ctx_select(c, true), 0);
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_play_index(c, 0, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->show_calls, 1);
+    CHECK_EQ(fake_engine()->hide_calls, 0);
+    strcpy(fake_engine()->fail_substr, "/");
+    fake_engine()->fail_reason = 18;
+    mv_ctx_play_index(c, 1, rev(c));
+    mv_ctx_wait_idle(c, 3000);
+    media_video_snapshot_t s;
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_ERROR);
+    CHECK(fake_engine()->hide_calls >= 1);
+    fake_engine()->fail_substr[0] = '\0';
+    mv_ctx_play_index(c, 1, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->show_calls, 2);
+    mv_ctx_destroy(c);
+}
+
 static void test_failure_skip(void)
 {
     build_tree();
@@ -695,6 +721,7 @@ int main(void)
     test_play_index_and_snapshot();
     test_transport();
     test_repeat_modes_on_end();
+    test_failed_start_hides_the_layer();
     test_failure_skip();
     test_single_path();
     test_select_and_resume();

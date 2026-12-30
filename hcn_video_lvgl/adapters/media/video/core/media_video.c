@@ -248,6 +248,7 @@ static int start_playback(mv_ctx_t *c, const char *path, int list_index)
     }
     c->state = MEDIA_VIDEO_STATE_ERROR;
     if (c->reason == 0) c->reason = 1;
+    set_layer(c, false);
     return -1;
 }
 
