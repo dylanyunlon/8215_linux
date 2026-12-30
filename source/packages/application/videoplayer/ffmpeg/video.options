@@ -11,6 +11,7 @@
 --disable-securetransport
 --disable-xlib
 --disable-debug
+--disable-postproc
 --disable-symver
 --disable-gpl
 --disable-nonfree

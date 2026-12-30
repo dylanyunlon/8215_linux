@@ -106,13 +106,13 @@ sh /data/board_video_matrix.sh /media/ext_sdcard2/matrix soft 4
 
 ## FFmpeg 版本
 
-私有静态 FFmpeg 从 3.4.5 升到 n9.1（GitHub `FFmpeg/FFmpeg` 的最新发布）。源码包 `ffmpeg-9.1.tar.gz` 由 `deploy_video.sh ffmpeg` 在 .17 上下载并复制到 126 的 `buildroot/dl/ffmpeg/`。3.4.5 的 pthreads 补丁上游早已合并，构建脚本只在能打上时才打。`--disable-postproc` 在新版本里已经不存在，已从选项里删除。
+私有静态 FFmpeg 保持 3.4.5。试过升级到 n9.1：引擎和全部测试（96、116、26077、199 项和命令行冒烟）对着 n9.1 都能编、都通过，所以以后要升只需要换源码包、去掉 `--disable-postproc`；但 H.264 的 ARM NEON 汇编在 3.4.5 里早就有了，升级对软解速度预期只有个位数百分点，没有测出收益，所以没有升。
+需要注意的是安全面：3.4.5 是 2018 年的版本，解析的又是 SD 卡或 U 盘上任意来源的媒体文件，之后上游修了很多解析类的漏洞。这是以后升级的理由，不是性能。
 
-`video_decode_bench`（9.1）和 `video_decode_bench_old`（3.4.5，只有 126 上有 3.4.5 源码包时才编）同一份源码，用来在板上对比纯解码速度，不含转换和渲染：
+`video_decode_bench`：同一份源码，在板上量纯解码速度，不含转换和渲染：
 
 ```
-video_decode_bench      <file> [frames]
-video_decode_bench_old  <file> [frames]
+video_decode_bench <file> [frames]
 ```
 
-每次输出 5 种配置的帧率和 CPU 占用：1 线程、2 线程、跳过非参考帧、关环路滤波加快速模式、二者同时。
+输出 5 种配置的帧率和 CPU 占用：1 线程、2 线程、跳过非参考帧、关环路滤波加快速模式、二者同时。

@@ -6,8 +6,7 @@ STRIP       ?= $(patsubst %-g++,%-strip,$(CC))
 CROSS       ?= $(patsubst %g++,%,$(CC))
 HCN_VIDEO_SOFT ?= 1
 HOST_CHECK  ?= 0
-FFMPEG_TARBALL ?= $(TOPDIR)/buildroot/dl/ffmpeg/ffmpeg-9.1.tar.gz
-FFMPEG_OLD_TARBALL ?= $(TOPDIR)/buildroot/dl/ffmpeg/ffmpeg-3.4.5.tar.xz
+FFMPEG_TARBALL ?= $(TOPDIR)/buildroot/dl/ffmpeg/ffmpeg-3.4.5.tar.xz
 
 TARGET      = libvideoplayer.so
 CLI         = video_app_cli
@@ -18,8 +17,6 @@ OBJS        = $(CPP_SRCS:.cpp=.o) $(C_SRCS:.c=.o)
 FF_PREFIX   ?= $(CURDIR)/ffmpeg/prefix
 FF_LIBS     = avformat avcodec swscale swresample avutil
 FF_A        = $(foreach l,$(FF_LIBS),$(FF_PREFIX)/lib/lib$(l).a)
-FF_OLD_PREFIX ?= $(CURDIR)/ffmpeg/prefix_old
-FF_OLD_A    = $(foreach l,$(FF_LIBS),$(FF_OLD_PREFIX)/lib/lib$(l).a)
 
 CFLAGS      = -Wall -Wextra -Wno-unused-parameter -fPIC -O2
 CFLAGS     += -I. -I$(TOPDIR)/prebuild/atcsurface/include
@@ -54,22 +51,11 @@ LDFLAGS    += -lasound -lpthread -lm -ldl -latomic
 
 BENCH       = video_convert_bench
 BENCH_DEC   = video_decode_bench
-BENCH_DEC_OLD = video_decode_bench_old
 
 all: $(TARGET) $(CLI) $(BENCH) $(BENCH_DEC)
-ifneq ($(wildcard $(FFMPEG_OLD_TARBALL)),)
-ifeq ($(HCN_VIDEO_SOFT),1)
-all: $(BENCH_DEC_OLD)
-endif
-endif
 
 $(FF_PREFIX)/lib/libavcodec.a:
 	FFMPEG_TARBALL=$(FFMPEG_TARBALL) FFMPEG_OUT=$(FF_PREFIX) FFMPEG_WORK=$(CURDIR)/ffmpeg/work \
-	CROSS_PREFIX=$(if $(filter 0,$(HOST_CHECK)),$(CROSS),) SYSROOT_DIR=$(SYSROOT_DIR) \
-	sh ffmpeg/build_ffmpeg.sh
-
-$(FF_OLD_PREFIX)/lib/libavcodec.a:
-	FFMPEG_TARBALL=$(FFMPEG_OLD_TARBALL) FFMPEG_OUT=$(FF_OLD_PREFIX) FFMPEG_WORK=$(CURDIR)/ffmpeg/work_old FFMPEG_EXTRA="--disable-postproc" \
 	CROSS_PREFIX=$(if $(filter 0,$(HOST_CHECK)),$(CROSS),) SYSROOT_DIR=$(SYSROOT_DIR) \
 	sh ffmpeg/build_ffmpeg.sh
 
@@ -94,9 +80,6 @@ $(BENCH): convert_bench.cpp video_convert.cpp video_convert.h
 $(BENCH_DEC): video_decode_bench.cpp $(FF_PREFIX)/lib/libavcodec.a
 	$(CC) $(CXXFLAGS) video_decode_bench.cpp -o $@ -Wl,--start-group $(FF_A) -Wl,--end-group -lz -lm -lpthread -latomic $(if $(filter 0,$(HOST_CHECK)),--sysroot=$(SYSROOT_DIR),)
 
-$(BENCH_DEC_OLD): video_decode_bench.cpp $(FF_OLD_PREFIX)/lib/libavcodec.a
-	$(CC) $(subst -I$(FF_PREFIX)/include,-I$(FF_OLD_PREFIX)/include,$(CXXFLAGS)) video_decode_bench.cpp -o $@ -Wl,--start-group $(FF_OLD_A) -Wl,--end-group -lz -lm -lpthread -latomic $(if $(filter 0,$(HOST_CHECK)),--sysroot=$(SYSROOT_DIR),)
-
 %.o: %.cpp
 	$(CC) $(CXXFLAGS) -c $< -o $@
 
@@ -104,7 +87,7 @@ $(BENCH_DEC_OLD): video_decode_bench.cpp $(FF_OLD_PREFIX)/lib/libavcodec.a
 	$(CC_C) $(CFLAGS) -std=c11 -c $< -o $@
 
 clean:
-	rm -f $(OBJS) $(TARGET) $(CLI) $(BENCH) $(BENCH_DEC) $(BENCH_DEC_OLD)
+	rm -f $(OBJS) $(TARGET) $(CLI) $(BENCH) $(BENCH_DEC)
 
 install: $(TARGET) $(CLI)
 	install -m 0755 -D $(TARGET) $(STAGING_DIR)/usr/lib/$(TARGET)
