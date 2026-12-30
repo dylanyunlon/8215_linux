@@ -14,7 +14,11 @@ rm -rf "$WORK"
 mkdir -p "$WORK" "$OUT"
 tar -xf "$TARBALL" -C "$WORK" --strip-components=1
 for p in $PATCHES; do
-    patch -p1 -d "$WORK" < "$p"
+    if patch -p1 -N --dry-run -d "$WORK" < "$p" > /dev/null 2>&1; then
+        patch -p1 -d "$WORK" < "$p"
+    else
+        echo "patch $(basename "$p") does not apply to this FFmpeg, skipped"
+    fi
 done
 OPTS=$(tr '\n' ' ' < "$H/video.options")
 if [ -n "$CROSS" ]; then

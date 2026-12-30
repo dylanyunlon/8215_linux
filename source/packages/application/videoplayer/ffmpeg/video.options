@@ -3,7 +3,6 @@
 --disable-doc
 --disable-avdevice
 --disable-avfilter
---disable-postproc
 --disable-network
 --disable-iconv
 --disable-bzlib

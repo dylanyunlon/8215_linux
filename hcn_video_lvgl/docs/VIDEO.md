@@ -103,3 +103,16 @@ sh /data/board_video_matrix.sh /media/ext_sdcard2/matrix soft 4
 
 `video_convert.cpp`：YUV420 到 RGB565 或 BGRA，最近邻缩放，按内容选 BT.601 或 BT.709 和是否全范围。ARM 构建（`-mfpu=neon`）走 NEON 路径：先按源分辨率顺序转换一行，再做水平最近邻缩放；没有缩放时直接写目标缓冲区。主机没有 NEON，测试用 Intel 的 NEON_2_SSE.h 把同一份代码在 x86 上跑起来，与标量实现和双精度参考值对照：`NEON_SSE=/path/to/dir sh tests/run_tests.sh`。
 板上用 `video_convert_bench` 量标量和 NEON 的耗时和最大差值。
+
+## FFmpeg 版本
+
+私有静态 FFmpeg 从 3.4.5 升到 n9.1（GitHub `FFmpeg/FFmpeg` 的最新发布）。源码包 `ffmpeg-9.1.tar.gz` 由 `deploy_video.sh ffmpeg` 在 .17 上下载并复制到 126 的 `buildroot/dl/ffmpeg/`。3.4.5 的 pthreads 补丁上游早已合并，构建脚本只在能打上时才打。`--disable-postproc` 在新版本里已经不存在，已从选项里删除。
+
+`video_decode_bench`（9.1）和 `video_decode_bench_old`（3.4.5，只有 126 上有 3.4.5 源码包时才编）同一份源码，用来在板上对比纯解码速度，不含转换和渲染：
+
+```
+video_decode_bench      <file> [frames]
+video_decode_bench_old  <file> [frames]
+```
+
+每次输出 5 种配置的帧率和 CPU 占用：1 线程、2 线程、跳过非参考帧、关环路滤波加快速模式、二者同时。

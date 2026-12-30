@@ -25,6 +25,8 @@ define VIDEOPLAYER_INSTALL_TARGET_CMDS
 	$(INSTALL) -m 0755 -D $(STAGING_DIR)/usr/lib/libvideoplayer.so $(TARGET_DIR)/usr/lib/libvideoplayer.so
 	-$(INSTALL) -m 0755 -D $(@D)/video_app_cli $(TARGET_DIR)/usr/bin/video_app_cli
 	-$(INSTALL) -m 0755 -D $(@D)/video_convert_bench $(TARGET_DIR)/usr/bin/video_convert_bench
+	-$(INSTALL) -m 0755 -D $(@D)/video_decode_bench $(TARGET_DIR)/usr/bin/video_decode_bench
+	-$(INSTALL) -m 0755 -D $(@D)/video_decode_bench_old $(TARGET_DIR)/usr/bin/video_decode_bench_old
 endef
 
 $(eval $(generic-package))
