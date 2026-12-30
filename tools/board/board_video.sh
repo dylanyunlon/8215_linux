@@ -4,6 +4,7 @@ LIB=${LIB:-/usr/lib/libvideoplayer.so}
 STEP=${1:-check}
 
 daemon_pid() { pidof mediaplayerserver 2>/dev/null | cut -d' ' -f1; }
+vdec_count() { dmesg 2>/dev/null | grep -c "vdec power on ok"; }
 crash_count() { dmesg 2>/dev/null | grep -c 'process: /usr/bin/mediaplayerserver'; }
 
 dstate() {
@@ -55,6 +56,7 @@ do_play() {
     LIMIT=$((SECS + 25))
     P0=$(daemon_pid)
     C0=$(crash_count)
+    V0=$(vdec_count)
     echo "== probe"
     $CLI -i "$FILE"
     echo "== play mode=$MODE secs=$SECS limit=${LIMIT}s log=$LOG"
