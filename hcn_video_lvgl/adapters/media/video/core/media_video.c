@@ -16,6 +16,7 @@
 #define MV_RELEASE_DELAY_MS 1000
 #define MV_RESUME_SLOTS 16
 #define MV_RESUME_MIN_MS 1000
+#define MV_MISSING_RESCAN 3
 
 typedef enum {
     CMD_PLAY_INDEX,
@@ -102,6 +103,8 @@ struct mv_ctx {
     int qcount;
     bool ended_flag;
     bool failed_flag;
+    int missing_streak;
+    bool rescan_wanted;
 };
 
 static long long mv_now(mv_ctx_t *c)
@@ -298,6 +301,17 @@ static int start_playback(mv_ctx_t *c, const char *path, int list_index)
     c->state = MEDIA_VIDEO_STATE_OPENING;
     c->reason = 0;
     c->reason_detail = 0;
+    if (access(path, F_OK) != 0) {
+        c->state = MEDIA_VIDEO_STATE_ERROR;
+        c->reason = 1;
+        if (++c->missing_streak >= MV_MISSING_RESCAN && !c->single) {
+            c->missing_streak = 0;
+            c->rescan_wanted = true;
+        }
+        set_layer(c, false);
+        return -1;
+    }
+    c->missing_streak = 0;
     ep = c->epoch;
     pthread_mutex_unlock(&c->m);
     rc = c->eng.open(pl, path);
@@ -904,7 +918,10 @@ void mv_ctx_poll(mv_ctx_t *c)
     if (c->raw_can != c->can_watch &&
         now - c->raw_since >= (c->raw_can ? MV_RELEASE_DELAY_MS : MV_RESTRICT_DELAY_MS))
         apply_watch_locked(c, c->raw_can);
+    bool rescan = c->rescan_wanted;
+    c->rescan_wanted = false;
     pthread_mutex_unlock(&c->m);
+    if (rescan) mv_ctx_rescan(c);
 }
 
 void mv_ctx_set_driving_watch(mv_ctx_t *c, bool enabled)

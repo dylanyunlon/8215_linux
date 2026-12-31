@@ -376,6 +376,7 @@ static void test_single_path(void)
     media_video_snapshot_t s;
     char p[300];
     snprintf(p, sizeof(p), "%s/outside.mp4", ROOT);
+    touch(p);
     CHECK_EQ(mv_ctx_play_path(c, ""), -EINVAL);
     CHECK_EQ(mv_ctx_play_path(c, p), 0);
     mv_ctx_wait_idle(c, 2000);
@@ -496,6 +497,49 @@ static void test_resume_per_file(void)
     mv_ctx_play_index(c, 2, rev(c));
     mv_ctx_wait_idle(c, 2000);
     CHECK_EQ(fake_engine()->seek_calls, 4);
+    mv_ctx_destroy(c);
+}
+
+static void test_missing_files_are_skipped_and_rescanned(void)
+{
+    build_tree();
+    mv_ctx_t *c = make_ctx(NULL);
+    load_list(c);
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "rm -f %s/a/v1.mp4 %s/a/v2.mp4 %s/a/v3.mkv", ROOT, ROOT, ROOT);
+    CHECK_EQ(system(cmd), 0);
+    mv_ctx_play_index(c, 0, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    media_video_snapshot_t s;
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_PLAYING);
+    CHECK_EQ(s.index, 3);
+    CHECK_EQ(s.skipped, 3);
+    CHECK_EQ(fake_engine()->open_calls, 1);
+    CHECK_EQ(s.count, 5);
+    mv_ctx_poll(c);
+    for (int i = 0; i < 200; i++) {
+        mv_ctx_get_snapshot(c, &s);
+        if (!s.scanning && s.count == 2) break;
+        SLEEP_MS(10);
+    }
+    CHECK_EQ(s.count, 2);
+    CHECK_EQ(s.index, 0);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_PLAYING);
+
+    build_tree();
+    mv_ctx_t *d = make_ctx(NULL);
+    load_list(d);
+    snprintf(cmd, sizeof(cmd), "rm -f %s/a/v2.mp4", ROOT);
+    CHECK_EQ(system(cmd), 0);
+    mv_ctx_play_index(d, 1, rev(d));
+    mv_ctx_wait_idle(d, 2000);
+    mv_ctx_poll(d);
+    mv_ctx_get_snapshot(d, &s);
+    CHECK_EQ(s.index, 2);
+    CHECK(!s.scanning);
+    CHECK_EQ(s.count, 5);
+    mv_ctx_destroy(d);
     mv_ctx_destroy(c);
 }
 
@@ -850,6 +894,7 @@ int main(void)
     test_single_path();
     test_select_and_resume();
     test_resume_per_file();
+    test_missing_files_are_skipped_and_rescanned();
     test_window_and_sinks();
     test_driving_restriction();
     test_driving_watch_setting();
