@@ -103,6 +103,54 @@ do_play() {
     echo "== load: $(cat /proc/loadavg)"
 }
 
+do_switch() {
+    FILE=${2:?usage: board_video.sh switch <file> [kill_after_secs] [total_secs]}
+    K=${3:-3}
+    SECS=${4:-12}
+    LOG=/tmp/video_switch.out
+    REST=$(((SECS - K) * 1000 - 3000))
+    [ $REST -gt 0 ] || REST=1000
+    P0=$(daemon_pid)
+    echo "== switch file=$FILE kill daemon after ${K}s total ${SECS}s log=$LOG"
+    HCN_VIDEO_TRACE=1 $CLI -p auto $CLIOPTS -t $((SECS * 1000 + 15000)) -c "play;status;sleep $((K * 1000 - 200));status;sleep 3200;status;sleep $REST;status;stop" "$FILE" > $LOG 2>&1 &
+    PID=$!
+    sleep $K
+    echo "killing mediaplayerserver pid=$P0 at ${K}s"
+    [ -n "$P0" ] && kill -9 $P0
+    i=$K
+    while kill -0 $PID 2> /dev/null; do
+        [ $i -ge $((SECS + 25)) ] && break
+        sleep 1
+        i=$((i + 1))
+    done
+    if kill -0 $PID 2> /dev/null; then
+        echo "WATCHDOG: still running after ${i}s"
+        for t in /proc/$PID/task/*; do
+            echo "  $(basename $t) $(cat $t/comm 2> /dev/null) state=$(sed -n 's/^State:[[:space:]]*//p' $t/status 2> /dev/null) wchan=$(cat $t/wchan 2> /dev/null)"
+        done
+        kill -9 $PID
+        sleep 1
+    fi
+    grep -E "^(OPEN|EVENT|STATUS|STATS|RESULT|CMD status|WATCHDOG|ERROR)" $LOG
+    b1=$(grep '^STATUS' $LOG | sed -n 2p | grep -o 'backend=[0-9]' | cut -d= -f2)
+    b2=$(grep '^STATUS' $LOG | sed -n 3p | grep -o 'backend=[0-9]' | cut -d= -f2)
+    p1=$(grep '^STATUS' $LOG | sed -n 2p | grep -o ' pos=[0-9]*' | cut -d= -f2)
+    p2=$(grep '^STATUS' $LOG | sed -n 3p | grep -o ' pos=[0-9]*' | cut -d= -f2)
+    s2=$(grep '^STATUS' $LOG | sed -n 3p | grep -o 'state=[a-z]*' | cut -d= -f2)
+    echo "before_kill backend=$b1 pos=$p1  after_kill backend=$b2 pos=$p2 state=$s2"
+    if [ "$b1" = 1 ] && [ "$b2" = 2 ] && [ "$s2" = playing ] && [ "${p2:-0}" -ge "${p1:-0}" ]; then
+        echo "VERDICT: switched from hardware to software and kept the position"
+    elif [ "$b1" != 1 ]; then
+        echo "VERDICT: did not start in hardware (backend=$b1), pick a file the hardware plays"
+    elif [ "$b2" = 1 ]; then
+        echo "VERDICT: still hardware after the daemon was killed, the daemon death was not reported"
+    else
+        echo "VERDICT: no switch, backend=$b2 state=$s2"
+    fi
+    sleep 2
+    echo "== daemon before=$P0 now=$(daemon_pid)"
+}
+
 do_batch() {
     DIR=${2:?usage: board_video.sh batch <dir> [auto|hw|soft] [seconds] [glob]}
     MODE=${3:-hw}
@@ -288,6 +336,7 @@ case "$STEP" in
     check) do_check ;;
     volume) do_volume ;;
     play) do_play "$@" ;;
+    switch) do_switch "$@" ;;
     snap) do_snap ;;
     irq) do_irq "$@" ;;
     batch) do_batch "$@" ;;
@@ -298,5 +347,5 @@ case "$STEP" in
     vlog) vlog 80 ;;
     crash) crash 45 ;;
     matrix) do_matrix "$@" ;;
-    *) echo "usage: board_video.sh [check|volume|play <file> [mode] [secs]|snap|irq <file> [mode] [secs]|dstate|vlog|crash|batch <dir> [mode] [secs] [glob]|real <dir> <ext> [mode] [secs]|cpu <file> [mode] [secs]|ffinfo|matrix <dir> [mode] [secs] [glob]]"; exit 2 ;;
+    *) echo "usage: board_video.sh [check|volume|play <file> [mode] [secs]|switch <file> [kill_after_secs] [total_secs]|snap|irq <file> [mode] [secs]|dstate|vlog|crash|batch <dir> [mode] [secs] [glob]|real <dir> <ext> [mode] [secs]|cpu <file> [mode] [secs]|ffinfo|matrix <dir> [mode] [secs] [glob]]"; exit 2 ;;
 esac
