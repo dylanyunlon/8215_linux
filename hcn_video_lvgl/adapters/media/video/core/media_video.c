@@ -32,7 +32,8 @@ typedef enum {
     CMD_AUDIO_DEVICE,
     CMD_FRAME_SINK,
     CMD_RESTRICT,
-    CMD_REMOVAL
+    CMD_REMOVAL,
+    CMD_FAIL_NEXT
 } cmd_kind_t;
 
 typedef struct {
@@ -90,6 +91,7 @@ struct mv_ctx {
     int qhead;
     int qcount;
     bool ended_flag;
+    bool failed_flag;
 };
 
 static long long mv_now(mv_ctx_t *c)
@@ -166,8 +168,13 @@ static void engine_state_cb(int state, void *user)
         }
         break;
     case MV_ENGINE_STATE_ERROR:
-        if (c->state != MEDIA_VIDEO_STATE_IDLE && c->state != MEDIA_VIDEO_STATE_STOPPED)
+        if (c->state == MEDIA_VIDEO_STATE_PLAYING || c->state == MEDIA_VIDEO_STATE_PAUSED) {
             c->state = MEDIA_VIDEO_STATE_ERROR;
+            c->failed_flag = true;
+            pthread_cond_signal(&c->cv);
+        } else if (c->state != MEDIA_VIDEO_STATE_IDLE && c->state != MEDIA_VIDEO_STATE_STOPPED) {
+            c->state = MEDIA_VIDEO_STATE_ERROR;
+        }
         break;
     default:
         break;
@@ -439,6 +446,20 @@ static void run_command(mv_ctx_t *c, cmd_t *cmd)
         c->eng.set_audio_device(pl, cmd->path);
         pthread_mutex_lock(&c->m);
         break;
+    case CMD_FAIL_NEXT:
+        if (c->state != MEDIA_VIDEO_STATE_ERROR) break;
+        c->skipped++;
+        c->fail_streak++;
+        do_stop_engine(c);
+        if (c->state != MEDIA_VIDEO_STATE_ERROR) break;
+        if (c->single || c->list.count <= 1 || c->pl.repeat == MEDIA_VIDEO_REPEAT_ONE ||
+            c->fail_streak >= c->list.count) {
+            set_layer(c, false);
+            break;
+        }
+        idx = mv_playlist_next(&c->pl, false);
+        if (idx >= 0) play_with_skip(c, idx);
+        break;
     case CMD_FRAME_SINK:
         pthread_mutex_unlock(&c->m);
         c->eng.set_frame_callback(pl, cmd->frame_fn, cmd->frame_user, cmd->a, cmd->b, cmd->c);
@@ -453,7 +474,7 @@ static void *worker_main(void *arg)
     pthread_mutex_lock(&c->m);
     while (!c->quit) {
         cmd_t cmd;
-        if (c->qcount == 0 && !c->ended_flag) {
+        if (c->qcount == 0 && !c->ended_flag && !c->failed_flag) {
             c->busy = false;
             pthread_cond_broadcast(&c->idle_cv);
             pthread_cond_wait(&c->cv, &c->m);
@@ -464,10 +485,14 @@ static void *worker_main(void *arg)
             cmd = c->queue[c->qhead];
             c->qhead = (c->qhead + 1) % MV_QUEUE_MAX;
             c->qcount--;
-        } else {
+        } else if (c->ended_flag) {
             memset(&cmd, 0, sizeof(cmd));
             cmd.kind = CMD_AUTO_NEXT;
             c->ended_flag = false;
+        } else {
+            memset(&cmd, 0, sizeof(cmd));
+            cmd.kind = CMD_FAIL_NEXT;
+            c->failed_flag = false;
         }
         run_command(c, &cmd);
     }
@@ -539,10 +564,10 @@ bool mv_ctx_wait_idle(mv_ctx_t *c, int timeout_ms)
         dl.tv_nsec -= 1000000000L;
     }
     pthread_mutex_lock(&c->m);
-    while ((c->qcount > 0 || c->busy || c->ended_flag) &&
+    while ((c->qcount > 0 || c->busy || c->ended_flag || c->failed_flag) &&
            pthread_cond_timedwait(&c->idle_cv, &c->m, &dl) == 0)
         ;
-    idle = !(c->qcount > 0 || c->busy || c->ended_flag);
+    idle = !(c->qcount > 0 || c->busy || c->ended_flag || c->failed_flag);
     pthread_mutex_unlock(&c->m);
     return idle;
 }
