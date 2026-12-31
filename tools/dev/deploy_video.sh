@@ -1,12 +1,13 @@
 #!/bin/bash
 EXPECT=
 REPO=${REPO:-$HOME/Downloads/8215_linux_lvgl}
-BUNDLE=${BUNDLE:-$(ls -t $HOME/Downloads/mw_video_module_*.bundle 2> /dev/null | head -1)}
+BRANCH=${BRANCH:-mw_video_soft}
+BASE_BRANCH=${BASE_BRANCH:-mw_video_module}
+BUNDLE=${BUNDLE:-$(ls -t $HOME/Downloads/${BRANCH}_*.bundle 2> /dev/null | head -1)}
 USE_BUNDLE=1
 [ -n "$BUNDLE" ] || USE_BUNDLE=0
 HOST=${HOST:-c126}
 DA=${DA:-/work2/tanyunlong/dylan/AC8215_DA}
-BRANCH=mw_video_module
 LOGDIR=${LOGDIR:-'$HOME/dylan'}
 PKG=source/packages/application/videoplayer
 BRC=source/vendor/autochips/proprietary/build/configs
@@ -25,7 +26,8 @@ do_apply() {
     [ -z "$(git status --porcelain --untracked-files=no)" ] || fail "tracked changes in the work tree, commit or stash first"
     if [ "$USE_BUNDLE" = 1 ] && [ -f "$BUNDLE" ]; then
         echo "bundle: $BUNDLE"
-        git bundle verify "$BUNDLE" > /dev/null 2>&1 || fail "bundle does not verify"
+        git fetch -q origin "$BASE_BRANCH" 2> /dev/null || echo "could not fetch origin/$BASE_BRANCH, using local objects"
+        git bundle verify "$BUNDLE" > /dev/null 2>&1 || fail "bundle does not verify, its base commit is missing; run: git fetch origin $BASE_BRANCH"
         git fetch -q "$BUNDLE" "$BRANCH" || fail "fetch from bundle"
     else
         echo "no bundle in $HOME/Downloads, fetching origin/$BRANCH"
@@ -43,7 +45,7 @@ do_apply() {
     fi
     got=$(git rev-parse --short=8 HEAD)
     git --no-pager log --oneline -3
-    [ -z "$EXPECT" ] || [ "$got" = "$EXPECT" ] && echo "head $got" || fail "head is $got, expected $EXPECT; the newest bundle in Downloads is $(basename "$BUNDLE"), download mw_video_module_$EXPECT.bundle"
+    [ -z "$EXPECT" ] || [ "$got" = "$EXPECT" ] && echo "head $got" || fail "head is $got, expected $EXPECT; the newest bundle in Downloads is $(basename "$BUNDLE"), download ${BRANCH}_$EXPECT.bundle"
     for f in $RUNTIME_FILES; do [ -f "$PKG/$f" ] || fail "missing $PKG/$f"; done
     echo "files ok: $(echo $RUNTIME_FILES | wc -w)"
 }
@@ -179,7 +181,7 @@ echo "NEEDED_libatcmediaplayer(want 0)=\$n_inproc"
 echo "NEEDED_libav_sw(want 0)=\$n_ffm"
 exp=\$(\${X}nm -D --defined-only \$L | awk '{print \$3}' | grep -c '^video_')
 leak=\$(\${X}nm -D --defined-only \$L | awk '{print \$3}' | grep -cE '^(av|sws|swr)_')
-echo "exported_video_symbols(want 27)=\$exp"
+echo "exported_video_symbols(want 28)=\$exp"
 echo "exported_ffmpeg_symbols(want 0)=\$leak"
 sw=\$(strings -a \$L | grep -c 'h264')
 echo "h264_strings(want>0)=\$sw"
@@ -226,7 +228,7 @@ do_pull() {
 do_push() {
     echo "== push $BRANCH to github"
     cd "$REPO" || fail "no repo"
-    git --no-pager log --oneline origin/mw_music_module..HEAD | wc -l
+    git --no-pager log --oneline "origin/$BASE_BRANCH..HEAD" 2> /dev/null | wc -l
     env -u GIT_ASKPASS -u SSH_ASKPASS -u VSCODE_GIT_ASKPASS_NODE -u VSCODE_GIT_ASKPASS_MAIN -u VSCODE_GIT_ASKPASS_EXTRA_ARGS -u VSCODE_GIT_IPC_HANDLE \
         git -c credential.helper= -c http.version=HTTP/1.1 push origin "HEAD:$BRANCH"
 }
