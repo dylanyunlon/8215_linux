@@ -1,8 +1,14 @@
+#include <chrono>
+#include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <new>
 #include <string>
+#include <thread>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include <unistd.h>
 
 #include "video_audio.h"
 #include "video_backend.h"
@@ -13,6 +19,15 @@ namespace {
 const int kDefaultWidth = 1024;
 const int kDefaultHeight = 600;
 const int kDefaultZOrder = 3;
+const int kFallbackDelayMs = 1000;
+const int kResumeMinMs = 1000;
+
+long long mono_ms()
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
 
 }
 
@@ -64,6 +79,20 @@ struct VideoPlayer {
     void *state_user;
     VideoReasonCb reason_cb;
     void *reason_user;
+    std::thread fb_thread;
+    std::condition_variable fb_cv;
+    bool fb_quit;
+    bool fb_allowed;
+    bool fb_pending;
+    bool fb_holding;
+    long long fb_due;
+    int fb_delay_ms;
+    int fb_gen;
+    int gen;
+    VideoReason fb_reason;
+    int fb_detail;
+    int hold_pos_ms;
+    int hold_dur_ms;
 };
 
 namespace {
@@ -104,6 +133,43 @@ bool from_active(const SinkCtx *c)
     return c->player->active_kind == c->kind;
 }
 
+bool hw_failure_reason(VideoReason r)
+{
+    return (r >= VIDEO_REASON_VIDEO_RESOLUTION && r <= VIDEO_REASON_VIDEO_PARSER) ||
+           r == VIDEO_REASON_VIDEO_DATA || r == VIDEO_REASON_DECODER_ERROR ||
+           r == VIDEO_REASON_SERVER_DIED;
+}
+
+bool schedule_fallback(VideoPlayer *p, VideoReason r, int detail)
+{
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        if (!p->fb_allowed || p->active_kind != VIDEO_BACKEND_HW) return false;
+        if (p->state != VIDEO_STATE_PLAYING && p->state != VIDEO_STATE_PAUSED) return false;
+        if (r != VIDEO_REASON_NONE && p->fb_reason == VIDEO_REASON_NONE) {
+            p->fb_reason = r;
+            p->fb_detail = detail;
+        }
+        if (!p->fb_pending) {
+            p->fb_pending = true;
+            p->fb_gen = p->gen;
+            p->fb_due = mono_ms() + p->fb_delay_ms;
+        }
+    }
+    p->fb_cv.notify_all();
+    return true;
+}
+
+void cancel_fallback_locked(VideoPlayer *p)
+{
+    p->gen++;
+    p->fb_allowed = false;
+    p->fb_pending = false;
+    p->fb_holding = false;
+    p->fb_reason = VIDEO_REASON_NONE;
+    p->fb_detail = 0;
+}
+
 void sink_state(void *u, VideoState s)
 {
     SinkCtx *c = static_cast<SinkCtx *>(u);
@@ -114,6 +180,9 @@ void sink_state(void *u, VideoState s)
             (s == VIDEO_STATE_ERROR || s == VIDEO_STATE_STOPPED || s == VIDEO_STATE_ENDED))
             return;
     }
+    if (c->kind == VIDEO_BACKEND_HW && s == VIDEO_STATE_ERROR &&
+        schedule_fallback(c->player, VIDEO_REASON_NONE, 0))
+        return;
     set_state(c->player, s);
 }
 
@@ -130,6 +199,8 @@ void sink_reason(void *u, VideoReason r, int detail)
             return;
         }
     }
+    if (c->kind == VIDEO_BACKEND_HW && hw_failure_reason(r) && schedule_fallback(c->player, r, detail))
+        return;
     set_reason(c->player, r, detail);
 }
 
@@ -333,8 +404,100 @@ int open_soft(VideoPlayer *p, const char *path, const VideoMediaInfo *mi, bool p
     return 0;
 }
 
+void fallback_failed(VideoPlayer *p, VideoReason held, int detail)
+{
+    if (p->active) p->active->stop();
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        p->fb_holding = false;
+    }
+    if (video_player_get_reason(p) == VIDEO_REASON_NONE)
+        set_reason(p, held != VIDEO_REASON_NONE ? held : VIDEO_REASON_DECODER_ERROR, detail);
+    set_state(p, VIDEO_STATE_ERROR);
+}
+
+void run_fallback(VideoPlayer *p, int gen)
+{
+    std::lock_guard<std::mutex> api(p->api_mtx);
+    VideoReason held;
+    int held_detail;
+    bool was_paused;
+    PlayBackend *hw;
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        if (p->fb_quit || !p->fb_pending || p->fb_gen != gen || p->gen != gen ||
+            p->active_kind != VIDEO_BACKEND_HW || !p->active) {
+            if (p->fb_gen == gen) p->fb_pending = false;
+            return;
+        }
+        p->fb_pending = false;
+        p->fb_allowed = false;
+        held = p->fb_reason;
+        held_detail = p->fb_detail;
+        p->fb_reason = VIDEO_REASON_NONE;
+        p->fb_detail = 0;
+        was_paused = p->state == VIDEO_STATE_PAUSED;
+        hw = p->active;
+    }
+    int pos = hw->last_position_ms();
+    int dur = hw->duration_ms();
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        p->hold_pos_ms = pos;
+        p->hold_dur_ms = dur;
+        p->fb_holding = true;
+        p->active = nullptr;
+        p->active_kind = VIDEO_BACKEND_NONE;
+    }
+    hw->stop();
+    if (access(p->path.c_str(), R_OK) != 0) {
+        fallback_failed(p, held != VIDEO_REASON_NONE ? held : VIDEO_REASON_OPEN_FAILED, held_detail);
+        return;
+    }
+    VideoMediaInfo mi = p->info;
+    if (open_soft(p, p->path.c_str(), &mi, true) != 0) {
+        fallback_failed(p, held, held_detail);
+        return;
+    }
+    if (pos > kResumeMinMs && (dur <= 0 || pos < dur - kResumeMinMs)) p->active->seek(pos);
+    if (!p->active->play()) {
+        fallback_failed(p, held, held_detail);
+        return;
+    }
+    if (was_paused) p->active->pause();
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        p->fb_holding = false;
+    }
+    set_state(p, was_paused ? VIDEO_STATE_PAUSED : VIDEO_STATE_PLAYING);
+}
+
+void fallback_main(VideoPlayer *p)
+{
+    std::unique_lock<std::mutex> lk(p->st_mtx);
+    while (!p->fb_quit) {
+        if (!p->fb_pending) {
+            p->fb_cv.wait(lk);
+            continue;
+        }
+        long long now = mono_ms();
+        if (now < p->fb_due) {
+            p->fb_cv.wait_for(lk, std::chrono::milliseconds(p->fb_due - now));
+            continue;
+        }
+        int gen = p->fb_gen;
+        lk.unlock();
+        run_fallback(p, gen);
+        lk.lock();
+    }
+}
+
 int open_locked(VideoPlayer *p, const char *path)
 {
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        cancel_fallback_locked(p);
+    }
     if (p->active) p->active->stop();
     {
         std::lock_guard<std::mutex> g(p->st_mtx);
@@ -488,12 +651,34 @@ VideoPlayer *video_player_create(const VideoPlayerConfig *cfg)
     p->deferred_set = false;
     p->deferred_reason = VIDEO_REASON_NONE;
     p->deferred_detail = 0;
+    p->fb_quit = false;
+    p->fb_allowed = false;
+    p->fb_pending = false;
+    p->fb_holding = false;
+    p->fb_due = 0;
+    const char *delay = getenv("HCN_VIDEO_FALLBACK_MS");
+    p->fb_delay_ms = delay && *delay ? atoi(delay) : kFallbackDelayMs;
+    if (p->fb_delay_ms < 0) p->fb_delay_ms = 0;
+    p->fb_gen = 0;
+    p->gen = 0;
+    p->fb_reason = VIDEO_REASON_NONE;
+    p->fb_detail = 0;
+    p->hold_pos_ms = 0;
+    p->hold_dur_ms = 0;
+    p->fb_thread = std::thread(fallback_main, p);
     return p;
 }
 
 void video_player_destroy(VideoPlayer *p)
 {
     if (!p) return;
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        p->fb_quit = true;
+        cancel_fallback_locked(p);
+    }
+    p->fb_cv.notify_all();
+    if (p->fb_thread.joinable()) p->fb_thread.join();
     {
         std::lock_guard<std::mutex> g(p->api_mtx);
         {
@@ -658,6 +843,10 @@ int video_player_play(VideoPlayer *p)
         set_state(p, VIDEO_STATE_ERROR);
         return -1;
     }
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        p->fb_allowed = can_fall_back && p->active_kind == VIDEO_BACKEND_HW;
+    }
     set_state(p, VIDEO_STATE_PLAYING);
     return 0;
 }
@@ -682,6 +871,10 @@ int video_player_stop(VideoPlayer *p)
 {
     if (!p) return -1;
     std::lock_guard<std::mutex> g(p->api_mtx);
+    {
+        std::lock_guard<std::mutex> g(p->st_mtx);
+        cancel_fallback_locked(p);
+    }
     VideoState s = video_player_get_state(p);
     if (!p->active || s == VIDEO_STATE_IDLE || s == VIDEO_STATE_STOPPED) return 0;
     p->active->stop();
@@ -706,6 +899,7 @@ int video_player_get_position_ms(VideoPlayer *p)
     PlayBackend *b;
     {
         std::lock_guard<std::mutex> g(p->st_mtx);
+        if (p->fb_holding) return p->hold_pos_ms;
         b = p->active;
     }
     return b ? b->position_ms() : 0;
@@ -717,6 +911,7 @@ int video_player_get_duration_ms(VideoPlayer *p)
     PlayBackend *b;
     {
         std::lock_guard<std::mutex> g(p->st_mtx);
+        if (p->fb_holding && p->hold_dur_ms > 0) return p->hold_dur_ms;
         b = p->active;
     }
     return b ? b->duration_ms() : 0;

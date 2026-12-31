@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <dirent.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 #include <atomic>
 #include <chrono>
@@ -682,8 +683,9 @@ void test_hw_success_reports_later_errors()
     CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
     CHECK_EQ(video_player_play(p), 0);
     CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_HW);
-    fake_vendor_emit_error(1, 0);
-    CHECK(saw_reason(VIDEO_REASON_SERVER_DIED));
+    fake_vendor_emit_info(2, 65535);
+    CHECK(saw_reason(VIDEO_REASON_AUDIO_DATA));
+    CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_HW);
     video_player_destroy(p);
 }
 
@@ -726,6 +728,157 @@ void test_fallback_when_hw_unavailable()
     video_player_destroy(p);
 }
 
+VideoPlayer *start_hw_long(Shared *sh, const std::string &path)
+{
+    setenv("HCN_VIDEO_FALLBACK_MS", "150", 1);
+    VideoPlayer *p = make_auto(sh, nullptr, nullptr);
+    unsetenv("HCN_VIDEO_FALLBACK_MS");
+    g_probe = p;
+    CHECK_EQ(video_player_open(p, path.c_str()), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_HW);
+    return p;
+}
+
+bool wait_backend(VideoPlayer *p, VideoBackend b, int timeout_ms)
+{
+    long long end = mono_ms() + timeout_ms;
+    while (mono_ms() < end) {
+        if (video_player_get_backend(p) == b) return true;
+        SLEEP_MS(10);
+    }
+    return video_player_get_backend(p) == b;
+}
+
+void test_hw_error_during_playback_continues_in_software()
+{
+    Shared sh;
+    VideoPlayer *p = start_hw_long(&sh, sample("long_h264_aac.mp4"));
+    SLEEP_MS(1300);
+    int before = video_player_get_position_ms(p);
+    CHECK(before >= 1100);
+    fake_vendor_emit_state(3);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_PLAYING);
+    CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_HW);
+    CHECK(wait_backend(p, VIDEO_BACKEND_SOFT, 1500));
+    CHECK(wait_state(p, VIDEO_STATE_PLAYING, 1000));
+    CHECK(!saw_state(VIDEO_STATE_ERROR));
+    CHECK(sh.reasons.empty());
+    CHECK(fake_vendor()->stop_calls >= 1);
+    SLEEP_MS(300);
+    {
+        std::lock_guard<std::mutex> g(sh.m);
+        CHECK(!sh.pts.empty());
+        if (!sh.pts.empty()) CHECK(sh.pts.front() >= before - 200);
+    }
+    CHECK(wait_state(p, VIDEO_STATE_ENDED, 4000));
+    g_probe = nullptr;
+    video_player_destroy(p);
+}
+
+void test_hw_video_reason_during_playback_continues_in_software()
+{
+    Shared sh;
+    VideoPlayer *p = start_hw_long(&sh, sample("long_h264_aac.mp4"));
+    SLEEP_MS(200);
+    fake_vendor_emit_info(1, 4);
+    CHECK(wait_backend(p, VIDEO_BACKEND_SOFT, 1500));
+    CHECK(wait_state(p, VIDEO_STATE_PLAYING, 1000));
+    CHECK(!saw_reason(VIDEO_REASON_VIDEO_DATA));
+    CHECK(!saw_state(VIDEO_STATE_ERROR));
+    SLEEP_MS(300);
+    CHECK(frame_count() > 3);
+    g_probe = nullptr;
+    video_player_destroy(p);
+}
+
+void test_hw_error_while_paused_stays_paused_in_software()
+{
+    Shared sh;
+    VideoPlayer *p = start_hw_long(&sh, sample("long_h264_aac.mp4"));
+    SLEEP_MS(1200);
+    CHECK_EQ(video_player_pause(p), 0);
+    CHECK(wait_state(p, VIDEO_STATE_PAUSED, 500));
+    int before = video_player_get_position_ms(p);
+    fake_vendor_emit_state(3);
+    CHECK(wait_backend(p, VIDEO_BACKEND_SOFT, 1500));
+    CHECK(wait_state(p, VIDEO_STATE_PAUSED, 1000));
+    SLEEP_MS(300);
+    size_t frozen = frame_count();
+    SLEEP_MS(400);
+    CHECK(frame_count() <= frozen + 1);
+    int now = video_player_get_position_ms(p);
+    CHECK(now >= before - 200 && now <= before + 400);
+    CHECK_EQ(video_player_resume(p), 0);
+    CHECK(wait_state(p, VIDEO_STATE_PLAYING, 500));
+    CHECK(wait_state(p, VIDEO_STATE_ENDED, 4000));
+    g_probe = nullptr;
+    video_player_destroy(p);
+}
+
+void test_hw_error_after_the_file_is_gone_reports_the_error()
+{
+    Shared sh;
+    std::string tmp = "/tmp/vp_gone_" + std::to_string(getpid()) + ".mp4";
+    std::string cmd = "cp '" + sample("long_h264_aac.mp4") + "' " + tmp;
+    CHECK_EQ(system(cmd.c_str()), 0);
+    VideoPlayer *p = start_hw_long(&sh, tmp);
+    SLEEP_MS(200);
+    unlink(tmp.c_str());
+    fake_vendor_emit_error(1, 0);
+    CHECK(wait_state(p, VIDEO_STATE_ERROR, 1500));
+    CHECK_EQ(video_player_get_reason(p), VIDEO_REASON_SERVER_DIED);
+    CHECK(video_player_get_backend(p) != VIDEO_BACKEND_SOFT);
+    CHECK_EQ(frame_count(), (size_t)0);
+    g_probe = nullptr;
+    video_player_destroy(p);
+}
+
+void test_stop_cancels_a_pending_switch()
+{
+    Shared sh;
+    VideoPlayer *p = start_hw_long(&sh, sample("long_h264_aac.mp4"));
+    SLEEP_MS(200);
+    fake_vendor_emit_state(3);
+    CHECK_EQ(video_player_stop(p), 0);
+    SLEEP_MS(500);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_STOPPED);
+    CHECK(video_player_get_backend(p) != VIDEO_BACKEND_SOFT);
+    CHECK_EQ(frame_count(), (size_t)0);
+    g_probe = nullptr;
+    video_player_destroy(p);
+}
+
+void test_destroy_with_a_pending_switch()
+{
+    Shared sh;
+    VideoPlayer *p = start_hw_long(&sh, sample("long_h264_aac.mp4"));
+    SLEEP_MS(100);
+    fake_vendor_emit_state(3);
+    g_probe = nullptr;
+    video_player_destroy(p);
+    CHECK_EQ(frame_count(), (size_t)0);
+}
+
+void test_hw_error_without_software_fallback_is_reported()
+{
+    Shared sh;
+    VideoPlayerConfig cfg;
+    video_player_config_default(&cfg);
+    cfg.prefer = VIDEO_PREFER_AUTO;
+    cfg.hw_start_timeout_ms = 400;
+    cfg.hw_settle_ms = 60;
+    cfg.soft_limits.max_width = 100;
+    cfg.soft_limits.max_height = 100;
+    VideoPlayer *p = make_auto(&sh, nullptr, &cfg);
+    CHECK_EQ(video_player_open(p, sample("long_h264_aac.mp4").c_str()), 0);
+    CHECK_EQ(video_player_play(p), 0);
+    fake_vendor_emit_state(3);
+    CHECK_EQ(video_player_get_state(p), VIDEO_STATE_ERROR);
+    CHECK_EQ(video_player_get_backend(p), VIDEO_BACKEND_HW);
+    video_player_destroy(p);
+}
+
 }
 
 int main(int argc, char **argv)
@@ -760,5 +913,12 @@ int main(int argc, char **argv)
     if (want("test_unprobeable_file_has_no_fallback")) test_unprobeable_file_has_no_fallback();
     if (want("test_fallback_on_video_error_during_start")) test_fallback_on_video_error_during_start();
     if (want("test_fallback_when_hw_unavailable")) test_fallback_when_hw_unavailable();
+    if (want("test_hw_error_during_playback")) test_hw_error_during_playback_continues_in_software();
+    if (want("test_hw_video_reason_during_playback")) test_hw_video_reason_during_playback_continues_in_software();
+    if (want("test_hw_error_while_paused")) test_hw_error_while_paused_stays_paused_in_software();
+    if (want("test_hw_error_after_the_file_is_gone")) test_hw_error_after_the_file_is_gone_reports_the_error();
+    if (want("test_stop_cancels_a_pending_switch")) test_stop_cancels_a_pending_switch();
+    if (want("test_destroy_with_a_pending_switch")) test_destroy_with_a_pending_switch();
+    if (want("test_hw_error_without_software_fallback")) test_hw_error_without_software_fallback_is_reported();
     REPORT();
 }

@@ -206,6 +206,13 @@ public:
         return clock_pos();
     }
 
+    int last_position_ms() override
+    {
+        std::lock_guard<std::mutex> g(mtx_);
+        int now = clock_pos();
+        return now > 0 ? now : lost_pos_;
+    }
+
     int duration_ms() override
     {
         std::lock_guard<std::mutex> g(mtx_);
@@ -261,6 +268,7 @@ private:
 
     void clock_start(long long base)
     {
+        lost_pos_ = 0;
         base_ms_ = base;
         anchor_ms_ = mono_ms();
     }
@@ -354,6 +362,7 @@ private:
                 if (user_stopping_) {
                     ev = VIDEO_STATE_STOPPED;
                 } else if (!playing_seen_) {
+                    lost_pos_ = clock_pos();
                     error_seen_ = true;
                     ev = VIDEO_STATE_ERROR;
                 } else {
@@ -362,6 +371,7 @@ private:
                 break;
             case MediaPlayer::ErrorState:
                 error_seen_ = true;
+                lost_pos_ = clock_pos();
                 clock_reset();
                 ev = VIDEO_STATE_ERROR;
                 break;
@@ -449,6 +459,7 @@ private:
     long long dur_ms_;
     long long seek_until_;
     long long ignore_stopped_until_;
+    int lost_pos_ = 0;
     bool playing_seen_;
     bool error_seen_;
     bool seek_unsupported_;

@@ -265,6 +265,17 @@ public:
             ref_time_ = mono_ms();
             running_ = false;
         }
+        if (start_pos_ > 0) {
+            {
+                std::lock_guard<std::mutex> g(cm_);
+                ref_pos_ = start_pos_;
+            }
+            std::lock_guard<std::mutex> g(sm_);
+            seek_target_ = start_pos_;
+            seek_pending_ = true;
+            serial_++;
+        }
+        start_pos_ = 0;
         clock_started_ = false;
         base_level_ = (opts_.fast_pixels > 0 && vctx_ && (long long)vctx_->width * vctx_->height > opts_.fast_pixels) ? 1 : 0;
         level_ = base_level_;
@@ -339,9 +350,14 @@ public:
 
     int seek(int position_ms) override
     {
-        if (!started_ || !fc_) return -1;
+        if (!fc_) return -1;
         if (position_ms < 0) position_ms = 0;
         if (dur_ms_ > 0 && position_ms > dur_ms_) position_ms = (int)dur_ms_;
+        if (!started_) {
+            if (!opened_) return -1;
+            start_pos_ = position_ms;
+            return 0;
+        }
         {
             std::lock_guard<std::mutex> g(cm_);
             ref_pos_ = position_ms;
@@ -958,6 +974,7 @@ private:
     int pkt_serial_ = 0;
     int apkt_serial_ = 0;
     long long audio_drop_until_ = -1;
+    int start_pos_ = 0;
     long long ref_pos_;
     long long ref_time_;
     bool running_;
