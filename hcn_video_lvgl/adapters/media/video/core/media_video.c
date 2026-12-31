@@ -103,6 +103,7 @@ struct mv_ctx {
     int qcount;
     bool ended_flag;
     bool failed_flag;
+    uint32_t reason_seq;
     int missing_streak;
     bool rescan_wanted;
 };
@@ -253,6 +254,7 @@ static void engine_reason_cb(int reason, int detail, void *user)
     pthread_mutex_lock(&c->m);
     c->reason = reason;
     c->reason_detail = detail;
+    if (reason) c->reason_seq++;
     pthread_mutex_unlock(&c->m);
 }
 
@@ -304,6 +306,7 @@ static int start_playback(mv_ctx_t *c, const char *path, int list_index)
     if (access(path, F_OK) != 0) {
         c->state = MEDIA_VIDEO_STATE_ERROR;
         c->reason = 1;
+        c->reason_seq++;
         if (++c->missing_streak >= MV_MISSING_RESCAN && !c->single) {
             c->missing_streak = 0;
             c->rescan_wanted = true;
@@ -335,7 +338,10 @@ static int start_playback(mv_ctx_t *c, const char *path, int list_index)
         return 0;
     }
     c->state = MEDIA_VIDEO_STATE_ERROR;
-    if (c->reason == 0) c->reason = 1;
+    if (c->reason == 0) {
+        c->reason = 1;
+        c->reason_seq++;
+    }
     set_layer(c, false);
     return -1;
 }
@@ -1016,6 +1022,7 @@ void mv_ctx_get_snapshot(mv_ctx_t *c, media_video_snapshot_t *s)
     s->reason_detail = c->reason_detail;
     s->skipped = c->skipped;
     s->revision = c->revision;
+    s->reason_seq = c->reason_seq;
     snprintf(s->path, sizeof(s->path), "%s", c->path);
     snprintf(s->title, sizeof(s->title), "%s", c->title);
     if (c->state == MEDIA_VIDEO_STATE_PLAYING || c->state == MEDIA_VIDEO_STATE_PAUSED) {

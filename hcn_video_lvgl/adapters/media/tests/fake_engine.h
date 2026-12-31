@@ -43,6 +43,7 @@ fake_engine_t *fake_engine(void);
 void fake_engine_reset(void);
 void fake_engine_vtable(media_video_engine_t *e);
 void fake_engine_emit_state(int state);
+void fake_engine_emit_reason(int reason, int detail);
 const char *fake_engine_last_open(void);
 
 #endif

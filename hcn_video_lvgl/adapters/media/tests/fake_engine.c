@@ -32,6 +32,17 @@ static void emit_state(int s)
 
 void fake_engine_emit_state(int s) { emit_state(s); }
 
+void fake_engine_emit_reason(int r, int d)
+{
+    mv_engine_reason_fn fn;
+    void *u;
+    pthread_mutex_lock(&g.m);
+    fn = g.reason_fn;
+    u = g.user;
+    pthread_mutex_unlock(&g.m);
+    if (fn) fn(r, d, u);
+}
+
 const char *fake_engine_last_open(void)
 {
     static char buf[512];

@@ -543,6 +543,37 @@ static void test_missing_files_are_skipped_and_rescanned(void)
     mv_ctx_destroy(c);
 }
 
+static void test_reason_sequence(void)
+{
+    build_tree();
+    mv_ctx_t *c = make_ctx(NULL);
+    load_list(c);
+    media_video_snapshot_t s;
+    mv_ctx_play_index(c, 0, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_get_snapshot(c, &s);
+    uint32_t seq = s.reason_seq;
+    fake_engine_emit_reason(11, 0);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.state, MEDIA_VIDEO_STATE_PLAYING);
+    CHECK_EQ(s.reason, 11);
+    CHECK_EQ(s.reason_seq, seq + 1);
+    fake_engine_emit_reason(15, 0);
+    fake_engine_emit_reason(15, 0);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.reason, 15);
+    CHECK_EQ(s.reason_seq, seq + 3);
+    fake_engine_emit_reason(0, 0);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.reason_seq, seq + 3);
+    strcpy(fake_engine()->fail_substr, "/");
+    mv_ctx_play_index(c, 1, rev(c));
+    mv_ctx_wait_idle(c, 3000);
+    mv_ctx_get_snapshot(c, &s);
+    CHECK(s.reason_seq > seq + 3);
+    mv_ctx_destroy(c);
+}
+
 static void test_window_and_sinks(void)
 {
     mv_ctx_t *c = make_ctx(NULL);
@@ -895,6 +926,7 @@ int main(void)
     test_select_and_resume();
     test_resume_per_file();
     test_missing_files_are_skipped_and_rescanned();
+    test_reason_sequence();
     test_window_and_sinks();
     test_driving_restriction();
     test_driving_watch_setting();

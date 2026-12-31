@@ -49,6 +49,7 @@ typedef struct {
     int skipped;
     int backend;
     uint32_t revision;
+    uint32_t reason_seq;
     char path[MEDIA_VIDEO_PATH_MAX];
     char title[MEDIA_VIDEO_NAME_MAX];
 } media_video_snapshot_t;
