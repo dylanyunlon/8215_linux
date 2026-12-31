@@ -18,6 +18,27 @@
 
 厂商守护进程只把不支持的原因打到日志，不经回调下发，所以原因来自引擎自己的探测。
 
+## 硬解与软解的切换（对照 Android 参考）
+
+参考代码在 `android_ref/autoapps/AutoMediaPlayer`：`MediaPlayerModel` 持有平台播放器 `HCorePlayer`（硬解）和 `VitamioPlayer`（FFmpeg 软解），用 `mSoftCodeFlag` 记录当前走哪边；`LocalService` 处理切曲、断点和文件不存在；`VideoUI` 负责 SurfaceView、黑屏页和提示。
+
+| 参考里的做法 | 这里的实现 |
+|---|---|
+| 打开或启动时硬解报不支持，`MediaPlayerModel` 停硬解、设 `mSoftCodeFlag`、把文件交给 Vitamio | `video_player_open`、`video_player_play` 失败时回退软解，硬解的原因不对外上报 |
+| 播放中硬解报错，`HCorePlayer.onHandleError` 延迟 1 秒（等资源释放）再走软解 | 引擎的切换线程：厂商回调线程只记标记，1 秒后在切换线程里停硬解、开软解、seek 到原位置、恢复暂停状态。`HCN_VIDEO_FALLBACK_MS` 可调 |
+| `checkSpecialMediaErrorInfo`：存储已经拔掉时不切软解 | 切换前 `access()` 文件，不在就上报原错误（通常是 `server_died`） |
+| 软解不能用（Vitamio 未空闲、内存低）时走“播放完成”切下一曲 | 软解也不能放时引擎报 `ERROR`，适配层记为跳过并切下一个，单曲循环、单文件、整表都失败时停下 |
+| Vitamio 遇到不支持的音频（862）只提示，画面继续 | 软解清单外的音频编码不再拒绝文件，只播画面，上报 `audio_codec`，页面提示“音频不支持，仅播放画面” |
+| 不能拖动（`MEDIA_INFO_NOT_SEEKABLE`）只提示 | 上报 `seek_unsupported`，快照的 `reason_seq` 让每次被拒都能再提示 |
+| `EVENT_CHANGE_SURFACE_VIEW_TARGET`、黑屏页 | 后端离开软解或换文件时隐藏软解画布，露出视频层 |
+| `writeMediaTime`/`readMediaTime`：按文件记断点，播完写 0 | 适配层按文件记最近 16 个断点，切到别的文件时保存，播完清零，只在内存里，重启清空 |
+| 连续 3 次文件不存在触发扫描 | 文件不存在时不打开引擎直接跳过，连续 3 个时下一次 `media_video_poll` 重新扫描 |
+| `VideoPlaylistEx`：顺序、单曲、随机 | `media_video_playlist.c`，随机模式另有历史，上一首能退回去 |
+
+没有照搬的：参考里 `.rm .rmvb .mpg .vob` 直接走软解。这里 MPEG-2 板上已验证硬解能放，私有 FFmpeg 也没有 RealVideo 解码器，所以仍按探测结果选后端。
+
+板上检查切换：`sh board_video.sh switch <硬解能放的文件> 3 12`，播到第 3 秒杀掉 `mediaplayerserver`，看 `VERDICT`。守护进程会被 `S49mediaplayer` 拉起来。
+
 ## 软解画面
 
 默认 `VIDEO_SOFT_SINK_FRAME`：引擎把 RGB565 帧交给 `media_video_set_frame_sink` 的回调，页面用画布显示。
