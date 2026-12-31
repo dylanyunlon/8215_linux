@@ -424,7 +424,7 @@ private:
     {
         AVStream *st = fc_->streams[aidx_];
         const AVCodec *codec = avcodec_find_decoder(st->codecpar->codec_id);
-        if (!codec) {
+        if (!codec || !video_codec_listed(opts_.audio_codecs.c_str(), avcodec_get_name(st->codecpar->codec_id))) {
             sink_.on_reason(sink_.user, VIDEO_REASON_AUDIO_CODEC, 0);
             return false;
         }

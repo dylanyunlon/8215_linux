@@ -317,6 +317,30 @@ void test_no_audio_track()
     video_player_destroy(p);
 }
 
+void test_unlisted_audio_codec_plays_the_picture_without_sound()
+{
+    Shared sh;
+    VideoPlayerConfig cfg;
+    video_player_config_default(&cfg);
+    cfg.prefer = VIDEO_PREFER_SOFT;
+    cfg.soft_audio_codecs = "mp3";
+    VideoMediaInfo mi;
+    CHECK_EQ(video_player_probe(sample("h264_aac_640x360.mp4").c_str(), &mi), 0);
+    VideoBackend kind = VIDEO_BACKEND_NONE;
+    VideoReason why = VIDEO_REASON_NONE;
+    CHECK_EQ(video_player_check(&cfg, &mi, &kind, &why), 0);
+    CHECK_EQ(kind, VIDEO_BACKEND_SOFT);
+    VideoPlayer *p = make(&sh, &cfg);
+    CHECK_EQ(video_player_open(p, sample("h264_aac_640x360.mp4").c_str()), 0);
+    CHECK(saw_reason(VIDEO_REASON_AUDIO_CODEC));
+    CHECK_EQ(video_player_play(p), 0);
+    CHECK(wait_state(p, VIDEO_STATE_ENDED, 4000));
+    CHECK(frame_count() >= 20);
+    CHECK_EQ(sh.audio_opened.load(), 0);
+    CHECK(!saw_state(VIDEO_STATE_ERROR));
+    video_player_destroy(p);
+}
+
 void test_scaling_and_formats()
 {
     Shared sh;
@@ -894,6 +918,7 @@ int main(int argc, char **argv)
     if (want("test_seek")) test_seek();
     if (want("test_seek_while_paused")) test_seek_while_paused();
     if (want("test_no_audio_track")) test_no_audio_track();
+    if (want("test_unlisted_audio_codec")) test_unlisted_audio_codec_plays_the_picture_without_sound();
     if (want("test_scaling_and_formats")) test_scaling_and_formats();
     if (want("test_slow_consumer_drops")) test_slow_consumer_drops();
     if (want("test_decode_slower_than_realtime_keeps_showing_frames")) test_decode_slower_than_realtime_keeps_showing_frames();

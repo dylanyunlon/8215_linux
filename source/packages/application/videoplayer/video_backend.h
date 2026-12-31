@@ -52,6 +52,7 @@ struct SoftOptions {
     void *frame_user;
     AudioSinkFactory audio_factory;
     std::string audio_device;
+    std::string audio_codecs;
     int start_timeout_ms;
     int decode_delay_ms;
     int startup_delay_ms;

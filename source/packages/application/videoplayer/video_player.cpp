@@ -290,8 +290,7 @@ int choose_backend(const VideoPlayerConfig *cfg, const VideoMediaInfo *info, int
     VideoReason hw_r = hw_avail ? video_caps_check(info, cfg->hw_video_codecs, nullptr,
                                                    &cfg->hw_limits, &hw_detail)
                                 : VIDEO_REASON_BACKEND_UNAVAILABLE;
-    VideoReason soft_r = soft_avail ? video_caps_check(info, cfg->soft_video_codecs,
-                                                       cfg->soft_audio_codecs,
+    VideoReason soft_r = soft_avail ? video_caps_check(info, cfg->soft_video_codecs, nullptr,
                                                        &cfg->soft_limits, &soft_detail)
                                     : VIDEO_REASON_BACKEND_UNAVAILABLE;
     if (info->probe_incomplete) {
@@ -324,8 +323,8 @@ bool soft_possible(VideoPlayer *p)
     if (p->cfg.prefer != VIDEO_PREFER_AUTO || !video_soft_available() || !p->info_valid) return false;
     if (p->cfg.soft_sink == VIDEO_SOFT_SINK_FRAME && !p->frame_cb) return false;
     int d = 0;
-    return video_caps_check(&p->info, p->cfg.soft_video_codecs, p->cfg.soft_audio_codecs,
-                            &p->cfg.soft_limits, &d) == VIDEO_REASON_NONE;
+    return video_caps_check(&p->info, p->cfg.soft_video_codecs, nullptr, &p->cfg.soft_limits, &d) ==
+           VIDEO_REASON_NONE;
 }
 
 void set_defer(VideoPlayer *p, bool on)
@@ -361,6 +360,7 @@ int open_soft(VideoPlayer *p, const char *path, const VideoMediaInfo *mi, bool p
     o.frame_user = p->frame_user;
     o.audio_factory = p->audio_factory;
     o.audio_device = p->audio_device;
+    o.audio_codecs = p->soft_audio;
     o.start_timeout_ms = p->cfg.soft_start_timeout_ms;
     o.fast_pixels = p->cfg.soft_fast_pixels;
     o.decode_delay_ms = p->test_decode_delay_ms;
