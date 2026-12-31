@@ -187,6 +187,52 @@ int main(void)
     CHECK((px(40, 150) >> 24) == 0);
     save("05_player_frame");
 
+    fake_video_snap()->backend = 1;
+    run(150);
+    CHECK((px(512, 300) >> 24) == 0);
+    fake_video_snap()->backend = 2;
+    fake_video_push_frame(640, 360);
+    run(120);
+    CHECK((px(512, 300) >> 24) == 255);
+    {
+        char keep[MEDIA_VIDEO_PATH_MAX];
+        snprintf(keep, sizeof(keep), "%s", fake_video_snap()->path);
+        snprintf(fake_video_snap()->path, sizeof(fake_video_snap()->path), "%s", "/media/ext_sdcard2/next.mp4");
+        run(150);
+        CHECK((px(512, 300) >> 24) == 0);
+        snprintf(fake_video_snap()->path, sizeof(fake_video_snap()->path), "%s", keep);
+        run(150);
+    }
+    fake_video_push_frame(640, 360);
+    run(120);
+    CHECK((px(512, 300) >> 24) == 255);
+
+    fake_video_snap()->reason = 11;
+    fake_video_snap()->reason_seq++;
+    run(250);
+    CHECK(find_label(scr, "音频不支持，仅播放画面", false) != NULL);
+    save("05b_toast_no_sound");
+    run(3300);
+    CHECK(find_label(scr, "音频不支持，仅播放画面", false) == NULL);
+    fake_video_snap()->reason = 15;
+    fake_video_snap()->reason_seq++;
+    run(250);
+    CHECK(find_label(scr, "该视频不支持拖动", false) != NULL);
+    run(3300);
+    fake_video_snap()->reason_seq++;
+    run(250);
+    CHECK(find_label(scr, "该视频不支持拖动", false) != NULL);
+    run(3300);
+    fake_video_snap()->reason = 18;
+    fake_video_snap()->reason_seq++;
+    run(250);
+    CHECK(find_label(scr, "解码出错", false) == NULL);
+    fake_video_snap()->reason = 0;
+    if (find_label(scr, LV_SYMBOL_PAUSE, false) == NULL) {
+        tap(512, 250);
+        run(100);
+    }
+
     tap_label(scr, LV_SYMBOL_PAUSE, false);
     CHECK(fake_video()->play_pause_calls == 1);
     run(200);

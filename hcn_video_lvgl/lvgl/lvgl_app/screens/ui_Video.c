@@ -31,6 +31,9 @@ static const char *const T_MODE_RANDOM = "随机";
 static const char *const T_NOT_READY = "视频服务未就绪";
 static const char *const T_SKIPPED = "已跳过不支持的视频";
 static const char *const T_FAILED = "无法播放该视频";
+static const char *const T_NO_SOUND = "音频不支持，仅播放画面";
+static const char *const T_NO_AUDIO_DEVICE = "音频设备不可用，仅播放画面";
+static const char *const T_NO_SEEK = "该视频不支持拖动";
 
 static const struct {
     int reason;
@@ -54,6 +57,9 @@ static const struct {
     {18, "解码出错"},
     {19, "播放服务异常"},
     {20, "显示层不可用"},
+    {21, "音频设备不可用"},
+    {22, "播放服务不可用"},
+    {15, "该视频不支持拖动"},
     {1, "无法打开该视频"}
 };
 
@@ -103,6 +109,9 @@ typedef struct {
     uint32_t bar_hide_at;
     uint32_t toast_until;
     int last_skipped;
+    uint32_t last_reason_seq;
+    int last_backend;
+    char last_path[MEDIA_VIDEO_PATH_MAX];
     int last_index;
     media_video_state_t last_state;
     pthread_mutex_t fm;
@@ -156,10 +165,21 @@ const char *const *ui_Video_strings(int *count)
     list[n++] = T_NOT_READY;
     list[n++] = T_SKIPPED;
     list[n++] = T_FAILED;
+    list[n++] = T_NO_SOUND;
+    list[n++] = T_NO_AUDIO_DEVICE;
+    list[n++] = T_NO_SEEK;
     for (size_t i = 0; i < sizeof(reason_texts) / sizeof(reason_texts[0]) && n < 40; i++)
         list[n++] = reason_texts[i].text;
     *count = n;
     return list;
+}
+
+static const char *notice_text(int reason)
+{
+    if ((reason >= 9 && reason <= 14) || reason == 17) return T_NO_SOUND;
+    if (reason == 21) return T_NO_AUDIO_DEVICE;
+    if (reason == 15) return T_NO_SEEK;
+    return NULL;
 }
 
 static const char *reason_text(int reason)
@@ -455,6 +475,15 @@ static void on_frame(const uint8_t *data, int w, int h, int stride, int fmt, lon
     pthread_mutex_unlock(&S.fm);
 }
 
+static void drop_frame(void)
+{
+    if (!S.img) return;
+    pthread_mutex_lock(&S.fm);
+    S.f_new = false;
+    pthread_mutex_unlock(&S.fm);
+    lv_obj_add_flag(S.img, LV_OBJ_FLAG_HIDDEN);
+}
+
 void ui_Video_frame_tick(void)
 {
     int idx;
@@ -521,6 +550,9 @@ void ui_Video_tick(void)
     media_video_get_snapshot(&s);
 
     if (s.revision != S.revision || (int)s.count != S.total) rebuild_list(&s);
+    if ((S.last_backend == 2 && s.backend != 2) || strcmp(s.path, S.last_path) != 0) drop_frame();
+    S.last_backend = s.backend;
+    snprintf(S.last_path, sizeof(S.last_path), "%s", s.path);
     if (S.view == VIEW_LIST) {
         char c[24];
         snprintf(c, sizeof(c), "%d", s.count);
@@ -549,7 +581,10 @@ void ui_Video_tick(void)
         S.last_skipped = s.skipped;
     } else if (s.state == MEDIA_VIDEO_STATE_ERROR && S.last_state != MEDIA_VIDEO_STATE_ERROR) {
         show_toast(reason_text(s.reason));
+    } else if (s.reason_seq != S.last_reason_seq && s.state != MEDIA_VIDEO_STATE_ERROR && notice_text(s.reason)) {
+        show_toast(notice_text(s.reason));
     }
+    S.last_reason_seq = s.reason_seq;
     S.last_state = s.state;
     if (!lv_obj_has_flag(S.toast, LV_OBJ_FLAG_HIDDEN) && (int32_t)(lv_tick_get() - S.toast_until) >= 0)
         lv_obj_add_flag(S.toast, LV_OBJ_FLAG_HIDDEN);
@@ -731,6 +766,7 @@ void ui_Video_on_enter(void)
     S.entered = true;
     media_video_get_snapshot(&s);
     S.last_skipped = s.skipped;
+    S.last_reason_seq = s.reason_seq;
     S.last_state = s.state;
     rc = media_video_select(true);
     if (rc != 0) {
