@@ -14,6 +14,8 @@
 #define MV_QUEUE_MAX 48
 #define MV_RESTRICT_DELAY_MS 600
 #define MV_RELEASE_DELAY_MS 1000
+#define MV_RESUME_SLOTS 16
+#define MV_RESUME_MIN_MS 1000
 
 typedef enum {
     CMD_PLAY_INDEX,
@@ -35,6 +37,12 @@ typedef enum {
     CMD_REMOVAL,
     CMD_FAIL_NEXT
 } cmd_kind_t;
+
+typedef struct {
+    char path[MEDIA_VIDEO_PATH_MAX];
+    int ms;
+    unsigned stamp;
+} resume_slot_t;
 
 typedef struct {
     cmd_kind_t kind;
@@ -77,6 +85,8 @@ struct mv_ctx {
     bool audio_held;
     char resume_path[MEDIA_VIDEO_PATH_MAX];
     int resume_ms;
+    resume_slot_t resume_tab[MV_RESUME_SLOTS];
+    unsigned resume_stamp;
 
     bool driving_watch;
     bool can_watch;
@@ -147,6 +157,57 @@ static int index_of_path(mv_ctx_t *c, const char *path)
     return -1;
 }
 
+static resume_slot_t *resume_find(mv_ctx_t *c, const char *path)
+{
+    int i;
+    if (!path || !path[0]) return NULL;
+    for (i = 0; i < MV_RESUME_SLOTS; i++)
+        if (c->resume_tab[i].path[0] && strcmp(c->resume_tab[i].path, path) == 0) return &c->resume_tab[i];
+    return NULL;
+}
+
+static void resume_forget(mv_ctx_t *c, const char *path)
+{
+    resume_slot_t *r = resume_find(c, path);
+    if (r) memset(r, 0, sizeof(*r));
+}
+
+static void resume_put(mv_ctx_t *c, const char *path, int ms, int dur)
+{
+    resume_slot_t *r;
+    int i;
+    if (!path || !path[0]) return;
+    if (ms <= MV_RESUME_MIN_MS || (dur > 0 && ms >= dur - MV_RESUME_MIN_MS)) {
+        resume_forget(c, path);
+        return;
+    }
+    r = resume_find(c, path);
+    if (!r) {
+        r = &c->resume_tab[0];
+        for (i = 0; i < MV_RESUME_SLOTS; i++) {
+            if (!c->resume_tab[i].path[0]) {
+                r = &c->resume_tab[i];
+                break;
+            }
+            if (c->resume_tab[i].stamp < r->stamp) r = &c->resume_tab[i];
+        }
+        snprintf(r->path, sizeof(r->path), "%s", path);
+    }
+    r->ms = ms;
+    r->stamp = ++c->resume_stamp;
+}
+
+static int resume_take(mv_ctx_t *c, const char *path)
+{
+    resume_slot_t *r = resume_find(c, path);
+    int ms = 0;
+    if (r) {
+        ms = r->ms;
+        memset(r, 0, sizeof(*r));
+    }
+    return ms;
+}
+
 static void engine_state_cb(int state, void *user)
 {
     mv_ctx_t *c = (mv_ctx_t *)user;
@@ -162,6 +223,7 @@ static void engine_state_cb(int state, void *user)
         break;
     case MV_ENGINE_STATE_ENDED:
         if (c->state == MEDIA_VIDEO_STATE_PLAYING || c->state == MEDIA_VIDEO_STATE_PAUSED) {
+            resume_forget(c, c->path);
             c->state = MEDIA_VIDEO_STATE_STOPPED;
             c->ended_flag = true;
             pthread_cond_signal(&c->cv);
@@ -194,11 +256,14 @@ static void engine_reason_cb(int reason, int detail, void *user)
 static void save_resume(mv_ctx_t *c)
 {
     int pos = 0;
+    int dur = 0;
     void *pl = c->player;
     if (c->state != MEDIA_VIDEO_STATE_PLAYING && c->state != MEDIA_VIDEO_STATE_PAUSED) return;
     pos = c->eng.position_ms(pl);
+    dur = c->eng.duration_ms(pl);
     snprintf(c->resume_path, sizeof(c->resume_path), "%s", c->path);
     c->resume_ms = pos;
+    resume_put(c, c->path, pos, dur);
 }
 
 static void set_layer(mv_ctx_t *c, bool visible)
@@ -219,13 +284,15 @@ static int start_playback(mv_ctx_t *c, const char *path, int list_index)
     int prc = -1;
     int resume_ms = 0;
     int ep;
+    if (strcmp(c->path, path) != 0) save_resume(c);
     c->pending_play = false;
     c->resume_after = false;
-    snprintf(c->path, sizeof(c->path), "%s", path);
     title_from_path(path, c->title, sizeof(c->title));
     c->single = list_index < 0;
     if (list_index >= 0) mv_playlist_select(&c->pl, list_index);
-    if (c->resume_ms > 1000 && strcmp(c->resume_path, path) == 0) resume_ms = c->resume_ms;
+    snprintf(c->path, sizeof(c->path), "%s", path);
+    resume_ms = resume_take(c, path);
+    if (c->resume_ms > MV_RESUME_MIN_MS && strcmp(c->resume_path, path) == 0) resume_ms = c->resume_ms;
     c->resume_ms = 0;
     c->resume_path[0] = '\0';
     c->state = MEDIA_VIDEO_STATE_OPENING;

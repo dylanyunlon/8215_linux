@@ -450,6 +450,55 @@ static void test_select_and_resume(void)
     CHECK(g_released >= 2);
 }
 
+static void test_resume_per_file(void)
+{
+    build_tree();
+    mv_ctx_t *c = make_ctx(NULL);
+    load_list(c);
+    fake_engine()->duration_ms = 60000;
+    mv_ctx_play_index(c, 0, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    fake_engine()->position_ms = 5000;
+    mv_ctx_play_index(c, 1, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->seek_calls, 0);
+    fake_engine()->position_ms = 7000;
+    mv_ctx_play_index(c, 0, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->seek_calls, 1);
+    CHECK_EQ(fake_engine()->last_seek, 5000);
+    fake_engine()->position_ms = 500;
+    mv_ctx_next(c);
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->seek_calls, 2);
+    CHECK_EQ(fake_engine()->last_seek, 7000);
+    fake_engine()->position_ms = 59500;
+    mv_ctx_previous(c);
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->seek_calls, 2);
+
+    fake_engine()->position_ms = 9000;
+    mv_ctx_play_index(c, 2, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_play_index(c, 3, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    mv_ctx_play_index(c, 2, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->seek_calls, 3);
+    CHECK_EQ(fake_engine()->last_seek, 9000);
+    fake_engine()->position_ms = 0;
+    fake_engine_emit_state(MV_ENGINE_STATE_ENDED);
+    CHECK(mv_ctx_wait_idle(c, 2000));
+    media_video_snapshot_t s;
+    mv_ctx_get_snapshot(c, &s);
+    CHECK_EQ(s.index, 3);
+    CHECK_EQ(fake_engine()->seek_calls, 4);
+    mv_ctx_play_index(c, 2, rev(c));
+    mv_ctx_wait_idle(c, 2000);
+    CHECK_EQ(fake_engine()->seek_calls, 4);
+    mv_ctx_destroy(c);
+}
+
 static void test_window_and_sinks(void)
 {
     mv_ctx_t *c = make_ctx(NULL);
@@ -800,6 +849,7 @@ int main(void)
     test_error_during_single_playback_stops();
     test_single_path();
     test_select_and_resume();
+    test_resume_per_file();
     test_window_and_sinks();
     test_driving_restriction();
     test_driving_watch_setting();
